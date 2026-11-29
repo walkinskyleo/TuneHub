@@ -64,7 +64,7 @@ import { useEventListener, useVirtualList } from '@vueuse/core';
 import { useRoute } from 'vue-router';
 import IconColumns from '~icons/ph/columns';
 import IconXCircle from '~icons/ph/x-circle';
-import { api, type TextAsset } from '../../api';
+import { api, type TextAsset, type TextListItem } from '../../api';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
@@ -76,7 +76,7 @@ const ROW_H = 54;
 
 const route = useRoute();
 const q = ref('');
-const list = ref<TextAsset[]>([]);
+const list = ref<TextListItem[]>([]);
 const selected = ref<Set<number>>(new Set());
 const current = ref<TextAsset | null>(null);
 const compareItems = ref<TextAsset[]>([]);

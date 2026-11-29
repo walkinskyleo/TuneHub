@@ -1,14 +1,5 @@
 <template>
   <section class="page" :class="{ 'has-batch': selCount > 0 }">
-    <header class="head">
-      <h2 class="ttl">文件夹</h2>
-      <div class="head-tools">
-        <UiButton size="sm" variant="primary" :disabled="scanning" title="增量 / 全量 / 重读元数据" @click="scanOpen = true">
-          <IconScan /><span>扫描…</span>
-        </UiButton>
-      </div>
-    </header>
-
     <ScanToast :result="scanResult" @close="scanResult = null">
       {{ scanResult?.mode === 'full' ? '全量扫描完成' : '增量扫描完成' }}：作品
       <b>{{ scanResult?.works }}</b> · 文件 <b>{{ scanResult?.files }}</b>
@@ -20,24 +11,36 @@
       <span class="dim">（{{ scanResult?.durationMs }}ms）</span>
     </ScanToast>
 
-    <div class="pathbar">
-      <UiIconButton
-        label="上一级"
+    <div class="pathrow">
+      <div class="pathbar">
+        <UiIconButton
+          label="上一级"
+          size="sm"
+          ghost
+          :disabled="!current || !list?.parent"
+          @click="list?.parent && go(list.parent)"
+        >
+          <IconUp />
+        </UiIconButton>
+        <nav class="crumbs">
+          <template v-for="(seg, i) in crumbs" :key="seg.path || 'local'">
+            <span class="cr" :class="{ last: i === crumbs.length - 1, home: !seg.path }" @click="go(seg.path)">
+              <IconHome v-if="!seg.path" class="cr-ico" />{{ seg.name }}
+            </span>
+            <span class="sl" v-if="i < crumbs.length - 1">/</span>
+          </template>
+        </nav>
+      </div>
+      <UiButton
+        class="scan-btn"
         size="sm"
-        ghost
-        :disabled="!current || !list?.parent"
-        @click="list?.parent && go(list.parent)"
+        variant="primary"
+        :disabled="scanning"
+        title="增量 / 全量 / 重读元数据"
+        @click="scanOpen = true"
       >
-        <IconUp />
-      </UiIconButton>
-      <nav class="crumbs">
-        <template v-for="(seg, i) in crumbs" :key="seg.path || 'local'">
-          <span class="cr" :class="{ last: i === crumbs.length - 1, home: !seg.path }" @click="go(seg.path)">
-            <IconHome v-if="!seg.path" class="cr-ico" />{{ seg.name }}
-          </span>
-          <span class="sl" v-if="i < crumbs.length - 1">/</span>
-        </template>
-      </nav>
+        <IconScan /><span>扫描…</span>
+      </UiButton>
     </div>
 
     <div class="batch-bar" v-if="selCount > 0 && !atLocal" :style="batchStyle">
@@ -528,18 +531,7 @@ onMounted(async () => {
 
 <style scoped>
 /* ---------- 顶部一行 ---------- */
-.head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-.ttl {
-  margin: 0;
-  font-size: var(--fs-title);
-  font-weight: var(--fw-semibold);
-  letter-spacing: -0.01em;
-}
+/* 标题行已去掉（页面顶部直接从路径栏开始） */
 /* ---------- 「本地」：资料库目录清单 ---------- */
 .local {
   display: flex;
@@ -569,23 +561,29 @@ onMounted(async () => {
   font-size: var(--fs-xs);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-.head-tools {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 /* ---------- 路径栏 ---------- */
-.pathbar {
+/* 路径栏与「扫描…」同一行：标题行去掉后，扫描入口挪到这里，不占额外高度 */
+.pathrow {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
   margin-bottom: 10px;
+}
+/* 下边距挪到行上，否则按钮会比路径栏高出一条、垂直对不齐 */
+.pathrow .pathbar {
+  margin-bottom: 0;
+}
+.scan-btn {
+  flex: none;
+}
+/* 无背景框：路径本身是导航，不再画一个盒子把它和内容隔开 */
+.pathbar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
 }
 .crumbs {
   flex: 1;

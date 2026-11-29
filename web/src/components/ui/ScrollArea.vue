@@ -96,16 +96,21 @@ function measure() {
     const track = trackOf(el, 'y');
     const len = thumbLen(track, clientH, scrollH);
     const max = scrollH - clientH;
-    const offset = max > 0 ? (el.scrollTop / max) * Math.max(track - len, 0) : 0;
-    thumbY.value = { height: `${len}px`, transform: `translate3d(0, ${offset}px, 0)` };
+    const offset = max > 0 ? Math.round((el.scrollTop / max) * Math.max(track - len, 0)) : 0;
+    // 值没变就别写：滚动时这里每帧都会跑到，多余的 ref 写入会白白触发一次组件重渲染
+    if (thumbY.value.height !== `${len}px` || thumbY.value.transform !== `translate3d(0, ${offset}px, 0)`) {
+      thumbY.value = { height: `${len}px`, transform: `translate3d(0, ${offset}px, 0)` };
+    }
   }
 
   if (nextX) {
     const track = trackOf(el, 'x');
     const len = thumbLen(track, clientW, scrollW);
     const max = scrollW - clientW;
-    const offset = max > 0 ? (el.scrollLeft / max) * Math.max(track - len, 0) : 0;
-    thumbX.value = { width: `${len}px`, transform: `translate3d(${offset}px, 0, 0)` };
+    const offset = max > 0 ? Math.round((el.scrollLeft / max) * Math.max(track - len, 0)) : 0;
+    if (thumbX.value.width !== `${len}px` || thumbX.value.transform !== `translate3d(${offset}px, 0, 0)`) {
+      thumbX.value = { width: `${len}px`, transform: `translate3d(${offset}px, 0, 0)` };
+    }
   }
 
   if (canY.value !== nextY) canY.value = nextY;
@@ -145,7 +150,8 @@ function onLeave() {
 
 function onScroll() {
   reveal();
-  measure();
+  // 滚动事件一帧可能来好几次，而 measure 要读 scrollHeight（强制布局）：攒到 rAF 里做一次
+  scheduleMeasure();
 }
 
 function onThumbDown(axis: 'y' | 'x', e: PointerEvent) {
@@ -214,7 +220,8 @@ onMounted(() => {
   resizeObserver = new ResizeObserver(scheduleMeasure);
   resizeObserver.observe(el);
   mutationObserver = new MutationObserver(scheduleMeasure);
-  mutationObserver.observe(el, { childList: true, subtree: true, characterData: true });
+  // 只盯子结构：characterData 会把每个文本节点改动都报上来，虚拟列表滚动时白付利息
+  mutationObserver.observe(el, { childList: true, subtree: true });
   window.addEventListener('resize', scheduleMeasure);
 });
 

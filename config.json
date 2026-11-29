@@ -3,6 +3,7 @@
   "dbPath": ".data/musicianmanager.db",
   "startup": {
     "autoScan": true,
+    "prewarm": true,
     "disabledTasks": []
   }
 }

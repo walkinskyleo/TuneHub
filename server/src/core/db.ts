@@ -56,6 +56,21 @@ export interface TextHit {
   snippet: string;
 }
 
+/** 文本列表项：正文不含在列表里（见 listTextAssets 注释），只给长度。 */
+export interface TextListItem {
+  id: number;
+  path: string;
+  rel_path: string;
+  base_title: string;
+  ext: string;
+  role: string;
+  size: number;
+  mtime: number;
+  work_id: number | null;
+  text_len: number;
+  work_title: string | null;
+}
+
 /**
  * LIKE 的匹配参数：转义掉 % 和 _（SQL 里配合 `ESCAPE '\'`），
  * 否则用户搜一个 `%` 或 `_` 就会变成通配符、把整库都捞回来。
@@ -481,21 +496,26 @@ export class Store {
     return (r as (AssetRow & { work_title: string | null })) ?? null;
   }
 
-  listTextAssets(q?: string): (AssetRow & { work_title: string | null })[] {
+  /**
+   * 文本资产列表：**不返回正文**。原来 `SELECT a.*` 会把 text_content 一起带出来，
+   * 500 条就是 800KB 起步（长歌词/剧本能到几 MB），而列表页只用得到标题、
+   * 作品、角色、大小 —— 正文由 /api/text/:id 按需取。
+   */
+  listTextAssets(q?: string): TextListItem[] {
+    const cols = `SELECT a.id, a.path, a.rel_path, a.base_title, a.ext, a.role, a.size, a.mtime, a.work_id,
+                         length(a.text_content) text_len, w.title work_title
+                  FROM assets a LEFT JOIN works w ON w.id=a.work_id
+                  WHERE a.text_content IS NOT NULL`;
     if (q) {
       // 也搜正文：前端搜索框写的是「搜索歌词 / 笔记 / 提示词」，只搜路径会让人以为没结果
       return this.db.prepare(
-        `SELECT a.*, w.title work_title FROM assets a LEFT JOIN works w ON w.id=a.work_id
-         WHERE a.text_content IS NOT NULL
+        `${cols}
            AND (a.rel_path LIKE ? ESCAPE '\\' OR a.base_title LIKE ? ESCAPE '\\'
                 OR w.title LIKE ? ESCAPE '\\' OR a.text_content LIKE ? ESCAPE '\\')
          ORDER BY a.mtime DESC LIMIT 500`,
-      ).all(likeArg(q), likeArg(q), likeArg(q), likeArg(q)) as (AssetRow & { work_title: string | null })[];
+      ).all(likeArg(q), likeArg(q), likeArg(q), likeArg(q)) as TextListItem[];
     }
-    return this.db.prepare(
-      `SELECT a.*, w.title work_title FROM assets a LEFT JOIN works w ON w.id=a.work_id
-       WHERE a.text_content IS NOT NULL ORDER BY a.mtime DESC LIMIT 500`,
-    ).all() as (AssetRow & { work_title: string | null })[];
+    return this.db.prepare(`${cols} ORDER BY a.mtime DESC LIMIT 500`).all() as TextListItem[];
   }
 
   stats(): { works: number; assets: number; artists: number; textAssets: number; lastScan: string | null } {
@@ -533,6 +553,29 @@ export class Store {
       .prepare("SELECT COUNT(*) total, SUM(CASE WHEN duration IS NULL THEN 1 ELSE 0 END) missing FROM assets WHERE role='audio'")
       .get() as { total: number; missing: number | null };
     return { total: r.total, missing: Number(r.missing ?? 0) };
+  }
+
+  /**
+   * 缩略图预热用：多少张图片资产。
+   * 走 ext_types.role='image' 判类型，而不是在 SQL 里再抄一份扩展名列表。
+   */
+  countImageAssets(): number {
+    const r = this.db
+      .prepare("SELECT COUNT(*) c FROM assets a JOIN ext_types e ON e.ext=a.ext WHERE e.role='image'")
+      .get() as { c: number };
+    return r.c;
+  }
+
+  /** 缩略图预热用：按 id 顺序分页取图片资产（只给预热要用的四列，不带正文） */
+  listImageAssets(afterId = 0, limit = 200): { id: number; path: string; mtime: number; ext: string }[] {
+    return this.db
+      .prepare(
+        `SELECT a.id, a.path, a.mtime, a.ext
+           FROM assets a JOIN ext_types e ON e.ext=a.ext
+          WHERE e.role='image' AND a.id > ?
+          ORDER BY a.id LIMIT ?`,
+      )
+      .all(afterId, limit) as { id: number; path: string; mtime: number; ext: string }[];
   }
 
   // ---- 扩展名类型字典（ext_types） ----

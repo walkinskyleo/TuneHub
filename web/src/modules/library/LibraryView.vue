@@ -1,24 +1,12 @@
 <template>
-  <section class="page">
-    <div class="page-head">
-      <div>
-        <h2 class="page-title">音乐库</h2>
-        <div class="stats">
-          <span>作品 <b>{{ stats.works }}</b></span>
-          <span>资产 <b>{{ stats.assets }}</b></span>
-          <span>音乐人 <b>{{ stats.artists }}</b></span>
-          <span>文本 <b>{{ stats.textAssets }}</b></span>
-          <span v-if="stats.lastScan">上次扫描 {{ new Date(stats.lastScan).toLocaleString() }}</span>
-        </div>
-      </div>
-      <ToggleGroupRoot type="single" :model-value="view" class="view-switch" aria-label="显示方式" @update:model-value="setView">
-        <ToggleGroupItem value="grid" class="vs-item" aria-label="网格视图" title="网格视图">
-          <IconGrid />
-        </ToggleGroupItem>
-        <ToggleGroupItem value="list" class="vs-item" aria-label="列表视图" title="列表视图">
-          <IconList />
-        </ToggleGroupItem>
-      </ToggleGroupRoot>
+  <section class="page" :style="layout">
+    <!-- 不放标题：库的规模信息本身就是要看的东西，压成一行小字放在筛选行上方 -->
+    <div class="stats lib-stats">
+      <span>作品 <b>{{ stats.works }}</b></span>
+      <span>资产 <b>{{ stats.assets }}</b></span>
+      <span>音乐人 <b>{{ stats.artists }}</b></span>
+      <span>文本 <b>{{ stats.textAssets }}</b></span>
+      <span v-if="stats.lastScan">上次扫描 {{ new Date(stats.lastScan).toLocaleString() }}</span>
     </div>
 
     <div class="toolbar">
@@ -30,6 +18,14 @@
           <UiTabsTrigger v-for="s in statuses" :key="s" :value="s">{{ s }}</UiTabsTrigger>
         </UiTabsList>
       </TabsRoot>
+      <ToggleGroupRoot type="single" :model-value="view" class="view-switch lib-view" aria-label="显示方式" @update:model-value="setView">
+        <ToggleGroupItem value="grid" class="vs-item" aria-label="网格视图" title="网格视图">
+          <IconGrid />
+        </ToggleGroupItem>
+        <ToggleGroupItem value="list" class="vs-item" aria-label="列表视图" title="列表视图">
+          <IconList />
+        </ToggleGroupItem>
+      </ToggleGroupRoot>
     </div>
 
     <UiEmpty v-if="!works.length">
@@ -46,11 +42,11 @@
     <!-- 宿主就是滚动区域本身：宽高都由布局给（flex: 1 + min-height: 0），不写死像素 -->
     <ScrollArea v-else ref="sa" class="lib-sa">
       <div v-if="view === 'grid'" v-bind="gridWrapper" class="vgrid">
-        <div v-for="row in gridList" :key="row.index" class="crow">
+        <div v-for="row in gridList" :key="row.data[0]?.id ?? row.index" class="crow">
           <div v-for="w in row.data" :key="w.id" class="cell">
             <router-link :to="`/work/${w.id}`" class="card">
               <div class="cover" v-if="w.cover_asset_id">
-                <img :src="api.mediaUrl(w.cover_asset_id)" alt="" loading="lazy" />
+                <img :src="api.thumbUrl(w.cover_asset_id, 384)" alt="" loading="lazy" decoding="async" />
               </div>
               <div class="cover" v-else><IconMusic /></div>
               <div class="info">
@@ -66,7 +62,7 @@
       <div v-else v-bind="rowsWrapper" class="wlist">
         <router-link v-for="item in rowsList" :key="item.data.id" :to="`/work/${item.data.id}`" class="wrow">
           <div class="wcover">
-            <img v-if="item.data.cover_asset_id" :src="api.mediaUrl(item.data.cover_asset_id)" alt="" loading="lazy" />
+            <img v-if="item.data.cover_asset_id" :src="api.thumbUrl(item.data.cover_asset_id, 128)" alt="" loading="lazy" decoding="async" />
             <IconMusic v-else />
           </div>
           <div class="wmain">
@@ -82,9 +78,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue';
+import { computed, onMounted, ref, watchEffect } from 'vue';
 import { TabsRoot, ToggleGroupItem, ToggleGroupRoot, type AcceptableValue } from 'reka-ui';
-import { useEventListener, useVirtualList } from '@vueuse/core';
+import { useEventListener, useResizeObserver, useVirtualList } from '@vueuse/core';
 import IconMusic from '~icons/ph/music-notes';
 import IconGrid from '~icons/ph/squares-four';
 import IconList from '~icons/ph/list-dashes';
@@ -104,12 +100,13 @@ function readView(): 'grid' | 'list' {
 }
 
 /**
- * 虚拟列表要的是「等高条目」，所以格子尺寸写死、间距为 0：
- * 间距感由格子自身的内边距 + 内层卡片的边框提供（格子本身透明、无边框）。
- * 这样行高 = 格子高，不需要任何测量与除法取整。
+ * 虚拟列表要的是「等高条目」，所以行高必须是个确定的数：
+ * 封面是正方形（边长 = 格子宽），所以「行高 = 格子宽 + 信息区 + 行间距」，
+ * 窗口变宽/变窄时这个数跟着变，但每行内部始终等高，不需要测量 DOM。
  */
-const CARD_W = 190;
-const CARD_H = 278;
+const MIN_CARD_W = 190;
+const GAP = 18;
+const INFO_H = 88;
 /** 列表行同样固定高度，间距为 0 */
 const ROW_H = 64;
 
@@ -143,10 +140,33 @@ function statusQuery() {
 /* ---------- 虚拟滚动：宿主 = ScrollArea 的滚动视口，尺寸全交给布局 ---------- */
 
 const sa = ref<InstanceType<typeof ScrollArea> | null>(null);
-/** 滚动视口宽度，只用来算「一行放得下几张卡」 */
+const scrollView = computed(() => sa.value?.view ?? null);
+/** 滚动视口宽度，用来算「一行放得下几张卡」和格子实际宽度 */
 const width = ref(0);
 
-const cols = computed(() => (width.value ? Math.max(1, Math.floor(width.value / CARD_W)) : 1));
+/** 列数：能放下几个「至少 MIN_CARD_W 宽」的格子就放几个 */
+const cols = computed(() => {
+  const w = width.value;
+  if (w <= 0) return 1;
+  return Math.max(1, Math.floor((w + GAP) / (MIN_CARD_W + GAP)));
+});
+/** 格子宽度：把列与列之间的间距扣掉后平均分，让整行刚好铺满（余数 ≤ 列数-1 像素，居中摊掉） */
+const cardW = computed(() => {
+  const w = width.value;
+  if (w <= 0) return MIN_CARD_W;
+  return Math.max(120, Math.floor((w - (cols.value - 1) * GAP) / cols.value));
+});
+/** 虚拟列表的条目（行）高度 */
+const gridRowH = computed(() => cardW.value + INFO_H + GAP);
+
+/** 交给 CSS 的布局变量：模板里不写死任何像素 */
+const layout = computed(() => ({
+  '--lib-cols': String(cols.value),
+  '--lib-card-w': `${cardW.value}px`,
+  '--lib-row-h': `${gridRowH.value}px`,
+  '--lib-gap': `${GAP}px`,
+  '--lib-info-h': `${INFO_H}px`,
+}));
 
 /** 网格视图：先按列数把作品切成行，再对「行」做虚拟滚动 */
 const gridRows = computed(() => {
@@ -160,7 +180,7 @@ const {
   list: gridList,
   wrapperProps: gridWrapper,
   containerProps: gridContainer,
-} = useVirtualList(gridRows, { itemHeight: CARD_H, overscan: 3 });
+} = useVirtualList(gridRows, { itemHeight: () => gridRowH.value, overscan: 3 });
 
 const {
   list: rowsList,
@@ -168,32 +188,48 @@ const {
   containerProps: rowsContainer,
 } = useVirtualList(works, { itemHeight: ROW_H, overscan: 8 });
 
-// ScrollArea 内部那层才是真正的滚动视口（外层 .sarea 不滚），交错给当前视图用
-watchEffect(() => {
-  const el = sa.value?.view ?? null;
+/**
+ * ScrollArea 内部那层才是真正的滚动视口（外层 .sarea 不滚），交错给当前视图用。
+ * 注意：这个 ref 依赖空状态 → 有数据的切换，所以只能在 watchEffect 里跟着变，
+ * 不能在 onMounted 里一次性绑定（那时 ScrollArea 还没渲染出来）。
+ */
+/** 能放卡片的宽度：视口宽扣掉右侧那条留给贴边滚动条的 padding（.sarea-view 上的 --pad-x） */
+function contentWidth(el: HTMLElement): number {
+  const cs = getComputedStyle(el);
+  const pad = Number.parseFloat(cs.paddingLeft || '0') + Number.parseFloat(cs.paddingRight || '0');
+  return Math.round(el.clientWidth - pad);
+}
+
+function syncWidth() {
+  const el = scrollView.value;
   if (!el) return;
-  width.value = el.clientWidth;
+  const w = contentWidth(el);
+  if (w > 0 && Math.abs(w - width.value) > 0.5) width.value = w;
+}
+
+watchEffect(() => {
+  const el = scrollView.value;
+  if (!el) return;
   if (view.value === 'grid') gridContainer.ref.value = el;
   else rowsContainer.ref.value = el;
+  syncWidth();
 });
 
-const ro = new ResizeObserver((entries) => {
-  const w = entries[0]?.contentRect.width ?? 0;
-  if (w && Math.abs(w - width.value) > 1) width.value = w;
-});
+// 视口宽度跟着窗口变：监听元素本身，而不是只在挂载时量一次
+useResizeObserver(scrollView, () => syncWidth());
 
 useEventListener(
-  () => sa.value?.view ?? null,
+  scrollView,
   'scroll',
   () => (view.value === 'grid' ? gridContainer.onScroll() : rowsContainer.onScroll()),
-  { passive: true }
+  { passive: true },
 );
 
 // 换视图 / 换筛选条件都回到顶部
 watchEffect(() => {
   void works.value;
   void view.value;
-  const el = sa.value?.view;
+  const el = scrollView.value;
   if (el) el.scrollTop = 0;
 });
 
@@ -202,22 +238,35 @@ async function load() {
 }
 
 onMounted(async () => {
-  const el = sa.value?.view;
-  if (el) ro.observe(el);
   artists.value = await api.artists();
   stats.value = await api.stats();
   // 状态不再是内置枚举：标签只列「库里已经出现过的值」，由用户自己命名
   statuses.value = (await api.workOptions()).statuses;
   await load();
 });
-
-onBeforeUnmount(() => ro.disconnect());
 </script>
 
 <style scoped>
-/* 让页面吃满内容区高度，结果区才能 flex: 1 自适应（不写 100vh-xxx 这类魔法数） */
+/* 整页滚动：页面根自己不留白（.content-inner 也不留），滚动视口就能顶到窗口右边框，
+   滚动条因此落在「页面右边框」上；留白改由页头/工具条/滚动视口各自提供，卡片位置不变。 */
 .page {
+  padding: 0;
   height: 100%;
+}
+.lib-stats {
+  padding: var(--pad-t) var(--pad-x) 0;
+}
+
+/* 搜索框吃掉剩余宽度，视图切换自然被顶到最右 */
+.lib-view {
+  margin-left: auto;
+}
+.toolbar {
+  padding: 0 var(--pad-x);
+}
+/* 滚动视口左右各留一条与页边距等宽的空白：滚动条滑块从右侧这条空白上滑过，不压卡片 */
+.page :deep(.sarea-view) {
+  padding: 0 var(--pad-x) var(--pad-b);
 }
 
 .empty-t {
@@ -241,34 +290,39 @@ onBeforeUnmount(() => ro.disconnect());
 .vgrid {
   display: block;
 }
-/* 一行 = CARD_H，格子定宽定高、间距 0：虚拟列表按行高整取整放，不用测量 */
+/* 一行 = --lib-row-h：格子宽度由 JS 按视口宽度算好（铺满整行），行高因此也是确定的。
+   每行最后不足一列时留空，余数交给 justify-content 摊到两侧，看起来是居中的。 */
 .crow {
   display: grid;
-  grid-template-columns: repeat(v-bind(cols), 190px);
-  height: 278px;
-  gap: 0;
+  grid-template-columns: repeat(var(--lib-cols), var(--lib-card-w));
+  justify-content: center;
+  column-gap: var(--lib-gap);
+  height: var(--lib-row-h);
+  padding-bottom: var(--lib-gap);
   box-sizing: border-box;
 }
-/* 格子透明无边框，只负责留白；卡片本身的边框在 .card 上，视觉上就有了间距 */
+/* 格子透明无边框，只负责定位；卡片本身的边框在 .card 上，视觉上就有了间距 */
 .cell {
-  width: 190px;
-  height: 278px;
-  padding: 9px;
-  box-sizing: border-box;
+  height: 100%;
+  min-width: 0;
 }
 .cell .card {
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: 100%;
   box-sizing: border-box;
 }
-/* 内层卡片是正方形封面（172）+ 信息块（88），合计刚好 278 - 2×9 */
+/* 封面是正方形：宽度 = 格子宽，高度吃掉「行高 - 信息区」剩下的部分 */
 .cell .cover {
-  aspect-ratio: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  aspect-ratio: auto;
   max-height: none;
 }
 .info {
-  height: 88px;
+  flex: none;
+  height: var(--lib-info-h);
   padding: 10px 12px;
   box-sizing: border-box;
   display: flex;

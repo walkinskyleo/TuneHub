@@ -87,7 +87,11 @@ export function registerFs(app: FastifyInstance, store: Store) {
     if (roots.length && !withinAnyRoot(target, roots)) {
       return reply.code(400).send({ error: '路径不在已配置的资料库内' });
     }
-    openFolder(target);
+    try {
+      await openFolder(target);
+    } catch (e) {
+      return reply.code(422).send({ error: `无法打开这个目录：${e instanceof Error ? e.message : String(e)}` });
+    }
     return { ok: true, path: target };
   });
 

@@ -1,17 +1,14 @@
 <template>
   <section class="page">
-    <div class="page-head">
-      <h2 class="page-title">设置</h2>
-      <p class="page-sub">资料库、文件类型、界面外观与关于</p>
-    </div>
-
     <TabsRoot v-model="tab">
-      <UiTabsList aria-label="设置分区">
-        <UiTabsTrigger value="general">常规</UiTabsTrigger>
-        <UiTabsTrigger value="filetypes">文件类型</UiTabsTrigger>
-        <UiTabsTrigger value="appearance">外观</UiTabsTrigger>
-        <UiTabsTrigger value="about">关于</UiTabsTrigger>
-      </UiTabsList>
+      <div class="tabs-bar">
+        <UiTabsList aria-label="设置分区">
+          <UiTabsTrigger value="general">常规</UiTabsTrigger>
+          <UiTabsTrigger value="filetypes">文件类型</UiTabsTrigger>
+          <UiTabsTrigger value="appearance">外观</UiTabsTrigger>
+          <UiTabsTrigger value="about">关于</UiTabsTrigger>
+        </UiTabsList>
+      </div>
 
       <TabsContent value="general">
         <div class="asset-group">
@@ -111,6 +108,20 @@ async function scan() {
 </script>
 
 <style scoped>
+/* 标题行已去掉，顶部留白改由 tab 栏自己给 */
+.page {
+  padding-top: 0;
+}
+/* Tab 栏钉在滚动容器顶部：左右负 margin 撑满整宽，底色挡住下面滚过的内容 */
+.tabs-bar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  margin: 0 calc(-1 * var(--pad-x)) 16px;
+  padding: 18px var(--pad-x) 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
 .roots {
   margin: 0;
   padding: 0;

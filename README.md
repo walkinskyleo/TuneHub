@@ -81,14 +81,21 @@ pnpm install
 pnpm start
 # 浏览器打开 http://127.0.0.1:8787
 
-# 开发模式（前端热更新，vite 5173 代理到后端 8787）
+# 开发（主力）：桌面窗口 + 前后端热更新
+# 缺什么起什么：vite（HMR）+ tsx watch 后端都由外壳自己拉起，关窗时一起退出
+# 窗口内 F12 / Ctrl+Shift+I 开 DevTools，Ctrl+R 重载
+pnpm desktop:dev
+
+# 开发（备选）：只要浏览器里调界面
+# vite 5173 代理 /api、/media 到后端 8787
 pnpm dev
+
+# 桌面包：读 web/dist（改完前端要先 build:web）
+pnpm build:web
+pnpm desktop
 
 # 类型检查：server 用 tsc，web 用 vue-tsc
 pnpm typecheck
-
-# 只构建前端（build:web 本身也会先跑 vue-tsc --noEmit）
-pnpm build:web
 ```
 
 启动时自动执行**启动检测**（见下），发现新增/变更会自动做一次增量扫描。

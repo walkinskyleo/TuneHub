@@ -9,6 +9,8 @@ export const WORKSPACE_ROOT = resolve(__dirname, '..', '..', '..');
 export interface StartupConfig {
   /** 启动时发现变更就自动跑增量扫描 */
   autoScan: boolean;
+  /** 启动后在后台预热缩略图（128/384 两档），不抢交互请求 */
+  prewarm: boolean;
   /** 启动时要跳过的任务 id */
   disabledTasks: string[];
 }
@@ -27,6 +29,7 @@ export interface AppConfig {
 
 const DEFAULT_STARTUP: StartupConfig = {
   autoScan: true,
+  prewarm: true,
   disabledTasks: [],
 };
 

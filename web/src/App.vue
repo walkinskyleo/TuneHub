@@ -5,7 +5,7 @@
         <ScrollArea>
           <div class="side-inner">
             <router-link to="/" class="logo">
-              <span class="logo-mark"><IconMusic /></span>
+              <span class="logo-mark"><BrandMark /></span>
               <span class="logo-name">曲匣</span>
               <span class="logo-en">TuneBox</span>
             </router-link>
@@ -52,6 +52,7 @@
             </UiTooltip>
             <div class="tb-user"><span class="avatar"><IconUser /></span><span class="uname">本地库</span></div>
           </div>
+          <WindowControls v-if="isDesktop" />
         </header>
         <div class="content">
           <ScrollArea>
@@ -61,6 +62,7 @@
       </div>
 
       <PlayerBar />
+      <ToastHost />
       <UiBlocking />
     </div>
   </TooltipProvider>
@@ -81,12 +83,16 @@ import IconCaretRight from '~icons/ph/caret-right';
 import IconSun from '~icons/ph/sun';
 import IconMoon from '~icons/ph/moon';
 import IconUser from '~icons/ph/user';
+import BrandMark from './components/BrandMark.vue';
 import PlayerBar from './components/PlayerBar.vue';
+import ToastHost from './components/ToastHost.vue';
+import WindowControls from './components/WindowControls.vue';
 import ScrollArea from './components/ui/ScrollArea.vue';
 import UiBlocking from './components/ui/UiBlocking.vue';
 import UiIconButton from './components/ui/UiIconButton.vue';
 import UiSearchInput from './components/ui/UiSearchInput.vue';
 import UiTooltip from './components/ui/UiTooltip.vue';
+import { isDesktop } from './desktop';
 import { theme, toggleTheme } from './theme';
 
 const router = useRouter();

@@ -29,7 +29,6 @@
     </div>
 
     <p class="saved" v-if="savedTip">{{ savedTip }}</p>
-    <p class="notice" :class="{ 'notice--bad': tip?.bad }" v-if="tip">{{ tip.text }}</p>
 
     <form v-if="editing" class="editor" @submit.prevent="save">
       <label class="fld">
@@ -75,7 +74,7 @@
       <div v-if="isImageRole(role)" class="thumbs">
         <div v-for="a in group" :key="a.id" class="thumb">
           <button class="thumb-hit" :title="`查看大图：${fileName(a)}\n${a.path}`" @click="openImage(a)">
-            <span class="thumb-img"><img :src="api.mediaUrl(a.id)" :alt="fileName(a)" loading="lazy" /></span>
+            <span class="thumb-img"><img :src="api.thumbUrl(a.id, 384)" :alt="fileName(a)" loading="lazy" decoding="async" /></span>
           </button>
           <span class="thumb-cap">{{ fileName(a) }}</span>
           <span class="thumb-sub">{{ fmtSize(a.size) }} · {{ extLabel(a) }}</span>
@@ -108,9 +107,6 @@
               <span class="tag" v-if="a.master">母带</span>
               <span class="tag dim" v-if="a.version_tag">{{ a.version_tag }}</span>
             </div>
-            <button class="file-path" :title="`在资源管理器中显示：${a.path}`" @click="reveal(a)">
-              <IconFolder class="path-ico" />{{ a.path }}
-            </button>
           </div>
           <span class="asset-meta">{{ fmtSize(a.size) }} · {{ extLabel(a) }}</span>
           <button v-if="canOpenExternally(a)" class="mini-btn" title="用系统默认程序打开" @click="openInApp(a)">
@@ -132,12 +128,9 @@
           <img
             v-if="currentImage"
             class="ui-lightbox-img"
-            :src="api.mediaUrl(currentImage.id)"
+            :src="api.thumbUrl(currentImage.id, 1280)"
             :alt="fileName(currentImage)"
           />
-          <p v-if="currentImage" class="ui-lightbox-path">
-            <IconFolder class="path-ico" />{{ currentImage.path }}
-          </p>
           <div class="ui-lightbox-bar">
             <span class="ui-lightbox-name" :title="currentImage?.path">{{ currentImage ? fileName(currentImage) : '' }}</span>
             <span class="ui-lightbox-sub">
@@ -162,6 +155,7 @@ import { useRoute } from 'vue-router';
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
 import { api, type AssetRow, type WorkOptions, type WorkPatch, type WorkRow } from '../../api';
 import { usePlayerStore } from '../../stores/player';
+import { pushToast } from '../../stores/toast';
 import UiInput from '../../components/ui/UiInput.vue';
 import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 import IconFolder from '~icons/ph/folder';
@@ -175,13 +169,6 @@ const loading = ref(false);
 const error = ref('');
 
 /* ---------- 文件在系统里的动作：默认程序打开 / 资源管理器定位 ---------- */
-const tip = ref<{ text: string; bad: boolean } | null>(null);
-let tipTimer = 0;
-function showTip(text: string, bad = false) {
-  tip.value = { text, bad };
-  window.clearTimeout(tipTimer);
-  tipTimer = window.setTimeout(() => (tip.value = null), 4000);
-}
 function errText(e: unknown) {
   return e instanceof Error ? e.message : String(e);
 }
@@ -205,18 +192,23 @@ function isTextAsset(a: AssetRow) {
 async function reveal(a: AssetRow) {
   try {
     await api.revealAsset(a.id);
-    showTip(`已在资源管理器中定位：${fileName(a)}`);
+    pushToast(`已在资源管理器中定位：${fileName(a)}`, 'success');
   } catch (e) {
-    showTip(errText(e), true);
+    pushToast(errText(e), 'error');
   }
 }
 
 async function openInApp(a: AssetRow) {
   try {
-    await api.openAsset(a.id);
-    showTip(`已用系统默认程序打开：${fileName(a)}`);
+    const res = await api.openAsset(a.id);
+    if (res.picker) {
+      // 系统里没有这个扩展名的默认程序，Windows 会弹「打开方式」，别谎报「已打开」
+      pushToast(`系统没有为 ${a.ext || '这个文件'} 设置默认程序，已弹出「打开方式」，选一个程序就行`, 'info');
+      return;
+    }
+    pushToast(`已用系统默认程序打开：${fileName(a)}`, 'success');
   } catch (e) {
-    showTip(errText(e), true);
+    pushToast(errText(e), 'error');
   }
 }
 
@@ -225,9 +217,9 @@ async function revealFolder() {
   if (!p) return;
   try {
     await api.revealFolder(p);
-    showTip(`已在资源管理器中打开：${p}`);
+    pushToast('已在资源管理器中打开作品文件夹', 'success');
   } catch (e) {
-    showTip(errText(e), true);
+    pushToast(errText(e), 'error');
   }
 }
 
@@ -455,23 +447,8 @@ watch(
   cursor: pointer;
 }
 .work-path:hover { color: var(--accent); text-decoration: underline; }
+.work-path { text-decoration: underline dotted var(--border); text-underline-offset: 3px; }
 .path-ico { flex: none; width: 12px; height: 12px; margin-top: 1px; opacity: 0.75; }
-
-.notice { margin: 8px 0 0; font-size: var(--fs-xs); color: var(--text-2); }
-.notice--bad { color: var(--danger, #d64545); }
-
-/* 大图弹窗里的磁盘路径 */
-.ui-lightbox-path {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0;
-  padding: 0 18px 10px;
-  color: var(--text-3);
-  font-size: 12px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
 
 .asset-row { align-items: flex-start; }
 .asset-main { flex: 1; min-width: 0; }
@@ -498,25 +475,6 @@ watch(
 }
 .asset-name--btn:hover { color: var(--accent); text-decoration: underline; }
 .name-ico { width: 12px; height: 12px; margin-left: 5px; vertical-align: -1px; opacity: 0.55; }
-
-.file-path {
-  display: flex;
-  align-items: flex-start;
-  gap: 5px;
-  max-width: 100%;
-  margin-top: 3px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-3);
-  font: inherit;
-  font-size: 11.5px;
-  line-height: 1.45;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.file-path:hover { color: var(--accent); text-decoration: underline; }
 
 .asset-meta { flex: none; padding-top: 1px; color: var(--text-3); font-size: 12px; white-space: nowrap; }
 .mini-btn {

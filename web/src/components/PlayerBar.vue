@@ -15,7 +15,7 @@
 
     <div class="pb-left">
       <div class="pb-cover">
-        <img v-if="player.coverAssetId" :src="api.mediaUrl(player.coverAssetId)" alt="" />
+        <img v-if="player.coverAssetId" :src="api.thumbUrl(player.coverAssetId, 128)" alt="" decoding="async" />
         <IconMusic v-else />
       </div>
       <div class="pb-meta">

@@ -7,7 +7,7 @@
       <h3>作品 ({{ result.works.length }})</h3>
       <div class="cards">
         <router-link v-for="w in result.works" :key="w.id" :to="`/work/${w.id}`" class="card">
-          <div class="cover" v-if="w.cover_asset_id"><img :src="api.mediaUrl(w.cover_asset_id)" alt="" loading="lazy" /></div>
+          <div class="cover" v-if="w.cover_asset_id"><img :src="api.thumbUrl(w.cover_asset_id, 384)" alt="" loading="lazy" decoding="async" /></div>
           <div class="cover" v-else>♪</div>
           <div class="meta">
             <div class="title">{{ w.title }}</div>

@@ -19,17 +19,29 @@ export function registerAssets(app: FastifyInstance, store: Store) {
     return a;
   }
 
+  const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
   app.post('/api/assets/:id/open', async (req, reply) => {
     const a = locate(Number((req.params as { id: string }).id), reply);
     if (!a) return reply;
-    openFile(a.path);
-    return { ok: true, path: a.path };
+    let picker = false;
+    try {
+      // 系统没给这个扩展名配默认程序时，Windows 会弹「打开方式」选择框，不会报错
+      picker = (await openFile(a.path)).picker;
+    } catch (e) {
+      return reply.code(422).send({ error: `打不开这个文件：${why(e)}` });
+    }
+    return { ok: true, path: a.path, picker };
   });
 
   app.post('/api/assets/:id/reveal', async (req, reply) => {
     const a = locate(Number((req.params as { id: string }).id), reply);
     if (!a) return reply;
-    revealFile(a.path);
+    try {
+      await revealFile(a.path);
+    } catch (e) {
+      return reply.code(422).send({ error: `无法在资源管理器中定位：${why(e)}` });
+    }
     return { ok: true, path: a.path };
   });
 }

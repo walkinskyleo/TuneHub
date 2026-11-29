@@ -47,6 +47,12 @@ export interface AssetRow {
 
 export type TextAsset = AssetRow & { work_title: string | null };
 
+/** 列表项：没有正文（列表接口按需瘦身），正文走 api.text(id)。 */
+export type TextListItem = Omit<AssetRow, 'text_content' | 'stem' | 'master' | 'version_tag' | 'sample_rate' | 'bit_depth' | 'bitrate' | 'duration' | 'codec' | 'channels'> & {
+  text_len: number;
+  work_title: string | null;
+};
+
 export interface TextHit {
   id: number;
   path: string;
@@ -167,6 +173,8 @@ export interface HierarchyInfo {
 
 export interface StartupConfig {
   autoScan: boolean;
+  /** 启动后在后台预热缩略图（128/384 两档） */
+  prewarm?: boolean;
   disabledTasks: string[];
 }
 
@@ -207,6 +215,20 @@ export interface TasksInfo {
   tasks: TaskDefInfo[];
   last: Record<string, TaskResult>;
   startup: StartupReport | null;
+}
+
+/** 缩略图预热任务的状态（后台任务，不进 TASKS 表） */
+export interface PrewarmStatus {
+  state: 'idle' | 'running' | 'done' | 'stopped';
+  running: boolean;
+  /** 正在等用户空闲：最近 600ms 内有人在要图 */
+  waiting: boolean;
+  total: number;
+  done: number;
+  generated: number;
+  existed: number;
+  failed: number;
+  elapsedMs: number;
 }
 
 export interface AppConfig {
@@ -299,7 +321,7 @@ export const api = {
     return fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => j<{ works: WorkRow[]; textHits: TextHit[] }>(r));
   },
   textList(q?: string) {
-    return fetch(`/api/text${q ? `?q=${encodeURIComponent(q)}` : ''}`).then((r) => j<TextAsset[]>(r));
+    return fetch(`/api/text${q ? `?q=${encodeURIComponent(q)}` : ''}`).then((r) => j<TextListItem[]>(r));
   },
   text(id: number) {
     return fetch(`/api/text/${id}`).then((r) => j<TextAsset>(r));
@@ -384,6 +406,23 @@ export const api = {
       body: '{}',
     }).then((r) => j<StartupReport>(r));
   },
+  prewarmStatus() {
+    return fetch('/api/tasks/prewarm').then((r) => j<PrewarmStatus>(r));
+  },
+  startPrewarm() {
+    return fetch('/api/tasks/prewarm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }).then((r) => j<PrewarmStatus>(r));
+  },
+  stopPrewarm() {
+    return fetch('/api/tasks/prewarm/stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }).then((r) => j<PrewarmStatus>(r));
+  },
   extTypes() {
     return fetch('/api/ext-types').then((r) => j<ExtTypeList>(r));
   },
@@ -413,12 +452,22 @@ export const api = {
   mediaUrl(id: number | null | undefined) {
     return id == null ? '' : `/media/${id}`;
   },
+  /**
+   * 封面缩略图。资料库里的封面原图常常是 3000px / 几 MB，卡片只有一两百像素宽，
+   * 直接塞原图会让滚动一直在解码大图（实测首页卡顿的唯一来源）。
+   * w 传「显示宽度的 2 倍」就够高清屏用了，服务端会收拢到 128/384/768 三档。
+   */
+  thumbUrl(id: number | null | undefined, w = 384) {
+    return id == null ? '' : `/thumb/${id}?w=${w}`;
+  },
   /** 在系统资源管理器里定位这个资产（选中文件） */
   revealAsset(id: number) {
     return fetch(`/api/assets/${id}/reveal`, { method: 'POST' }).then((r) => j<{ ok: true; path: string }>(r));
   },
-  /** 用系统默认程序打开这个资产（视频交给系统播放器） */
+  /** 用系统默认程序打开这个资产（视频交给系统播放器）；`picker` 表示系统只能弹「打开方式」 */
   openAsset(id: number) {
-    return fetch(`/api/assets/${id}/open`, { method: 'POST' }).then((r) => j<{ ok: true; path: string }>(r));
+    return fetch(`/api/assets/${id}/open`, { method: 'POST' }).then((r) =>
+      j<{ ok: true; path: string; picker?: boolean }>(r),
+    );
   },
 };

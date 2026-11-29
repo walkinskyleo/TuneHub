@@ -50,6 +50,45 @@
     </section>
 
     <section class="card">
+      <header class="card-head">
+        <h3 class="card-title">缩略图预热</h3>
+        <span class="muted">{{ prewarmStateText }}</span>
+      </header>
+
+      <p class="opt-sub pw-hint">
+        后台把封面预先压成 128 / 384 两档。只在你没在看图时干活（滚动首页时自动让路），详情页大图仍按需生成。
+      </p>
+
+      <div class="pw-bar">
+        <div class="pw-fill" :style="{ width: `${prewarmPct}%` }" />
+      </div>
+      <div class="pw-line">
+        <span>
+          {{ prewarm.done }}/{{ prewarm.total }} 张 · 新生成 {{ prewarm.generated }} · 已存在
+          {{ prewarm.existed }} · 失败 {{ prewarm.failed }}
+        </span>
+        <span class="muted">{{ prewarmElapsed }}</span>
+      </div>
+
+      <div class="pw-actions">
+        <UiButton size="sm" :disabled="prewarm.running" @click="startPrewarm">
+          {{ prewarm.state === 'done' ? '重新预热' : '开始预热' }}
+        </UiButton>
+        <UiButton v-if="prewarm.running" size="sm" variant="ghost" @click="stopPrewarm">停止</UiButton>
+      </div>
+
+      <div class="opt">
+        <CheckboxRoot :model-value="autoPrewarm" class="checkbox" @update:model-value="setAutoPrewarm">
+          <CheckboxIndicator class="checkbox-ind"><IconCheck /></CheckboxIndicator>
+        </CheckboxRoot>
+        <div>
+          <div class="opt-title">启动后自动预热</div>
+          <div class="opt-sub">服务启动 3 秒后自动开始；扫描出新封面后也会自动补一遍</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
       <header class="card-head"><h3 class="card-title">全部任务</h3></header>
       <table class="tbl">
         <thead>
@@ -82,13 +121,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import IconPlay from '~icons/ph/play';
 import IconCheck from '~icons/ph/check';
 import { api } from '../../api';
 import UiButton from '../../components/ui/UiButton.vue';
 import { useBlockingStore } from '../../stores/blocking';
-import type { StartupReport, TaskResult, TasksInfo } from '../../api';
+import type { PrewarmStatus, StartupReport, TaskResult, TasksInfo } from '../../api';
 
 const blocking = useBlockingStore();
 
@@ -100,15 +139,99 @@ const error = ref('');
 
 const last = computed(() => tasks.value.last);
 
+/* ---- 缩略图预热：后台任务，运行中每秒轮询一次状态 ---- */
+const prewarm = ref<PrewarmStatus>({
+  state: 'idle',
+  running: false,
+  waiting: false,
+  total: 0,
+  done: 0,
+  generated: 0,
+  existed: 0,
+  failed: 0,
+  elapsedMs: 0,
+});
+const autoPrewarm = ref(true);
+let prewarmTimer: ReturnType<typeof setInterval> | undefined;
+
+const prewarmStateText = computed(() => {
+  const p = prewarm.value;
+  if (p.state === 'running') return p.waiting ? '等待空闲（你正在看图）' : '运行中';
+  if (p.state === 'done') return '已完成';
+  if (p.state === 'stopped') return '已停止';
+  return '未运行';
+});
+
+const prewarmPct = computed(() => {
+  const p = prewarm.value;
+  if (!p.total) return p.state === 'done' ? 100 : 0;
+  return Math.min(100, Math.round((p.done / p.total) * 100));
+});
+
+const prewarmElapsed = computed(() => {
+  const s = Math.round(prewarm.value.elapsedMs / 1000);
+  if (!s) return '';
+  return s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`;
+});
+
+async function loadPrewarm() {
+  try {
+    prewarm.value = await api.prewarmStatus();
+  } catch {
+    /* 轮询失败不打断界面 */
+  }
+  syncPrewarmTimer();
+}
+
+/** 只在运行时开定时器，停了就关掉，别一直打服务端 */
+function syncPrewarmTimer() {
+  if (prewarm.value.running && !prewarmTimer) {
+    prewarmTimer = setInterval(() => void loadPrewarm(), 1000);
+  } else if (!prewarm.value.running && prewarmTimer) {
+    clearInterval(prewarmTimer);
+    prewarmTimer = undefined;
+  }
+}
+
+async function startPrewarm() {
+  error.value = '';
+  try {
+    prewarm.value = await api.startPrewarm();
+    syncPrewarmTimer();
+  } catch (e) {
+    error.value = (e as Error).message;
+  }
+}
+
+async function stopPrewarm() {
+  try {
+    prewarm.value = await api.stopPrewarm();
+    syncPrewarmTimer();
+  } catch (e) {
+    error.value = (e as Error).message;
+  }
+}
+
+async function setAutoPrewarm(v: boolean | 'indeterminate') {
+  autoPrewarm.value = v === true;
+  try {
+    await api.saveConfig({ startup: { prewarm: autoPrewarm.value } });
+  } catch (e) {
+    error.value = (e as Error).message;
+  }
+}
+
 async function load() {
   try {
     tasks.value = await api.tasks();
     startup.value = tasks.value.startup;
     const cfg = await api.config();
     autoScan.value = cfg.startup?.autoScan !== false;
+    autoPrewarm.value = cfg.startup?.prewarm !== false;
   } catch (e) {
     error.value = (e as Error).message;
   }
+  await loadPrewarm();
 }
 
 async function doStartup() {
@@ -178,18 +301,22 @@ function detailOf(r: TaskResult) {
 }
 
 onMounted(load);
+onUnmounted(() => {
+  if (prewarmTimer) clearInterval(prewarmTimer);
+  prewarmTimer = undefined;
+});
 </script>
 
 <style scoped>
 .page {
-  padding: 4px 0 24px;
+  /* 左右留白跟其他页面一致（.content-inner 的 padding 归零后由页面自己给） */
+  padding: var(--pad-t) var(--pad-x) var(--pad-b);
 }
 .page-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 16px;
 }
 .page-title {
   margin: 0 0 4px;
@@ -214,7 +341,6 @@ onMounted(load);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 14px 16px 16px;
-  margin-bottom: 16px;
 }
 .card-head {
   display: flex;
@@ -248,6 +374,35 @@ onMounted(load);
   font-size: 11.5px;
   color: var(--text-3);
   margin-top: 2px;
+}
+.pw-hint {
+  margin: 0 0 12px;
+}
+.pw-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.pw-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-strong));
+  transition: width 0.3s ease;
+}
+.pw-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11.5px;
+  color: var(--text-2);
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.pw-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 .checkbox {
   flex: 0 0 auto;

@@ -3,13 +3,14 @@ import type { AppConfig, StartupConfig } from '../core/config.js';
 import { saveConfig } from '../core/config.js';
 import type { Store } from '../core/db.js';
 import { isScanRunning, scanAndIndexByTags, scanIncremental, scanProgress } from '../core/indexer.js';
+import type { Prewarmer } from '../core/prewarm.js';
 import { libraryRoots } from '../core/roots.js';
 
 /**
  * /api/config 只处理「进程级参数」：port / dbPath / startup。
  * 资料库看 /api/hierarchy（folders 表），作品的艺人/状态看 /api/works。
  */
-export function registerSystem(app: FastifyInstance, store: Store, cfg: AppConfig) {
+export function registerSystem(app: FastifyInstance, store: Store, cfg: AppConfig, prewarm?: Prewarmer) {
   app.get('/api/config', async () => ({
     port: cfg.port,
     dbPath: cfg.dbPath,
@@ -53,8 +54,12 @@ export function registerSystem(app: FastifyInstance, store: Store, cfg: AppConfi
     const opts = { reparseAudio: body.reparseAudio === true };
     const roots = libraryRoots(store);
     const levels = store.folderMap();
-    return mode === 'full'
-      ? scanAndIndexByTags(store, roots, levels, opts)
-      : scanIncremental(store, roots, levels, opts);
+    const res =
+      mode === 'full'
+        ? await scanAndIndexByTags(store, roots, levels, opts)
+        : await scanIncremental(store, roots, levels, opts);
+    // 扫描会带来新封面：顺手在后台把缩略图补上（预热自己是低优先级的，不会卡住这次响应）
+    if (cfg.startup.prewarm !== false) prewarm?.start();
+    return res;
   });
 }

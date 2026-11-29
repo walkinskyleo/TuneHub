@@ -9,6 +9,8 @@ Thumbs.db
 # 本地包缓存（nodeLinker=hoisted，仓库里留了两份离线缓存）
 .pnpm-store/
 .npm-cache/
+# Electron 二进制缓存（安装时下载的 zip）
+.electron-cache/
 
 # 开发文档（只留本地，不同步到 GitHub）
 开发日志-*.md

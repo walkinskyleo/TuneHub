@@ -10,9 +10,12 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
+    // 桌面外壳写死连 5173：被占用时直接报错，别再顺延到 5174 导致窗口白屏
+    strictPort: true,
     proxy: {
       '/api': 'http://127.0.0.1:8787',
       '/media': 'http://127.0.0.1:8787',
+      '/thumb': 'http://127.0.0.1:8787',
     },
   },
   build: {
