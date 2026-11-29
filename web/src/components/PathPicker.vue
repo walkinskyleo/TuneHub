@@ -91,6 +91,8 @@ const props = defineProps<{
   open: boolean;
   /** 打开时先落到这个目录（一般传当前所在目录） */
   start?: string;
+  /** 允许浏览资料库之外的目录（「添加资料库」时用） */
+  anywhere?: boolean;
 }>();
 const emit = defineEmits<{
   'update:open': [value: boolean];
@@ -140,7 +142,7 @@ async function load(path: string) {
   loading.value = true;
   error.value = '';
   try {
-    const res = await api.fsList(path);
+    const res = await api.fsList(path, { anywhere: props.anywhere });
     cur.value = res.path || path;
     parent.value = res.parent;
     entries.value = res.entries;

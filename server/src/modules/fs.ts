@@ -21,14 +21,17 @@ const SKIP_FILES = new Set(['desktop.ini', 'thumbs.db', '.ds_store']);
 /** 只读目录浏览（P0）。写操作在 P1。 */
 export function registerFs(app: FastifyInstance, store: Store) {
   app.get('/api/fs/list', async (req, reply) => {
-    const q = req.query as { path?: string };
+    const q = req.query as { path?: string; anywhere?: string };
     const target = q.path ? resolve(q.path) : '';
     if (!target) return reply.code(400).send({ error: 'path 必填' });
 
     const roots = libraryRoots(store);
     // 一个资料库都没有时放开浏览：否则用户永远走不到「标记根目录」那一步。
     const bootstrap = roots.length === 0;
-    if (!bootstrap && !withinAnyRoot(target, roots)) {
+    // 「添加资料库」用的是选目录对话框：它必须能走到资料库之外，否则永远加不了新库。
+    // 这只是只读列目录，不写任何东西；扫描依然只认 folders 里的 root 标记。
+    const anywhere = q.anywhere === '1';
+    if (!bootstrap && !anywhere && !withinAnyRoot(target, roots)) {
       return reply.code(400).send({ error: '路径不在已配置的资料库内' });
     }
 
@@ -66,8 +69,8 @@ export function registerFs(app: FastifyInstance, store: Store) {
     items.sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name, 'zh') : a.isDir ? -1 : 1));
 
     const parent = dirname(target);
-    const parentAllowed = parent !== target && (bootstrap || withinAnyRoot(parent, roots));
-    return { path: target, parent: parentAllowed ? parent : null, roots, bootstrap, entries: items };
+    const parentAllowed = parent !== target && (bootstrap || anywhere || withinAnyRoot(parent, roots));
+    return { path: target, parent: parentAllowed ? parent : null, roots, bootstrap, anywhere, entries: items };
   });
 
   /**

@@ -319,8 +319,11 @@ export const api = {
   hierarchy() {
     return fetch('/api/hierarchy').then((r) => j<HierarchyInfo>(r));
   },
-  fsList(path: string) {
-    return fetch(`/api/fs/list?path=${encodeURIComponent(path)}`).then((r) => j<FsList>(r));
+  /** `anywhere`：选目录对话框用，允许浏览资料库之外的目录（只读列目录） */
+  fsList(path: string, opts: { anywhere?: boolean } = {}) {
+    const q = new URLSearchParams({ path });
+    if (opts.anywhere) q.set('anywhere', '1');
+    return fetch(`/api/fs/list?${q}`).then((r) => j<FsList>(r));
   },
   fsDrives() {
     return fetch('/api/fs/drives').then((r) => j<FsDrives>(r));

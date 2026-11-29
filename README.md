@@ -56,7 +56,7 @@ MusicianManager/
 │       └── components/ui/   # 19 个自建组件（含 ScrollArea / UiBlocking）
 ├── config.json              # 进程级参数（端口 / 库路径 / 启动检测开关）
 ├── .data/                   # SQLite 索引库（自动生成）
-├── 设计方案.md              # 整体方案 v1.3（现状对账 + 优化路线）
+├── 设计方案.md              # 整体方案 v1.8（现状对账 + 优化路线）
 ├── 设计方案-功能与选型.md   # 竞品借鉴、功能优先级、多线程与桌面壳结论
 ├── 设计方案-文件夹管理.md   # 文件夹管理方案 v0.7（P0 已实现）
 ├── 设计方案-AI接入.md       # AI 接入建议稿（未实现）
@@ -277,12 +277,21 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 浏览器拿不到真实绝对路径（`<input type="file">` 只有相对路径），所以路径靠服务端列目录、前端做选择器：
 
 ```vue
-<PathPicker v-model:open="pickOpen" :start="current" @pick="onPick" />
+<PathPicker v-model:open="pickOpen" :start="current" :anywhere="pickMode === 'root'" @pick="onPick" />
 ```
 
 - 组件是 `components/PathPicker.vue`：盘符 / 主目录 / 已标记资料库作为快捷入口，面包屑 + 上一级导航，只列子目录，双击直接选中；`localStorage` 记住上次选的目录（`tunebox.picker.last`）。
-- 起点接口 `GET /api/fs/drives` 只回盘符、主目录与资料库列表，内容仍走 `GET /api/fs/list`（同一套路径校验）。
-- 文件夹页已接入两处：空库引导条的「选择文件夹…」、路径条上的文件夹图标按钮（随时跳到任意已允许的目录）。**不要**再加「粘一个绝对路径」的输入框。
+- 起点接口 `GET /api/fs/drives` 只回盘符、主目录与资料库列表，内容仍走 `GET /api/fs/list`。
+- **`anywhere`**：`GET /api/fs/list?anywhere=1` 放开「必须在资料库内」的校验。只有「添加资料库」这一种场景该用它——否则用户永远走不到资料库之外的目录，就没法把新目录加进来。它只读列目录，不写任何东西。
+- 文件夹页只接入两处：「本地」视图的「添加资料库目录…」（`anywhere`）与路径条上的「选择文件夹…」（限制在资料库内）。**不要**再加「粘一个绝对路径」的输入框。
+
+### 九、「本地」是资料库的唯一入口
+
+文件夹页的导航是 `本地 / 资料库目录 / 子目录 / …`，`本地` 这个节点就是资料库清单：
+
+- 点面包屑上的「本地」回到清单：列出全部资料库目录，每行可「打开 / 移出」，右上角「添加资料库目录…」。
+- **资料库的增删只发生在这一处**。浏览视图里的行只能标成「分类 / 歌曲 / 素材」，没有「标为资料库」；其他页面（设置、音乐库、搜索）一律不提供资料库的选择或变更入口，设置页只列只读信息。
+- 移出资料库只取消登记，不动磁盘文件（`DELETE /api/fs/tag`）。
 
 ## 当前数据（示例）
 
@@ -297,7 +306,7 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 | `GET /api/search?q=` | 全局搜索（作品 + 文本命中） |
 | `GET /api/text` · `POST /api/text/compare` | 文本列表（`?q=` 匹配路径/标题/作品名/**正文**） · 多文件对比 |
 | `GET /api/hierarchy` | 资料库 + 全部标记 + 未标记建议 |
-| `GET /api/fs/list?path=` | 目录浏览（只读，含层级与 workId；还没有资料库时放开路径限制用于引导） |
+| `GET /api/fs/list?path=` | 目录浏览（只读，含层级与 workId；还没有资料库或带 `anywhere=1` 时放开路径限制） |
 | `GET /api/fs/drives` | 盘符 + 主目录 + 已标记资料库（选目录对话框的快捷入口） |
 | `POST /api/fs/tag` · `DELETE /api/fs/tag?path=` | 批量/单条打标 · 取消标记（标 `root` 即把该目录变成资料库） |
 | `POST /api/scan` | `{mode:'incremental'\|'full', reparseAudio?:true}` 扫描；`reparseAudio` 强制重读音频元数据。扫描进行中再打会 `409` |

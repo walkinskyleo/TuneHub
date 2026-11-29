@@ -2,18 +2,6 @@
   <section class="page" :class="{ 'has-batch': selCount > 0 }">
     <header class="head">
       <h2 class="ttl">文件夹</h2>
-      <div class="roots" v-if="info?.roots.length">
-        <button
-          v-for="r in info.roots"
-          :key="r.path"
-          class="root"
-          :class="{ on: isUnder(current, r.path) }"
-          :title="r.path"
-          @click="go(r.path)"
-        >
-          {{ shortPath(r.path) }}
-        </button>
-      </div>
       <div class="head-tools">
         <label class="reparse" title="默认不读：文件没变就复用库里已存的元数据。勾上会重新打开每个音频文件（13GB 母带要几十秒）">
           <input type="checkbox" v-model="reparseAudio" :disabled="scanning" />
@@ -28,17 +16,6 @@
       </div>
     </header>
 
-    <div class="boot" v-if="info && !info.roots.length">
-      <p class="boot-tip">还没有资料库。选一个文件夹打开它，再把里面的目录「标为资料库」。</p>
-      <div class="boot-row">
-        <UiButton size="sm" @click="pickOpen = true">
-          <IconPick /><span>选择文件夹…</span>
-        </UiButton>
-        <span class="boot-cur" v-if="current">{{ current }}</span>
-      </div>
-      <p class="boot-tip dim">打开以后，用每行末尾的按钮把目录标成「资料库 / 分类 / 歌曲」；整盘也能当一个库。</p>
-    </div>
-
     <ScanToast :result="scanResult" @close="scanResult = null">
       {{ scanResult?.mode === 'full' ? '全量扫描完成' : '增量扫描完成' }}：作品
       <b>{{ scanResult?.works }}</b> · 文件 <b>{{ scanResult?.files }}</b>
@@ -51,40 +28,63 @@
     </ScanToast>
 
     <div class="pathbar">
-      <UiIconButton label="上一级" size="sm" ghost :disabled="!list?.parent" @click="list?.parent && go(list.parent)">
+      <UiIconButton
+        label="上一级"
+        size="sm"
+        ghost
+        :disabled="!current || !list?.parent"
+        @click="list?.parent && go(list.parent)"
+      >
         <IconUp />
       </UiIconButton>
-      <UiIconButton label="选择文件夹…" size="sm" ghost @click="pickOpen = true">
-        <IconPick />
-      </UiIconButton>
       <nav class="crumbs">
-        <template v-for="(seg, i) in crumbs" :key="seg.path">
-          <span class="cr" :class="{ last: i === crumbs.length - 1 }" @click="go(seg.path)">{{ seg.name }}</span>
+        <template v-for="(seg, i) in crumbs" :key="seg.path || 'local'">
+          <span class="cr" :class="{ last: i === crumbs.length - 1, home: !seg.path }" @click="go(seg.path)">
+            <IconHome v-if="!seg.path" class="cr-ico" />{{ seg.name }}
+          </span>
           <span class="sl" v-if="i < crumbs.length - 1">/</span>
         </template>
       </nav>
-      <UiButton
-        v-if="current && !isCurrentRoot"
-        size="sm"
-        variant="ghost"
-        title="把当前目录标为资料库（扫描起点）"
-        @click="markPath(current, 'root')"
-      >
-        标为资料库
-      </UiButton>
       <div class="filter">
         <UiSearchInput v-model="filter" size="sm" placeholder="筛选" />
       </div>
     </div>
 
-    <div class="batch-bar" v-if="selCount > 0" :style="batchStyle">
+    <div class="batch-bar" v-if="selCount > 0 && !atLocal" :style="batchStyle">
       <span class="dim">已选 <b class="sel-n">{{ selCount }}</b> 项</span>
       <UiButton size="sm" :disabled="scanning" @click="batchSet('category')">标为分类</UiButton>
       <UiButton size="sm" :disabled="scanning" @click="batchSet('song')">标为歌曲</UiButton>
       <UiButton size="sm" :disabled="scanning" @click="batchSet('sub')">标为素材</UiButton>
-      <UiButton size="sm" :disabled="scanning" @click="batchSet('root')">标为资料库</UiButton>
       <UiButton size="sm" :disabled="scanning" @click="batchSet('unmarked')">取消标记</UiButton>
       <UiButton size="sm" variant="ghost" @click="clearSel">清空选择</UiButton>
+    </div>
+
+    <div class="local" v-if="atLocal">
+      <div class="local-head">
+        <span class="local-tip">这里是「本地」：曲匣看到的全部资料库目录。想再管一个文件夹，把它添进来即可。</span>
+        <UiButton size="sm" :disabled="scanning" @click="openPicker('root')">
+          <IconPick /><span>添加资料库目录…</span>
+        </UiButton>
+      </div>
+
+      <div class="list" v-if="roots.length">
+        <div v-for="r in roots" :key="r.path" class="row dir" :title="r.path" @click="go(r.path)">
+          <span class="ico is-dir"><IconFolder /></span>
+          <span class="name">{{ shortPath(r.path) }}</span>
+          <span class="rpath">{{ r.path }}</span>
+          <span class="acts" @click.stop>
+            <UiButton size="xs" @click="go(r.path)">打开</UiButton>
+            <UiButton size="xs" variant="ghost" title="从曲匣里移出（不动磁盘上的文件）" @click="removeRoot(r.path)">
+              移出
+            </UiButton>
+          </span>
+        </div>
+      </div>
+
+      <UiEmpty v-else>
+        <template #icon><IconFolder class="ui-empty-ico" /></template>
+        <span>还没有资料库目录。点右上角「添加资料库目录…」，选一个装着作品的文件夹。</span>
+      </UiEmpty>
     </div>
 
     <div class="meta" v-if="list && dirsInView.length">
@@ -150,7 +150,6 @@
               <IconEye />
             </router-link>
             <template v-if="e.level === 'unmarked'">
-              <UiButton size="xs" variant="ghost" title="标为资料库" @click="markPath(e.path, 'root')">资料库</UiButton>
               <UiButton size="xs" variant="ghost" title="标为分类" @click="markPath(e.path, 'category')">分类</UiButton>
               <UiButton size="xs" variant="ghost" title="标为歌曲" @click="markPath(e.path, 'song')">歌曲</UiButton>
               <UiButton size="xs" variant="ghost" title="标为素材" @click="markPath(e.path, 'sub')">素材</UiButton>
@@ -165,13 +164,13 @@
         <span>{{ filter ? '没有匹配的文件夹' : '空目录' }}</span>
       </UiEmpty>
     </div>
-    <!-- 引导条已经在解释「还没有资料库」，这里不再重复说一遍 -->
-    <UiEmpty v-else-if="!info || info.roots.length">
-      <template #icon><IconFolder class="ui-empty-ico" /></template>
-      <span>选择一个资料库开始浏览</span>
-    </UiEmpty>
 
-    <PathPicker v-model:open="pickOpen" :start="current" @pick="onPick" />
+    <PathPicker
+      v-model:open="pickOpen"
+      :start="pickerStart"
+      :anywhere="pickMode === 'root'"
+      @pick="onPick"
+    />
   </section>
 </template>
 
@@ -181,6 +180,7 @@ import { TooltipContent, TooltipPortal, TooltipRoot, TooltipTrigger } from 'reka
 import IconFolder from '~icons/ph/folder';
 import IconFile from '~icons/ph/file';
 import IconUp from '~icons/ph/arrow-up-left';
+import IconHome from '~icons/ph/house';
 import IconEye from '~icons/ph/eye';
 import IconScan from '~icons/ph/arrows-clockwise';
 import IconFull from '~icons/ph/database';
@@ -211,6 +211,7 @@ const blocking = useBlockingStore();
 
 const info = ref<HierarchyInfo | null>(null);
 const list = ref<FsList | null>(null);
+/** 空串 = 「本地」视图（列出所有资料库根目录）；否则是当前浏览的绝对路径 */
 const current = ref('');
 const filter = ref('');
 const scanning = ref(false);
@@ -219,6 +220,12 @@ const reparseAudio = ref(false);
 const scanResult = ref<ScanResult | null>(null);
 const selected = reactive(new Set<string>());
 const pickOpen = ref(false);
+/** 选目录对话框的用途：'root' = 添加资料库（留在本地），'browse' = 直接打开 */
+const pickMode = ref<'root' | 'browse'>('browse');
+
+const roots = computed(() => info.value?.roots ?? []);
+const atLocal = computed(() => !current.value);
+const pickerStart = computed(() => (pickMode.value === 'root' ? '' : current.value));
 
 const LEVEL_LABEL: Record<string, string> = {
   root: '资料库',
@@ -242,22 +249,21 @@ function isUnder(path: string, root: string): boolean {
   return p === r || p.startsWith(r + '/');
 }
 
-function samePath(a: string, b: string): boolean {
-  return norm(a) === norm(b);
-}
-
 function shortPath(p: string): string {
   const parts = (p || '').split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] ?? p;
 }
 
 const crumbs = computed(() => {
-  const out: { name: string; path: string }[] = [];
+  const out: { name: string; path: string }[] = [{ name: '本地', path: '' }];
   if (!current.value) return out;
   const root = (info.value?.roots ?? [])
     .filter((r) => isUnder(current.value, r.path))
     .sort((a, b) => b.path.length - a.path.length)[0];
-  if (!root) return [{ name: shortPath(current.value), path: current.value }];
+  if (!root) {
+    out.push({ name: shortPath(current.value), path: current.value });
+    return out;
+  }
   out.push({ name: shortPath(root.path), path: root.path });
   const rel = current.value.split(/[\\/]/).filter(Boolean);
   const base = root.path.split(/[\\/]/).filter(Boolean);
@@ -269,10 +275,6 @@ const crumbs = computed(() => {
   }
   return out;
 });
-
-const isCurrentRoot = computed(() =>
-  (info.value?.roots ?? []).some((r) => samePath(r.path, current.value)),
-);
 
 const dirsInView = computed(() => (list.value?.entries ?? []).filter((e) => e.isDir));
 
@@ -310,10 +312,46 @@ async function loadList(path: string) {
   current.value = list.value.path || path;
 }
 
+/** 空路径 = 回到「本地」视图 */
 async function go(path: string) {
   clearSel();
   filter.value = '';
+  if (!path) {
+    current.value = '';
+    list.value = null;
+    return;
+  }
   await loadList(path);
+}
+
+function openPicker(mode: 'root' | 'browse') {
+  pickMode.value = mode;
+  pickOpen.value = true;
+}
+
+/** 从「本地」添加一个资料库目录：只登记，不导航 */
+async function addRoot(path: string) {
+  try {
+    await api.tag([{ path, level: 'root' }]);
+    await afterChange();
+  } catch (e) {
+    window.alert('添加失败：' + (e as Error).message);
+  }
+}
+
+/** 从曲匣移出资料库目录（不动磁盘文件）；当前正在看它时回到本地 */
+async function removeRoot(path: string) {
+  if (!window.confirm(`从曲匣移出「${path}」？\n只会取消登记，磁盘上的文件不会被删除。`)) return;
+  try {
+    await api.untag(path);
+    if (isUnder(current.value, path)) {
+      current.value = '';
+      list.value = null;
+    }
+    await afterChange();
+  } catch (e) {
+    window.alert('移出失败：' + (e as Error).message);
+  }
 }
 
 async function doScan(mode: 'incremental' | 'full') {
@@ -362,8 +400,12 @@ async function markPath(path: string, level: FolderLevel) {
   await afterChange();
 }
 
-/** 首启引导：选目录对话框选完后打开它 */
+/** 选目录对话框选完后：添资料库（留在本地）或直接打开 */
 async function onPick(path: string) {
+  if (pickMode.value === 'root') {
+    await addRoot(path);
+    return;
+  }
   try {
     await go(path);
   } catch (e) {
@@ -404,8 +446,6 @@ function clearSel() {
 onMounted(async () => {
   try {
     await loadInfo();
-    const first = info.value?.roots[0]?.path;
-    if (first) await loadList(first);
   } catch {
     /* 首屏失败时保持空态 */
   }
@@ -426,66 +466,34 @@ onMounted(async () => {
   font-weight: var(--fw-semibold);
   letter-spacing: -0.01em;
 }
-.boot {
-  margin-bottom: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
+/* ---------- 「本地」：资料库目录清单 ---------- */
+.local {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
-.boot-tip {
-  margin: 0 0 8px;
-  color: var(--text-2);
-  font-size: var(--fs-sm);
-}
-.boot-tip:last-child {
-  margin: 8px 0 0;
-}
-.boot-row {
+.local-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
+  gap: 12px;
 }
-.boot-cur {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-.roots {
+.local-tip {
   flex: 1;
   min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
 }
-.root {
-  flex: none;
-  max-width: 160px;
+.rpath {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 46%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 4px 10px;
-  border-radius: var(--r-full);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-2);
+  color: var(--text-3);
   font-size: var(--fs-xs);
-  cursor: pointer;
-}
-.root:hover {
-  border-color: var(--accent);
-  color: var(--text);
-}
-.root.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .head-tools {
   margin-left: auto;
@@ -547,6 +555,15 @@ onMounted(async () => {
 .cr.last {
   color: var(--text);
   font-weight: 500;
+}
+.cr.home {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+}
+.cr-ico {
+  font-size: 13px;
 }
 .sl {
   color: var(--text-3);

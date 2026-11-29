@@ -15,11 +15,11 @@
 
       <TabsContent value="general">
         <div class="asset-group">
-          <h3>资料库 <span class="count">在「文件夹」页把目录标记为根目录即可增删</span></h3>
+          <h3>资料库 <span class="count">只读信息；添加或移出请到「文件夹 → 本地」</span></h3>
           <ul v-if="roots.length" class="roots">
             <li v-for="r in roots" :key="r" class="mono">{{ r }}</li>
           </ul>
-          <p v-else class="dim">还没有资料库。去<RouterLink class="link" to="/folders">文件夹</RouterLink>页标记一个根目录。</p>
+          <p v-else class="dim">还没有资料库目录。去<RouterLink class="link" to="/folders">文件夹 → 本地</RouterLink>添加一个。</p>
         </div>
 
         <div class="asset-group">
