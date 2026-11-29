@@ -3,7 +3,22 @@ import { basename, join, relative, sep } from 'node:path';
 import { classifyRole, getExt, isMaster, isStem } from './classify.js';
 import type { ExtType } from './filetypes.js';
 import { normalizeTitle } from './normalize.js';
+import { concurrencyFromEnv, mapLimit } from './pool.js';
 import type { FolderLevel, IngestFile, WorkStatus } from './types.js';
+
+/**
+ * 一个目录里最多同时 stat 多少个文件。
+ * 1601 个文件串行 stat 约 340ms；16 路并发降到几十毫秒（stat 是纯 IO 等待）。
+ */
+const STAT_CONCURRENCY = concurrencyFromEnv('MM_STAT_CONCURRENCY', 16);
+
+/**
+ * 同时展开多少个子目录。
+ * 遍历 289 个目录串行 `readdir` 约 130ms，而 readdir 同样是 IO 等待；
+ * 4 路并发把兄弟目录的等待叠起来，实测降到 60–80ms。别开太大：机械盘上并发寻道会更慢。
+ */
+const DIR_CONCURRENCY = concurrencyFromEnv('MM_DIR_CONCURRENCY', 4);
+
 
 const SKIP_DIRS = new Set([
   '.git',
@@ -55,8 +70,7 @@ export interface TagScanResult {
   stats: { dirs: number; files: number };
 }
 
-interface Ctx {
-  levels: Record<string, FolderLevel>;
+interface Ctx {  levels: Record<string, FolderLevel>;
   /** ext_types 字典（可选，传了就能用用户自定义的忽略/角色规则） */
   types?: Map<string, ExtType>;
   works: TagWork[];
@@ -120,17 +134,23 @@ async function walk(ctx: Ctx, dir: string, depth: number, isRoot: boolean) {
   }
 
   let directAudio = 0;
-  let childDirs = 0;
+  const childDirs: string[] = [];
   for (const e of entries) {
     const full = join(dir, e.name);
     if (e.isDirectory()) {
       if (SKIP_DIRS.has(e.name.toLowerCase())) continue;
-      childDirs++;
-      await walk(ctx, full, depth + 1, false);
+      childDirs.push(full);
     } else if (e.isFile() && !SKIP_FILES.has(e.name.toLowerCase())) {
       const ext = getExt(e.name);
       if (ext && !skipExt(ctx.types, ext) && classifyRole(ext, e.name, ctx.types) === 'audio') directAudio++;
     }
+  }
+
+  // 兄弟目录并发展开（里面的 ctx.works / ctx.suggestions 只是 push，顺序变了但内容不会坏）
+  if (childDirs.length) {
+    await mapLimit(childDirs, DIR_CONCURRENCY, async (d) => {
+      await walk(ctx, d, depth + 1, false);
+    });
   }
 
   if (level === 'unmarked') {
@@ -142,7 +162,7 @@ async function walk(ctx: Ctx, dir: string, depth: number, isRoot: boolean) {
         kind: 'song',
         reason: `含 ${directAudio} 个音频文件，疑似歌曲目录`,
       });
-    } else if (childDirs > 0) {
+    } else if (childDirs.length > 0) {
       ctx.suggestions.push({
         path: dir,
         name: basename(dir),
@@ -155,6 +175,48 @@ async function walk(ctx: Ctx, dir: string, depth: number, isRoot: boolean) {
 }
 
 async function collectFiles(ctx: Ctx, dir: string, songDir: string, out: IngestFile[]) {
+  // 先把「候选文件」收集齐（只 readdir，不 stat），再并发 stat。
+  // 串行 stat 单个目录 30 个文件要 6ms 左右，53 个作品目录叠起来就是几百毫秒，
+  // 而且每个 await 之间的空档太碎，意义只在于让出事件循环。
+  const candidates: { name: string; full: string; ext: string }[] = [];
+  await gatherCandidates(ctx, dir, (name, full, ext) => candidates.push({ name, full, ext }));
+
+  const stats = await mapLimit(candidates, STAT_CONCURRENCY, async (c) => {
+    try {
+      return await stat(c.full);
+    } catch {
+      return null;
+    }
+  });
+
+  for (let i = 0; i < candidates.length; i++) {
+    const st = stats[i];
+    if (!st) continue;
+    const { name, full, ext } = candidates[i];
+    const nameNoExt = name.slice(0, name.length - ext.length);
+    const { base, version } = normalizeTitle(nameNoExt);
+    out.push({
+      path: full,
+      rel: relative(songDir, full).split(sep).join('/'),
+      ext,
+      size: st.size,
+      mtime: st.mtimeMs,
+      role: classifyRole(ext, name, ctx.types),
+      stem: isStem(name),
+      master: isMaster(name),
+      versionTag: version,
+      baseTitle: base,
+    });
+    ctx.files++;
+  }
+}
+
+/** 递归列出目录下的候选文件（子目录展开、跳过忽略项），不做 stat。 */
+async function gatherCandidates(
+  ctx: Ctx,
+  dir: string,
+  push: (name: string, full: string, ext: string) => void,
+): Promise<void> {
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
@@ -164,31 +226,13 @@ async function collectFiles(ctx: Ctx, dir: string, songDir: string, out: IngestF
   for (const e of entries) {
     const full = join(dir, e.name);
     if (e.isDirectory()) {
-      if (!SKIP_DIRS.has(e.name.toLowerCase())) await collectFiles(ctx, full, songDir, out);
+      if (!SKIP_DIRS.has(e.name.toLowerCase())) await gatherCandidates(ctx, full, push);
       continue;
     }
     if (!e.isFile() || SKIP_FILES.has(e.name.toLowerCase())) continue;
     const ext = getExt(e.name);
     if (!ext || skipExt(ctx.types, ext)) continue;
-    try {
-      const st = await stat(full);
-      const nameNoExt = e.name.slice(0, e.name.length - ext.length);
-      const { base, version } = normalizeTitle(nameNoExt);
-      out.push({
-        path: full,
-        rel: relative(songDir, full).split(sep).join('/'),
-        ext,
-        size: st.size,
-        mtime: st.mtimeMs,
-        role: classifyRole(ext, e.name, ctx.types),
-        stem: isStem(e.name),
-        master: isMaster(e.name),
-        versionTag: version,
-        baseTitle: base,
-      });
-      ctx.files++;
-    } catch {
-      continue;
-    }
+    push(e.name, full, ext);
   }
 }
+

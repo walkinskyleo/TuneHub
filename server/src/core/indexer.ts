@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import type { AssetRow, Store } from './db.js';
 import { collectByTags } from './hierarchy.js';
 import type { HierarchySuggestion, TagWork } from './hierarchy.js';
 import { readAudioMeta } from './meta.js';
+import { concurrencyFromEnv, mapLimit } from './pool.js';
 import type { AudioMeta, FolderLevel, IngestFile, IngestWork } from './types.js';
 
 const TEXT_ROLES = new Set(['lyric', 'note']);
@@ -17,6 +18,13 @@ const TEXT_MAX_CHARS = 200_000;
  * 不要开太大：机械盘/网络盘上并发过高反而更慢。可用 `MM_META_CONCURRENCY` 环境变量调。
  */
 const META_CONCURRENCY = Math.max(1, Number(process.env.MM_META_CONCURRENCY) || 6);
+
+/**
+ * 读文本内容的并发数。464 个 0.6MB 的文件顺序 `readFileSync` 会占住事件循环，
+ * 并发 async 读既快又让扫描期间其它请求能插进来。
+ */
+const TEXT_CONCURRENCY = concurrencyFromEnv('MM_TEXT_CONCURRENCY', 8);
+
 
 function decodeText(buf: Buffer): string {
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.toString('utf16le').replace(/^\uFEFF/, '');
@@ -138,23 +146,6 @@ export function scanProgress(): ScanProgress {
 
 /* ------------------------------------------------------------------ */
 
-/**
- * 有并发上限的 map：保持结果顺序、控制同时在跑的任务数。
- * 这里只用来跑 IO 等待型的元数据解析，不涉及共享状态。
- */
-async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
-  if (!items.length) return;
-  let next = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    for (;;) {
-      const i = next++;
-      if (i >= items.length) return;
-      await fn(items[i]);
-    }
-  });
-  await Promise.all(workers);
-}
-
 interface EnrichStats {
   audioWithMeta: number;
   audioReused: number;
@@ -200,26 +191,35 @@ async function enrichAll(
     });
   }
 
-  setPhase('text', 0, worksIn.length);
-  const works: IngestWork[] = [];
-  let audioWithMeta = 0;
+  // 文本也先并发读完再拼作品：顺序 readFileSync 会在扫描期间把事件循环占住，
+  // 界面上就是「进度条不动、点啥都没反应」。
   let textIndexed = 0;
   let errors = 0;
+  const textPending = worksIn.flatMap((g) =>
+    g.files.filter((f) => f.role !== 'audio' && TEXT_ROLES.has(f.role) && f.size <= TEXT_MAX_BYTES),
+  );
+  if (textPending.length) {
+    setPhase('text', 0, textPending.length);
+    let textDone = 0;
+    await mapLimit(textPending, TEXT_CONCURRENCY, async (f) => {
+      try {
+        f.textContent = decodeText(await readFile(f.path)).slice(0, TEXT_MAX_CHARS);
+        textIndexed++;
+      } catch {
+        errors++;
+      }
+      textDone++;
+      setPhase('text', textDone, textPending.length);
+    });
+  }
 
+  const works: IngestWork[] = [];
+  let audioWithMeta = 0;
   for (const g of worksIn) {
     const files: IngestFile[] = [];
     for (const f of g.files) {
       const ing: IngestFile = { ...f };
-      if (f.role === 'audio') {
-        if (ing.meta) audioWithMeta++;
-      } else if (TEXT_ROLES.has(f.role) && f.size <= TEXT_MAX_BYTES) {
-        try {
-          ing.textContent = decodeText(readFileSync(f.path)).slice(0, TEXT_MAX_CHARS);
-          textIndexed++;
-        } catch {
-          errors++;
-        }
-      }
+      if (f.role === 'audio' && ing.meta) audioWithMeta++;
       files.push(ing);
     }
     works.push({
