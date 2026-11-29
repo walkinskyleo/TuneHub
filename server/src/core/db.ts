@@ -47,6 +47,14 @@ export interface TextHit {
   snippet: string;
 }
 
+/**
+ * LIKE 的匹配参数：转义掉 % 和 _（SQL 里配合 `ESCAPE '\'`），
+ * 否则用户搜一个 `%` 或 `_` 就会变成通配符、把整库都捞回来。
+ */
+function likeArg(s: string): string {
+  return `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+}
+
 export class Store {
   readonly db: Database.Database;
 
@@ -254,7 +262,7 @@ export class Store {
     const args: (string | number)[] = [];
     if (filter.artist) { conds.push('artist = ?'); args.push(filter.artist); }
     if (filter.status) { conds.push('status = ?'); args.push(filter.status); }
-    if (filter.q) { conds.push('(title LIKE ? OR artist LIKE ?)'); args.push(`%${filter.q}%`, `%${filter.q}%`); }
+    if (filter.q) { conds.push("(title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')"); args.push(likeArg(filter.q), likeArg(filter.q)); }
     const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
     const limit = filter.limit ?? 500;
     const offset = filter.offset ?? 0;
@@ -266,7 +274,7 @@ export class Store {
     const args: (string | number)[] = [];
     if (filter.artist) { conds.push('artist = ?'); args.push(filter.artist); }
     if (filter.status) { conds.push('status = ?'); args.push(filter.status); }
-    if (filter.q) { conds.push('(title LIKE ? OR artist LIKE ?)'); args.push(`%${filter.q}%`, `%${filter.q}%`); }
+    if (filter.q) { conds.push("(title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')"); args.push(likeArg(filter.q), likeArg(filter.q)); }
     const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
     const r = this.db.prepare(`SELECT COUNT(*) c FROM works ${where}`).get(...args) as { c: number };
     return r.c;
@@ -284,13 +292,13 @@ export class Store {
   }
 
   search(q: string, limit = 100): { works: WorkRow[]; textHits: TextHit[] } {
-    const like = `%${q}%`;
-    const works = this.db.prepare('SELECT * FROM works WHERE title LIKE ? OR artist LIKE ? ORDER BY updated_at DESC LIMIT ?').all(like, like, limit) as WorkRow[];
+    const like = likeArg(q);
+    const works = this.db.prepare("SELECT * FROM works WHERE title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' ORDER BY updated_at DESC LIMIT ?").all(like, like, limit) as WorkRow[];
     const textHits = this.db.prepare(
       `SELECT a.id, a.path, w.title work_title, w.artist artist, a.role,
               substr(a.text_content, max(1, instr(a.text_content, ?) - 40), 140) snippet
        FROM assets a LEFT JOIN works w ON w.id = a.work_id
-       WHERE a.text_content IS NOT NULL AND (a.text_content LIKE ? OR a.rel_path LIKE ? OR a.base_title LIKE ?)
+       WHERE a.text_content IS NOT NULL AND (a.text_content LIKE ? ESCAPE '\\' OR a.rel_path LIKE ? ESCAPE '\\' OR a.base_title LIKE ? ESCAPE '\\')
        LIMIT ?`,
     ).all(q, like, like, like, limit) as TextHit[];
     return { works, textHits };
@@ -308,11 +316,14 @@ export class Store {
 
   listTextAssets(q?: string): (AssetRow & { work_title: string | null })[] {
     if (q) {
+      // 也搜正文：前端搜索框写的是「搜索歌词 / 笔记 / 提示词」，只搜路径会让人以为没结果
       return this.db.prepare(
         `SELECT a.*, w.title work_title FROM assets a LEFT JOIN works w ON w.id=a.work_id
-         WHERE a.text_content IS NOT NULL AND (a.rel_path LIKE ? OR a.base_title LIKE ? OR w.title LIKE ?)
+         WHERE a.text_content IS NOT NULL
+           AND (a.rel_path LIKE ? ESCAPE '\\' OR a.base_title LIKE ? ESCAPE '\\'
+                OR w.title LIKE ? ESCAPE '\\' OR a.text_content LIKE ? ESCAPE '\\')
          ORDER BY a.mtime DESC LIMIT 500`,
-      ).all(`%${q}%`, `%${q}%`, `%${q}%`) as (AssetRow & { work_title: string | null })[];
+      ).all(likeArg(q), likeArg(q), likeArg(q), likeArg(q)) as (AssetRow & { work_title: string | null })[];
     }
     return this.db.prepare(
       `SELECT a.*, w.title work_title FROM assets a LEFT JOIN works w ON w.id=a.work_id

@@ -51,8 +51,10 @@ MusicianManager/
 │   └── src/modules/         # library / folders / tasks / search / text / system
 ├── config.json              # 资料库、分类规则、启动检测开关
 ├── .data/                   # SQLite 索引库（自动生成）
-├── 设计方案.md              # 整体方案
-└── 设计方案-文件夹管理.md   # 文件夹管理方案
+├── 设计方案.md              # 整体方案 v1.0（现状对账 + 优化路线）
+├── 设计方案-文件夹管理.md   # 文件夹管理方案 v0.6（P0 已实现）
+├── 设计方案-AI接入.md       # AI 接入建议稿（未实现）
+└── 开发日志-2026-11-29.md   # 当日开发记录、遗留与踩坑
 ```
 
 ## 快速开始
@@ -69,8 +71,10 @@ pnpm start
 # 开发模式（前端热更新，vite 5173 代理到后端 8787）
 pnpm dev
 
-# 只做类型检查 / 只构建前端（build:web 本身也会先跑 vue-tsc）
+# 类型检查：server 用 tsc，web 用 vue-tsc
 pnpm typecheck
+
+# 只构建前端（build:web 本身也会先跑 vue-tsc --noEmit）
 pnpm build:web
 ```
 
@@ -233,7 +237,7 @@ Select / Dialog / Tooltip / Popover 这类组件会把内容 `Teleport` 到 `bod
 | --- | --- |
 | `GET /api/works` · `GET /api/works/:id` | 作品列表（筛选/分页） · 详情 + 资产 |
 | `GET /api/search?q=` | 全局搜索（作品 + 文本命中） |
-| `GET /api/text` · `POST /api/text/compare` | 文本列表 · 多文件对比 |
+| `GET /api/text` · `POST /api/text/compare` | 文本列表（`?q=` 匹配路径/标题/作品名/**正文**） · 多文件对比 |
 | `GET /api/hierarchy` | 资料库 + 全部标记 + 未标记建议 |
 | `GET /api/fs/list?path=` | 目录浏览（只读，含层级与 workId） |
 | `POST /api/fs/tag` · `DELETE /api/fs/tag?path=` | 批量/单条打标 · 取消标记 |
