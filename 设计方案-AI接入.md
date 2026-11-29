@@ -1,7 +1,14 @@
 # 曲匣 TuneBox 接入 AI 功能 · 建议方案
 
 > 版本：v0.1（建议稿） · 日期：2026-11-28 · 状态：**待定，暂不实现**
-> 说明：本文档只作方案存档，等以后需要时再重新评估。当前代码库**未做任何 AI 相关改动**。
+> 说明：本文档只作方案存档，等以后需要时再重新评估。当前代码库**未做任何 AI 相关改动**（已核对 `server/src/modules/` 无 `ai.ts`、`web/src/modules/` 无 `ai/`）。
+>
+> **与现状校准（2026-11-29，基线 `b9988d6`）**：
+> - 设置页现有 **4 个 Tab**（常规 / 文件类型 / 外观 / 关于），AI 面板应是**第 5 个**，不是原文写的"第 4 个"。
+> - 文本工作台左栏已改为虚拟滚动（`useVirtualList`），右栏仍是只读 `<pre>`，无编辑能力 → 本期 AI 输出只能"另存为 md"，不能写回原文。
+> - 类型检查已接入：`pnpm typecheck`（server `tsc` + web `vue-tsc`），§九 第 1 条可直接执行。
+> - `POST /api/fs/tag` 存在但**不校验 path 是否在资料库根内**（`server/src/modules/hierarchy.ts:44-54`）；AI 层级建议的"一键采纳"落地时，必须先补这个校验，否则等于给越界写入开了后门。
+> - `GET /api/text?q=` 现在会搜正文（`assets.text_content`），AI 的输入检索可直接复用。
 
 ---
 
@@ -100,7 +107,7 @@
 
 - `useAi.ts`：SSE 客户端（`fetch` + `ReadableStream` 读取、`AbortController` 取消、断流兜底、429/5xx 重试 1 次）。
 - `AiDrawer.vue`：右侧抽屉（宽 420px，`position:fixed`，Esc 关闭），含动作选择、输入预览、流式输出、`复制` / `另存为 md` / `停止`。
-- `AiSettingsPanel.vue` → 设置页新增第 4 个 Tab「AI」：开关、provider 预设（DeepSeek/Ollama/自定义）、baseUrl、model、温度、maxTokens、密钥输入（只显示「已配置/未配置」）、`测试连接`。
+- `AiSettingsPanel.vue` → 设置页新增第 5 个 Tab「AI」（现有：常规 / 文件类型 / 外观 / 关于）：开关、provider 预设（DeepSeek/Ollama/自定义）、baseUrl、model、温度、maxTokens、密钥输入（只显示「已配置/未配置」）、`测试连接`。
 
 接入点：
 
@@ -157,7 +164,7 @@
 | 现有能力 | 复用方式 |
 | --- | --- |
 | `tasks.ts` 任务框架（`phase:'startup'|'manual'`、`recordRun`） | `hierarchy-suggest` 注册为 `manual` 任务，启动检测不跑 |
-| `POST /api/fs/tag` 批量打标 | AI 层级建议的「采纳」直接调用它 |
+| `POST /api/fs/tag` 批量打标 | AI 层级建议的「采纳」直接调用它（**前提**：先补 `withinAnyRoot` 校验，见前文校准） |
 | `GET /api/text` / `POST /api/text/compare` | 文本工作台 AI 的输入来源 |
 | `GET /api/works/:id` | 发布文案的上下文来源（标题/艺术家/状态/资产清单） |
 | `config.json` + `withDefaults` 深合并 | 新增 `ai` 段不破坏旧配置 |
