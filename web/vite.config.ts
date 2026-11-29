@@ -5,12 +5,8 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   plugins: [
     vue(),
-    Icons({
-      compiler: 'vue3',
-      collections: {
-        ph: async () => (await import('@iconify-json/ph')).icons,
-      },
-    }),
+    // v24 起图标集合按包名（@iconify-json/<prefix>）自动解析，无需再传 collections
+    Icons({ compiler: 'vue3' }),
   ],
   server: {
     port: 5173,

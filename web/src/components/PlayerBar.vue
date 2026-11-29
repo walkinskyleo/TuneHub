@@ -59,7 +59,7 @@
 
         <TooltipRoot>
           <TooltipTrigger as-child>
-            <button class="pb-btn" @click="next" :disabled="!player.current" aria-label="下一首"><IconNext /></button>
+            <button class="pb-btn" @click="next()" :disabled="!player.current" aria-label="下一首"><IconNext /></button>
           </TooltipTrigger>
           <TooltipPortal><TooltipContent class="tooltip" :side-offset="6">下一首</TooltipContent></TooltipPortal>
         </TooltipRoot>

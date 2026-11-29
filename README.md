@@ -68,6 +68,10 @@ pnpm start
 
 # 开发模式（前端热更新，vite 5173 代理到后端 8787）
 pnpm dev
+
+# 只做类型检查 / 只构建前端（build:web 本身也会先跑 vue-tsc）
+pnpm typecheck
+pnpm build:web
 ```
 
 启动时自动执行**启动检测**（见下），发现新增/变更会自动做一次增量扫描。
@@ -217,6 +221,7 @@ Select / Dialog / Tooltip / Popover 这类组件会把内容 `Teleport` 到 `bod
 - `class` 合并到根 `.sarea`（用来接 `max-height`、边框、圆角等容器样式）；`view-class` 落到真正滚动的 `.sarea-view`（用来接 `display:flex` 等排版类）；`thickness` 可改滑块粗细（默认 6）。
 - **容器必须有确定高度**（`height`、`flex: 1`、`max-height` 或网格轨道都算），否则没有可滚动区间；内容不足一屏时轨道自动不渲染。
 - 这是组件式的固有代价：**新增滚动容器要显式包一层**。换来的是几何只取容器本地的 `scrollTop/scrollHeight/clientHeight`，不监听祖先滚动与窗口变化，也不会被高层弹层压住（旧的 `#osb-layer` 全局方案就是死在这一点上，已删除）。
+- 组件 `defineExpose({ view })` 暴露出真正的滚动视口。长列表要在它内部做**虚拟滚动**时，把 `view` 交给 `useVirtualList` 的 `containerProps.ref`（外层 `.sarea` 不滚动），并自行把列表行定高 —— 见 `web/src/modules/text/TextWorkspace.vue`（467 条文本，DOM 里只留 20 行左右）。
 
 ## 当前数据（示例）
 

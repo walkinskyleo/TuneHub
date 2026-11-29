@@ -231,4 +231,10 @@ onBeforeUnmount(() => {
   mutationObserver = null;
   window.removeEventListener('resize', scheduleMeasure);
 });
+
+/**
+ * 把真正的滚动视口暴露出去：虚拟列表之类需要拿 scrollTop / clientHeight
+ * 的用法，必须拿到这个元素，而不是外层 .sarea（外层不滚动）。
+ */
+defineExpose({ view });
 </script>

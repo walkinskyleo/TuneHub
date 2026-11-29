@@ -12,17 +12,30 @@
           <IconXCircle /><span>清空</span>
         </UiButton>
       </div>
-      <ScrollArea class="items-sa" view-class="items">
-        <div v-for="t in list" :key="t.id" class="text-item" :class="{ on: current?.id === t.id }" @click="open(t.id)">
-          <UiCheckbox
-            size="sm"
-            :model-value="selected.has(t.id)"
-            @click.stop
-            @update:model-value="toggleSel(t.id)"
-          />
-          <div class="tmeta">
-            <div class="tname">{{ t.base_title || fileName(t) }}</div>
-            <div class="tsub">{{ t.work_title || '未关联作品' }} · {{ roleLabel(t.role) }} · {{ fmtSize(t.size) }}</div>
+      <!--
+        虚拟滚动：467 条文本全量挂 DOM 会让左栏 scrollHeight 涨到 25k 并拖慢首屏。
+        外层仍是 ScrollArea（README 规范：滚动容器一律用它），只在里面挂
+        useVirtualList 的占位 wrapper，实际渲染可视区 ± overscan 行。
+      -->
+      <ScrollArea ref="itemsSa" class="items-sa" view-class="items">
+        <div v-bind="wrapperProps">
+          <div
+            v-for="row in rows"
+            :key="row.data.id"
+            class="text-item"
+            :class="{ on: current?.id === row.data.id }"
+            @click="open(row.data.id)"
+          >
+            <UiCheckbox
+              size="sm"
+              :model-value="selected.has(row.data.id)"
+              @click.stop
+              @update:model-value="toggleSel(row.data.id)"
+            />
+            <div class="tmeta">
+              <div class="tname">{{ row.data.base_title || fileName(row.data) }}</div>
+              <div class="tsub">{{ row.data.work_title || '未关联作品' }} · {{ roleLabel(row.data.role) }} · {{ fmtSize(row.data.size) }}</div>
+            </div>
           </div>
         </div>
         <div class="empty" v-if="!list.length">没有文本资产，先扫描一次。</div>
@@ -46,7 +59,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { onMounted, ref, watch, watchEffect } from 'vue';
+import { useEventListener, useVirtualList } from '@vueuse/core';
 import { useRoute } from 'vue-router';
 import IconColumns from '~icons/ph/columns';
 import IconXCircle from '~icons/ph/x-circle';
@@ -57,6 +71,9 @@ import UiCheckbox from '../../components/ui/UiCheckbox.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import { fileName, fmtSize, roleLabel } from '../../utils';
 
+/** 行高必须与 styles.css 里 .text-item 的 height 一致，否则滚动会漂移。 */
+const ROW_H = 54;
+
 const route = useRoute();
 const q = ref('');
 const list = ref<TextAsset[]>([]);
@@ -64,8 +81,26 @@ const selected = ref<Set<number>>(new Set());
 const current = ref<TextAsset | null>(null);
 const compareItems = ref<TextAsset[]>([]);
 
+const itemsSa = ref<{ view: HTMLElement | null } | null>(null);
+const { list: rows, containerProps, wrapperProps, scrollTo } = useVirtualList(list, {
+  itemHeight: ROW_H,
+  overscan: 8,
+});
+
+/**
+ * useVirtualList 只认「滚动视口」本身：ScrollArea 的滚动发生在内部
+ * .sarea-view 上，所以这里把它的 view 交给 containerProps.ref，
+ * 并补一个 scroll 监听（组件自己那份监听不影响这里）。
+ */
+watchEffect(() => {
+  const el = itemsSa.value?.view;
+  if (el && containerProps.ref.value !== el) containerProps.ref.value = el;
+});
+useEventListener(() => itemsSa.value?.view ?? null, 'scroll', () => containerProps.onScroll(), { passive: true });
+
 async function load() {
   list.value = await api.textList(q.value || undefined);
+  scrollTo(0);
 }
 
 watch(q, load);
@@ -98,6 +133,8 @@ onMounted(async () => {
   if (openId) {
     try {
       await open(openId);
+      const i = list.value.findIndex((t) => t.id === openId);
+      if (i >= 0) scrollTo(i, { block: 'center', behavior: 'auto' });
     } catch {
       /* ignore */
     }

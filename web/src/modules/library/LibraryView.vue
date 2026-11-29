@@ -73,7 +73,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { TabsRoot, ToggleGroupItem, ToggleGroupRoot } from 'reka-ui';
+import { TabsRoot, ToggleGroupItem, ToggleGroupRoot, type AcceptableValue } from 'reka-ui';
 import IconMusic from '~icons/ph/music-notes';
 import IconGrid from '~icons/ph/squares-four';
 import IconList from '~icons/ph/list-dashes';
@@ -93,7 +93,7 @@ function readView(): 'grid' | 'list' {
 
 const statuses = ['已发布', '创作中', '暂时丢弃', '储藏', '未分类'];
 const view = ref<'grid' | 'list'>(readView());
-function setView(v: string | undefined) {
+function setView(v: AcceptableValue) {
   if (v === 'grid' || v === 'list') {
     view.value = v;
     localStorage.setItem(VIEW_KEY, v);

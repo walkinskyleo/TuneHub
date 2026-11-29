@@ -308,14 +308,15 @@ svg { display: block; }
 /* ===== 文本工作台 ===== */
 .text-page { display: grid; grid-template-columns: 340px 1fr; gap: 18px; align-items: start; }
 .text-list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 10px; max-height: 78vh; box-shadow: var(--shadow-sm); }
-.text-list .items { display: flex; flex-direction: column; gap: 3px; }
+/* 左栏走虚拟滚动：内层 wrapper 负责撑总高度 + 滚动偏移，所以行必须定高（54px 与 ROW_H 对齐） */
+.text-list .items { display: block; }
 .items-sa { flex: 1; min-height: 0; }
-.text-item { display: flex; gap: 10px; padding: 9px 10px; border-radius: var(--radius-sm); cursor: pointer; align-items: flex-start; }
+.text-item { display: flex; gap: 10px; height: 54px; padding: 0 10px; align-items: center; border-radius: var(--radius-sm); cursor: pointer; }
 .text-item:hover { background: var(--surface-2); }
 .text-item.on { background: var(--accent-weak); }
 .tmeta { flex: 1; min-width: 0; }
-.tname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tsub { color: var(--text-3); font-size: 12px; }
+.tname { font-weight: 600; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tsub { color: var(--text-3); font-size: 12px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panes-sa { height: 78vh; }
 .text-panes { display: flex; gap: 14px; min-height: 0; align-items: stretch; }
 .pane-scroll { flex: 1; min-height: 0; }
