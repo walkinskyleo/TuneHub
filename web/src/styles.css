@@ -173,10 +173,10 @@ svg { display: block; }
 .tb-nav { display: flex; gap: 6px; }
 .tb-icon { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); border: 1px solid transparent; color: var(--text-2); font-size: 16px; }
 .tb-icon:hover { background: var(--surface-3); color: var(--text); }
-.tb-search { flex: 1; max-width: 430px; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 999px; background: var(--surface-2); border: 1px solid transparent; transition: border-color 0.15s, background 0.15s; }
-.tb-search:focus-within { background: var(--surface); border-color: var(--accent); }
-.tb-search input { flex: 1; border: 0; background: transparent; padding: 0; height: 100%; }
-.tb-search .tb-ico { color: var(--text-3); font-size: 17px; }
+/* 顶栏搜索只是「给 UiSearchInput 让位置」，圆角/底色/边框全部由 .ui-search 自己画。
+   以前这里也画了一层胶囊，结果套出两个同心圆角框，输入区还被挤在左边 200px。 */
+.tb-search { flex: 1; max-width: 430px; min-width: 0; display: flex; align-items: center; }
+.tb-search .ui-search { flex: 1; min-width: 0; height: 38px; }
 .tb-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .tb-user { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 999px; background: var(--surface-2); }
 .tb-user .avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 65%, #fff), var(--accent)); color: #fff; font-size: 14px; }

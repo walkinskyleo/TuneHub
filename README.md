@@ -207,6 +207,13 @@ pnpm build:web
 
 图标统一用 Phosphor：`import IconXxx from '~icons/ph/xxx'`（`unplugin-icons` + `@iconify-json/ph`，构建时按需打包，不整包引入）。
 
+**用这些组件时，外层只负责「让位置」**：给 `flex`、宽度、对齐，不要再在外面套一个同样形状的壳（圆角 + 底色 + 边框）。壳画两层就会套出两个同心圆角框，内层还会因为拿不到 `flex:1` 只占一半宽度——顶栏搜索曾经就是这样：外层 `430×38` 的胶囊里套了 `203×34` 的胶囊，输入区被挤在左边。参考 `styles.css` 里 `.tb-search` 现在的写法：
+
+```css
+.tb-search { flex: 1; max-width: 430px; min-width: 0; display: flex; align-items: center; }
+.tb-search .ui-search { flex: 1; min-width: 0; height: 38px; }
+```
+
 ### 三、页面 scoped 样式
 
 页面自己的布局（栅格、行高、层级点、缩略图、播放栏结构等）写在组件内的 `<style scoped>` 里。
