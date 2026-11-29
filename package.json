@@ -1,0 +1,16 @@
+{
+  "name": "musicianmanager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "音乐人本地文件管理系统 + 自媒体辅助管理",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,green \"pnpm --filter server dev\" \"pnpm --filter musician-manager-web dev\"",
+    "build:web": "pnpm --filter musician-manager-web build",
+    "start": "pnpm --filter server start",
+    "scan": "pnpm --filter server scan"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

@@ -1,0 +1,9 @@
+packages:
+  - server
+  - web
+
+# 本机沙箱不解析 junction 符号链接，改用 hoisted 平铺链接器
+nodeLinker: hoisted
+
+# 允许依赖的安装脚本运行（better-sqlite3 原生绑定、esbuild 二进制）
+dangerouslyAllowAllBuilds: true

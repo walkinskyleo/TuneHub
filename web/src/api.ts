@@ -1,0 +1,326 @@
+export interface WorkRow {
+  id: number;
+  artist: string | null;
+  title: string;
+  status: string;
+  work_key: string;
+  asset_count: number;
+  cover_asset_id: number | null;
+  total_duration: number | null;
+  updated_at: string;
+}
+
+export interface AssetRow {
+  id: number;
+  work_id: number | null;
+  path: string;
+  rel_path: string;
+  ext: string;
+  role: string;
+  stem: number;
+  master: number;
+  version_tag: string | null;
+  base_title: string;
+  size: number;
+  mtime: number;
+  sample_rate: number | null;
+  bit_depth: number | null;
+  bitrate: number | null;
+  duration: number | null;
+  codec: string | null;
+  channels: number | null;
+  text_content: string | null;
+}
+
+export type TextAsset = AssetRow & { work_title: string | null };
+
+export interface TextHit {
+  id: number;
+  path: string;
+  work_title: string | null;
+  artist: string | null;
+  role: string;
+  snippet: string;
+}
+
+export interface Stats {
+  works: number;
+  assets: number;
+  artists: number;
+  textAssets: number;
+  lastScan: string | null;
+}
+
+export interface ScanResult {
+  rootsScanned: string[];
+  files: number;
+  works: number;
+  audioWithMeta: number;
+  textIndexed: number;
+  errors: number;
+  durationMs: number;
+  scannedAt: string;
+  suggestions?: HierarchySuggestion[];
+  mode?: 'full' | 'incremental';
+  changed?: number;
+  reused?: number;
+  removed?: number;
+}
+
+export type FolderLevel = 'root' | 'category' | 'song' | 'sub' | 'unmarked';
+
+export interface FolderMark {
+  path: string;
+  level: FolderLevel;
+  label: string | null;
+  parentPath: string | null;
+  ord: number;
+}
+
+export interface FsEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  mtime: number;
+  ext: string;
+  level: FolderLevel | null;
+  workId: number | null;
+}
+
+export interface FsList {
+  path: string;
+  parent: string | null;
+  roots: string[];
+  entries: FsEntry[];
+}
+
+export interface HierarchySuggestion {
+  path: string;
+  name: string;
+  depth: number;
+  kind: 'song' | 'category';
+  reason: string;
+}
+
+export interface HierarchyInfo {
+  roots: { path: string; level: FolderLevel }[];
+  marks: FolderMark[];
+  suggestions: HierarchySuggestion[];
+}
+
+export interface StartupConfig {
+  autoScan: boolean;
+  disabledTasks: string[];
+}
+
+export type TaskSeverity = 'ok' | 'info' | 'warn' | 'error';
+
+export interface TaskResult {
+  id: string;
+  name: string;
+  ok: boolean;
+  severity: TaskSeverity;
+  summary: string;
+  details: Record<string, unknown>;
+  durationMs: number;
+  ranAt: string;
+}
+
+export interface TaskDefInfo {
+  id: string;
+  name: string;
+  description: string;
+  phase: 'startup' | 'manual';
+}
+
+export interface StartupReport {
+  ranAt: string;
+  results: TaskResult[];
+  scan?: {
+    mode?: string;
+    works: number;
+    changed?: number;
+    reused?: number;
+    removed?: number;
+    durationMs: number;
+  };
+}
+
+export interface TasksInfo {
+  tasks: TaskDefInfo[];
+  last: Record<string, TaskResult>;
+  startup: StartupReport | null;
+}
+
+export interface ArtistMapping {
+  prefix: string;
+  name: string;
+}
+
+export interface ClassificationConfig {
+  artists: ArtistMapping[];
+  statusKeywords: Record<string, string[]>;
+  platforms: string[];
+  structuralDirs: string[];
+}
+
+export type AssetRole = 'audio' | 'lyric' | 'note' | 'cover' | 'auth' | 'document' | 'project' | 'video' | 'image' | 'archive' | 'other';
+
+export interface ExtType {
+  ext: string;
+  role: AssetRole;
+  label: string | null;
+  mime: string | null;
+  enabled: number;
+  playable: number;
+  editable: number;
+  icon: string | null;
+  source: string;
+  /** 是否内置（由种子表判定，编辑后仍为 true） */
+  builtin?: boolean;
+  fileCount: number;
+  bytes: number;
+}
+
+export interface ExtUnknown {
+  ext: string;
+  fileCount: number;
+  bytes: number;
+}
+
+export interface ExtTypeList {
+  items: ExtType[];
+  unknown: ExtUnknown[];
+}
+
+export interface ExtTypePatch {
+  role?: AssetRole;
+  label?: string | null;
+  mime?: string | null;
+  icon?: string | null;
+  enabled?: boolean;
+  playable?: boolean;
+  editable?: boolean;
+}
+
+async function j<T>(res: Response): Promise<T> {
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  works(q: Record<string, unknown> = {}) {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v));
+    return fetch(`/api/works?${p.toString()}`).then((r) => j<{ total: number; items: WorkRow[] }>(r));
+  },
+  work(id: number) {
+    return fetch(`/api/works/${id}`).then((r) => j<WorkRow & { assets: AssetRow[] }>(r));
+  },
+  artists() {
+    return fetch('/api/artists').then((r) => j<{ name: string; count: number }[]>(r));
+  },
+  stats() {
+    return fetch('/api/stats').then((r) => j<Stats>(r));
+  },
+  search(q: string) {
+    return fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => j<{ works: WorkRow[]; textHits: TextHit[] }>(r));
+  },
+  textList(q?: string) {
+    return fetch(`/api/text${q ? `?q=${encodeURIComponent(q)}` : ''}`).then((r) => j<TextAsset[]>(r));
+  },
+  text(id: number) {
+    return fetch(`/api/text/${id}`).then((r) => j<TextAsset>(r));
+  },
+  compare(ids: number[]) {
+    return fetch('/api/text/compare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    }).then((r) => j<TextAsset[]>(r));
+  },
+  config() {
+    return fetch('/api/config').then((r) =>
+      j<{ port: number; roots: string[]; dbPath: string; classification: ClassificationConfig; startup: StartupConfig }>(r),
+    );
+  },
+  saveConfig(body: { roots?: string[]; classification?: ClassificationConfig; startup?: Partial<StartupConfig> }) {
+    return fetch('/api/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ ok: boolean }>(r));
+  },
+  scan(mode: 'incremental' | 'full' = 'incremental') {
+    return fetch('/api/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+    }).then((r) => j<ScanResult>(r));
+  },
+  hierarchy() {
+    return fetch('/api/hierarchy').then((r) => j<HierarchyInfo>(r));
+  },
+  fsList(path: string) {
+    return fetch(`/api/fs/list?path=${encodeURIComponent(path)}`).then((r) => j<FsList>(r));
+  },
+  tag(items: { path: string; level: FolderLevel; label?: string | null }[]) {
+    return fetch('/api/fs/tag', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items }),
+    }).then((r) => j<{ ok: boolean; updated: number; marks: FolderMark[] }>(r));
+  },
+  untag(path: string) {
+    return fetch(`/api/fs/tag?path=${encodeURIComponent(path)}`, { method: 'DELETE' }).then((r) =>
+      j<{ ok: boolean; marks: FolderMark[] }>(r),
+    );
+  },
+  tasks() {
+    return fetch('/api/tasks').then((r) => j<TasksInfo>(r));
+  },
+  runTask(id: string) {
+    return fetch(`/api/tasks/${encodeURIComponent(id)}/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }).then((r) => j<TaskResult>(r));
+  },
+  runStartup() {
+    return fetch('/api/tasks/run-startup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }).then((r) => j<StartupReport>(r));
+  },
+  extTypes() {
+    return fetch('/api/ext-types').then((r) => j<ExtTypeList>(r));
+  },
+  saveExtType(ext: string, patch: ExtTypePatch) {
+    const body = { ...patch } as Record<string, unknown>;
+    for (const k of ['enabled', 'playable', 'editable']) {
+      if (typeof body[k] === 'boolean') body[k] = body[k] ? 1 : 0;
+    }
+    return fetch(`/api/ext-types/${encodeURIComponent(ext)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ ok: boolean; item: ExtType }>(r));
+  },
+  adoptExts(exts: string[], role: AssetRole = 'other') {
+    return fetch('/api/ext-types/adopt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ exts, role }),
+    }).then((r) => j<{ ok: boolean; updated: number }>(r));
+  },
+  deleteExtType(ext: string) {
+    return fetch(`/api/ext-types/${encodeURIComponent(ext)}`, { method: 'DELETE' }).then((r) =>
+      j<{ ok: boolean; deleted?: boolean; reset?: boolean; item?: ExtType }>(r),
+    );
+  },
+  mediaUrl(id: number | null | undefined) {
+    return id == null ? '' : `/media/${id}`;
+  },
+};

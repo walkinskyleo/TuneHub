@@ -1,0 +1,21 @@
+import type { FastifyInstance } from 'fastify';
+import type { Store } from '../core/db.js';
+
+export function registerText(app: FastifyInstance, store: Store) {
+  app.get('/api/text', async (req) => {
+    const q = ((req.query as Record<string, string | undefined>).q || '').toString().trim();
+    return store.listTextAssets(q || undefined);
+  });
+
+  app.get('/api/text/:id', async (req, reply) => {
+    const r = store.getAssetText(Number((req.params as { id: string }).id));
+    if (!r) return reply.code(404).send({ error: 'not found' });
+    return r;
+  });
+
+  app.post('/api/text/compare', async (req) => {
+    const body = (req.body || {}) as { ids?: unknown[] };
+    const ids = Array.isArray(body.ids) ? body.ids : [];
+    return ids.map((id) => store.getAssetText(Number(id))).filter(Boolean);
+  });
+}

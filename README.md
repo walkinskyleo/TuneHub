@@ -1,0 +1,266 @@
+# 曲匣 TuneBox
+
+> 一首歌，一只匣，母带歌词封面都回家。
+
+定位：**音乐人本地文件管理系统 + 自媒体辅助管理**。以「文件夹管理」为核心——你自己的目录结构说了算，曲匣只负责把每首歌的母带、分轨、歌词、封面、授权、工程、笔记收进同一只「匣子」。
+
+**默认只读索引，不移动、不改写你的原始文件。**
+
+## 功能特性
+
+| 模块 | 说明 |
+| --- | --- |
+| 文件夹管理 | 资料库 › 分类 › 歌曲 › 素材，四层由你**手动标记**决定，不猜你的目录结构 |
+| 深度扫描 | 按标记扫描：标成「歌曲」的目录整包收为作品，未标记目录只提示不收录 |
+| 音乐库 | 作品聚合（音乐人 → 歌名 → 资产），按名称/艺术家/状态筛选 |
+| 全文搜索 | 同时搜歌名 + 歌词/灵感/提示词正文，命中显示摘要 |
+| 文本工作台 | 多选文本文件并排对比查看（歌词对比、版本 diff） |
+| 音频播放 | 流式播放 + 拖动进度条；底部通栏播放器，空闲自动隐藏 |
+| 运行任务 | 启动检测（新增/变更/消失、资料库可达、数据库完整性、元数据缺口、标记有效性） |
+| 文件类型 | 扩展名字典：中文名 / 角色 / 可播放 / 可编辑 / 忽略，新格式界面里收录即可，不用改代码 |
+| 深浅色 | 浅色 / 深色一键切换，跟随系统偏好 |
+
+## 技术栈
+
+- 后端：Node.js + Fastify + better-sqlite3（SQLite）+ music-metadata
+- 前端：Vue 3 + Vite + vue-router + Reka UI（无头组件）+ Iconify（Phosphor 图标）
+- 结构：pnpm monorepo（`server` + `web`）
+
+## 核心概念：四层文件夹模型
+
+```
+资料库          例：E:\抖音创作\1.音乐            ← 你添进来的文件夹，可以有多个，扫描从这里开始
+ └ 分类         例：1.已发布 / 3.汽水 / 未发布   ← 分组，决定作品的「状态/渠道」
+    └ 歌曲      例：我想你了                      ← 一个目录 = 一个作品
+       └ 素材   例：分轨 / 工程 / 封面 / 歌词     ← 整包分组，内部文件仍逐条索引
+```
+
+- **层级不是按深度定的，而是按你的标记定的**。资料库下可以直接放歌曲，也可以套任意层分类。
+- 未标记目录**不生成作品**（严格模式），但会给出「疑似歌曲 / 疑似分类」建议徽标，点一下即采纳。
+- 换一台电脑、换一套目录结构，只要重新标记资料库/分类/歌曲即可，不需要改代码。
+
+## 目录结构
+
+```
+MusicianManager/
+├── server/                  # Fastify 后端
+│   └── src/
+│       ├── core/            # 扫描、层级收集、聚合、SQLite、任务、配置
+│       └── modules/         # library / search / text / media / system / hierarchy / fs / tasks
+├── web/                     # Vue3 前端
+│   └── src/modules/         # library / folders / tasks / search / text / system
+├── config.json              # 资料库、分类规则、启动检测开关
+├── .data/                   # SQLite 索引库（自动生成）
+├── 设计方案.md              # 整体方案
+└── 设计方案-文件夹管理.md   # 文件夹管理方案
+```
+
+## 快速开始
+
+> 需要 Node.js ≥ 18 与 pnpm。
+
+```powershell
+pnpm install
+
+# 首次：先在「文件夹」页把目录标成资料库/分类/歌曲，然后
+pnpm start
+# 浏览器打开 http://127.0.0.1:8787
+
+# 开发模式（前端热更新，vite 5173 代理到后端 8787）
+pnpm dev
+```
+
+启动时自动执行**启动检测**（见下），发现新增/变更会自动做一次增量扫描。
+
+## 配置
+
+`config.json`：
+
+```json
+{
+  "port": 8787,
+  "dbPath": ".data/musicianmanager.db",
+  "roots": ["E:\\抖音创作\\1.音乐", "E:\\抖音创作\\3.音乐笔记"],
+  "classification": {
+    "artists": [{ "prefix": "leo啾啾", "name": "leo啾啾" }],
+    "statusKeywords": { "已发布": ["已发布"], "创作中": ["创作中"] },
+    "platforms": ["汽水", "网易云", "抖音"],
+    "structuralDirs": []
+  },
+  "startup": { "autoScan": true, "disabledTasks": [] }
+}
+```
+
+- `roots`：初始资料库（首次写进 folders 表后，以「文件夹」页的「资料库」标记为准）。
+- `classification`：旧启发式扫描的分类规则，保留用于兼容/对照。
+- `startup.autoScan`：启动检测发现变更时是否自动增量扫描（界面「任务」页可切换）。
+- `startup.disabledTasks`：要跳过的启动任务 id。
+
+## 运行任务与启动检测
+
+任务都在「任务」页可视化运行，结果写入 SQLite（`meta.startup_report` / `meta.task_last_runs`）。
+
+| 任务 id | 名称 | 检查内容 |
+| --- | --- | --- |
+| `detect-changes` | 检测新增 / 变更 / 消失 | 磁盘 vs 数据库：新增歌曲目录、文件改动、作品目录消失、未标记目录数 |
+| `check-roots` | 资料库可达性 | 每个资料库是否存在、是否还是目录（移动硬盘没插会在这里暴露） |
+| `check-db` | 数据库完整性 | `PRAGMA integrity_check` + 孤立资产数 |
+| `check-meta` | 音频元数据缺口 | 入库音频中读不到时长/码率的比例 |
+| `check-tags` | 层级标记有效性 | folders 表里标记的目录是否还存在 |
+
+启动流程：端口起来 → 顺序跑全部 `phase='startup'` 任务 → 若 `detect-changes` 发现脏数据且 `autoScan` 开启 → 自动增量扫描 → 报告写入 `meta` 并在控制台打印。
+
+## 扫描模式
+
+| | 全量重建 | 增量扫描（默认） |
+| --- | --- | --- |
+| 目录遍历 / stat | ✅ | ✅（判断变化必须） |
+| 读音频元数据 / 文本 | 全部重读 | 只读变化的 |
+| 未变作品 | 删了重建 | 原样复用 |
+| 速度 | ~2–4s | 100–300ms |
+
+变化判定：`(路径, 文件大小, mtime)` 三元组。标记/取消标记后会自动跑一次增量扫描，**标完即生效**。
+
+## 文件类型
+
+扫描遇到的扩展名存在 SQLite 的 `ext_types` 表里，分类、统计、MIME 都以它为依据（不再写死在代码里）。
+
+| 字段 | 含义 |
+| --- | --- |
+| `ext` | 扩展名，含前导点（`.wav`） |
+| `role` | 资产角色：音频 / 歌词 / 笔记 / 封面 / 授权 / 文档 / 工程 / 视频 / 图片 / 压缩包 / 其他 |
+| `label` | 中文名，界面显示用 |
+| `mime` | 流式输出时的 Content-Type |
+| `enabled` | `0` = 扫描时跳过（缓存/预设类默认忽略） |
+| `playable` | 是否可播放：歌曲页的 ▶ 按钮与「播放全部」据此启用 |
+| `editable` | 是否可编辑（预留，文本编辑功能尚未实现） |
+| `icon` | 图标名（可空，预留） |
+| `source` | `builtin` 内置 / `user` 自定义；是否内置另由种子表判定（`builtin` 字段） |
+
+内置 45 条：音频 7、歌词 1（`.lrc`）、笔记 3、图片 6、文档 3、工程 9、视频 5、压缩包 3，以及 `.peak` `.pkf` `.reapeaks` `.asd` `.pk` `.studioonemacro` `.studioonepackage` `.preset` 这 8 个缓存/预设类（默认忽略）。
+
+**界面用法**：设置 → 文件类型
+
+- 库里出现字典中没有的扩展名时，顶部出现「未登记」提示，点「收录」即可（可指定角色）
+- 表格里可直接改中文名、角色、可播放 / 可编辑 / 忽略，改动即时保存，重新扫描后生效
+- 内置类型只能「恢复默认」（编辑过也仍可恢复），自定义类型可以删除
+
+想看表本身：用 VS Code 的 SQLite Viewer 打开 `.data/musicianmanager.db`，选 `ext_types`。
+
+## 设计规范
+
+界面样式分三层，**各自只负责自己那一层**，不要交叉。
+
+### 一、token（`web/src/styles.css` 的 `:root`）
+
+所有尺寸、颜色都不写死，一律引用变量；深色主题在 `[data-theme='dark']` 里覆盖同名变量。
+
+| 维度 | 档位 |
+| --- | --- |
+| 间距 | `--sp-1..6` = 4 / 8 / 12 / 16 / 20 / 24 |
+| 圆角 | `--r-sm 6` · `--r-md 8` · `--r-lg 12` · `--r-full 999` |
+| 控件高度 | `--h-xs 22` · `--h-sm 28` · `--h-md 34` · `--h-lg 40` |
+| 字号 | `--fs-xs 12` · `--fs-sm 13` · `--fs-md 14` · `--fs-lg 16` · `--fs-title 24` |
+| 字重 | `--fw-medium` · `--fw-semibold` · `--fw-bold` |
+| 阴影 | `--elev-1`（卡片）· `--elev-2`（浮层）· `--elev-3`（弹窗） |
+| 语义色 | `--danger` / `--warn` / `--success` / `--info`，各带一个 `-weak` 淡底色 |
+| 其他 | `--ring`（焦点环）· `--cb-size`（复选框）· `--accent*`（主题色，见 `web/src/accent.ts`） |
+
+### 二、全局原语（`.ui-*`）与组件（`web/src/components/ui/`）
+
+**共享控件**才配进这一层；一案一用的布局不要往上提。
+
+| 组件 | 说明 |
+| --- | --- |
+| `UiButton` | `variant`: default / primary / ghost / danger；`size`: xs / sm / md / lg；`icon` |
+| `UiIconButton` | 纯图标按钮，必传 `label`（同时给 `aria-label` 与 `title`） |
+| `UiInput` / `UiTextarea` | 受控输入，`size`: xs / sm / md |
+| `UiSearchInput` | 内置放大镜与清除按钮 |
+| `UiSelect` | 封装 Reka Select（含弹层），`options: {value,label}[]` |
+| `UiCheckbox` | 支持 `'indeterminate'`（全选半选态） |
+| `UiSwitch` | 开关 |
+| `UiBadge` | `tone`: default / accent / success / warn / danger / info；`pill` · `plain` |
+| `UiTabsList` / `UiTabsTrigger` | 标签页 |
+| `UiTooltip` | 包住触发器即可 |
+| `UiHint` / `UiEmpty` / `UiField` / `UiCard` / `UiPanel` | 提示文案 / 空态 / 表单行 / 容器 |
+
+图标统一用 Phosphor：`import IconXxx from '~icons/ph/xxx'`（`unplugin-icons` + `@iconify-json/ph`，构建时按需打包，不整包引入）。
+
+### 三、页面 scoped 样式
+
+页面自己的布局（栅格、行高、层级点、缩略图、播放栏结构等）写在组件内的 `<style scoped>` 里。
+判断标准：**这东西只会在这个页面出现一次，就留 scoped**；出现第二次时再抽到全局或 kit。
+
+### 四、一条硬规则（这是机制问题，不是风格偏好）
+
+> **Portal 出去的内容不能用 `scoped` 样式。**
+
+Select / Dialog / Tooltip / Popover 这类组件会把内容 `Teleport` 到 `body`，Vue 的 `<style scoped>` 只能把 `data-v-*` 加到本组件模板渲染出的元素上，**传送到 body 的节点拿不到这个属性**，于是 `.sel-pop[data-v-xxx]` 这样的选择器永远匹配不到——表现就是「触发器正常、弹出来是裸的/背景透明」。
+
+两种正确写法：
+
+1. 用**全局类**（如 `.ui-select-content`、`.ui-dialog-content`、`.ui-tooltip`）；
+2. 在组件内**内联样式**兜底（`UiSelect` 就是这么做的，保证任何环境下弹层都有不透明面板）。
+
+另外弹层的定位层是 `[data-reka-popper-content-wrapper]`（floating-ui 生成的 wrapper），已全局设 `z-index: 100`，避免被顶栏毛玻璃等层盖住。
+
+### 五、滚动容器一律用 `ScrollArea`
+
+原生滚动条不占布局（`scrollbar-width: none` 只作用在组件内部），滑块是容器自己的子元素，悬停或滚动时淡入、移开约 0.9 秒后淡出。
+
+```vue
+<ScrollArea>…</ScrollArea>                                  <!-- 纵向（默认） -->
+<ScrollArea axis="x" view-class="text-panes">…</ScrollArea>  <!-- 横向 -->
+<ScrollArea class="tablewrap" axis="both">…</ScrollArea>     <!-- 双向，class 落到根 .sarea -->
+```
+
+- `class` 合并到根 `.sarea`（用来接 `max-height`、边框、圆角等容器样式）；`view-class` 落到真正滚动的 `.sarea-view`（用来接 `display:flex` 等排版类）；`thickness` 可改滑块粗细（默认 6）。
+- **容器必须有确定高度**（`height`、`flex: 1`、`max-height` 或网格轨道都算），否则没有可滚动区间；内容不足一屏时轨道自动不渲染。
+- 这是组件式的固有代价：**新增滚动容器要显式包一层**。换来的是几何只取容器本地的 `scrollTop/scrollHeight/clientHeight`，不监听祖先滚动与窗口变化，也不会被高层弹层压住（旧的 `#osb-layer` 全局方案就是死在这一点上，已删除）。
+
+## 当前数据（示例）
+
+- **83** 个作品 · **1794** 个资产 · **2** 个音乐人 · **467** 个文本（按你的标记扫描出来的结果，2026-11-29）
+
+## API 一览
+
+| 端点 | 说明 |
+| --- | --- |
+| `GET /api/works` · `GET /api/works/:id` | 作品列表（筛选/分页） · 详情 + 资产 |
+| `GET /api/search?q=` | 全局搜索（作品 + 文本命中） |
+| `GET /api/text` · `POST /api/text/compare` | 文本列表 · 多文件对比 |
+| `GET /api/hierarchy` | 资料库 + 全部标记 + 未标记建议 |
+| `GET /api/fs/list?path=` | 目录浏览（只读，含层级与 workId） |
+| `POST /api/fs/tag` · `DELETE /api/fs/tag?path=` | 批量/单条打标 · 取消标记 |
+| `POST /api/scan` | `{mode:'incremental'\|'full'}` 扫描 |
+| `GET /api/tasks` | 任务清单 + 上次结果 + 启动报告 |
+| `POST /api/tasks/:id/run` · `POST /api/tasks/run-startup` | 运行单个任务 · 重跑启动检测 |
+| `GET/PUT /api/config` | 配置读写（roots / classification / startup） |
+| `GET /api/ext-types` | 扩展名字典 + 每类文件数/占用 + 库里「未登记」的扩展名 |
+| `PUT /api/ext-types/:ext` | 改角色 / 中文名 / 可播放 / 可编辑 / 忽略（自动带点、小写归一） |
+| `POST /api/ext-types/adopt` · `DELETE /api/ext-types/:ext` | 收录新扩展名 · 删除自定义或恢复内置默认 |
+| `GET /media/:id` | 音频/图片流式输出（支持 Range） |
+
+## 路线图
+
+- **P0（已实现）**：文件夹四层标记、按标记扫描、增量扫描、文件夹浏览/标注/批量标记、启动检测任务、文本并排查看、音频播放、深浅色。
+- **P1**：文件操作（改名/移动/删除 → 应用内回收站，只在资料库目录内）、文本可编辑写回（带快照）、发布台账、授权到期提醒。
+- **P2**：文件监听（chokidar）自动感知变更、FTS5 全文检索、LRC 时间轴可视化、标签模板变量。
+- **P3**：按名称规则的自动标记、Tauri 桌面化打包。
+
+> 文件监听方案见下文。
+
+## 文件监听（P2，方案）
+
+**原理**：Windows 上 `ReadDirectoryChangesW` 提供内核级目录变更通知；Node 的 `fs.watch(dir, {recursive:true})` 已封装它，跨平台则由 `chokidar` 统一（macOS 用 FSEvents，Linux 用 inotify 递归模拟）。
+
+**方案（复用现有增量引擎，不新增扫描逻辑）**：
+
+1. 监听对象：只监听各资料库（`fs.watch` recursive），不监听分类/歌曲的每一层。
+2. 事件过滤：忽略 `.mm-trash`、`.data`、`~$*`、`*.tmp`、DAW 缓存扩展名（`.peak`/`.pkf`/`.studioonemacro` 等）。
+3. 去抖聚合：事件只记录「受影响的目录」，2 秒静默后合并成一批。
+4. 精准增量：对每个受影响目录向上找最近的「歌曲」标记 → 只重算这些作品（`scanIncremental` 已支持按作品比对签名）。
+5. 结果反馈：界面显示「检测到 N 个变更」气泡，可配置为自动应用或等待确认。
+6. 兜底：监听只做提示与加速，永远保留手动/启动时的全量比对，避免漏事件导致索引漂移。
+
+**注意点**：网络盘/移动硬盘的 recursive watch 可能不触发；超大库（>10 万文件）建议只监听「歌曲」层的父目录。
