@@ -214,6 +214,8 @@ pnpm build:web
 .tb-search .ui-search { flex: 1; min-width: 0; height: 38px; }
 ```
 
+**纯图标按钮记得 `padding: 0`**：`styles.css` 顶部给所有 `button` 设了 `padding: 8px 12px`，定宽定高的图标按钮（如 `.vs-item` 的 `32×30`）如果不显式清零，`box-sizing: border-box` 会把内容盒压成 `8×14`，18px 的图标溢出到右下——表现就是「图标没居中」。现成的正确写法看 `.tb-icon`、`.vs-item`、`UiIconButton`。
+
 ### 三、页面 scoped 样式
 
 页面自己的布局（栅格、行高、层级点、缩略图、播放栏结构等）写在组件内的 `<style scoped>` 里。

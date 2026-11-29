@@ -275,7 +275,10 @@ svg { display: block; }
 
 /* 视图切换（网格 / 列表） */
 .view-switch { display: inline-flex; gap: 2px; background: var(--surface-2); padding: 3px; border-radius: 999px; }
-.vs-item { display: grid; place-items: center; width: 32px; height: 30px; border-radius: 999px; border: 0; background: transparent; color: var(--text-3); font-size: 15px; cursor: pointer; }
+/* 注意 padding: 0：全局 button 有 padding:8px 12px，这里盒子是定宽定高的
+   （32×30 + border-box），不清零的话内容盒只剩 8×14，18px 的图标会溢出到右下，
+   看起来就是「图标没居中」。 */
+.vs-item { display: grid; place-items: center; width: 32px; height: 30px; padding: 0; border-radius: 999px; border: 0; background: transparent; color: var(--text-3); font-size: 15px; cursor: pointer; }
 .vs-item:hover { color: var(--text); background: transparent; }
 .vs-item[data-state='on'] { background: var(--surface); color: var(--accent); box-shadow: var(--shadow-sm); }
 
