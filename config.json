@@ -1,51 +1,6 @@
 {
   "port": 8787,
   "dbPath": ".data/musicianmanager.db",
-  "roots": [
-    "E:\\抖音创作\\1.音乐",
-    "E:\\抖音创作\\3.音乐笔记"
-  ],
-  "classification": {
-    "artists": [
-      {
-        "prefix": "leo啾啾",
-        "name": "leo啾啾"
-      },
-      {
-        "prefix": "nova咔咔",
-        "name": "nova咔咔"
-      },
-      {
-        "prefix": "沧桑男",
-        "name": "沧桑男"
-      }
-    ],
-    "statusKeywords": {
-      "已发布": [
-        "已发布"
-      ],
-      "创作中": [
-        "创作中"
-      ],
-      "暂时丢弃": [
-        "丢弃"
-      ],
-      "储藏": [
-        "储藏"
-      ]
-    },
-    "platforms": [
-      "汽水",
-      "网易云音乐",
-      "网易云",
-      "番茄音乐",
-      "番茄",
-      "全平台",
-      "纯音乐",
-      "抖音"
-    ],
-    "structuralDirs": []
-  },
   "startup": {
     "autoScan": true,
     "disabledTasks": []

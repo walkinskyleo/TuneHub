@@ -52,9 +52,9 @@ MusicianManager/
 │       ├── modules/         # library / folders / tasks / search / text / system
 │       ├── stores/          # Pinia（player：队列/当前曲/播放偏好）
 │       └── components/ui/   # 18 个自建组件（含 ScrollArea）
-├── config.json              # 资料库、分类规则、启动检测开关
+├── config.json              # 进程级参数（端口 / 库路径 / 启动检测开关）
 ├── .data/                   # SQLite 索引库（自动生成）
-├── 设计方案.md              # 整体方案 v1.1（现状对账 + 优化路线）
+├── 设计方案.md              # 整体方案 v1.2（现状对账 + 优化路线）
 ├── 设计方案-功能与选型.md   # 竞品借鉴、功能优先级、多线程与桌面壳结论
 ├── 设计方案-文件夹管理.md   # 文件夹管理方案 v0.7（P0 已实现）
 ├── 设计方案-AI接入.md       # AI 接入建议稿（未实现）
@@ -86,27 +86,22 @@ pnpm build:web
 
 ## 配置
 
-`config.json`：
+`config.json` 只放**进程级参数**（进程起来之前就要知道、数据库里装不下的东西）：
 
 ```json
 {
   "port": 8787,
   "dbPath": ".data/musicianmanager.db",
-  "roots": ["E:\\抖音创作\\1.音乐", "E:\\抖音创作\\3.音乐笔记"],
-  "classification": {
-    "artists": [{ "prefix": "leo啾啾", "name": "leo啾啾" }],
-    "statusKeywords": { "已发布": ["已发布"], "创作中": ["创作中"] },
-    "platforms": ["汽水", "网易云", "抖音"],
-    "structuralDirs": []
-  },
   "startup": { "autoScan": true, "disabledTasks": [] }
 }
 ```
 
-- `roots`：初始资料库（首次写进 folders 表后，以「文件夹」页的「资料库」标记为准）。
-- `classification`：旧启发式扫描的分类规则，保留用于兼容/对照。
+- `port`：HTTP 端口，改完需重启。
+- `dbPath`：SQLite 文件路径（相对仓库根）。
 - `startup.autoScan`：启动检测发现变更时是否自动增量扫描（界面「任务」页可切换）。
 - `startup.disabledTasks`：要跳过的启动任务 id。
+
+**不放这里的**：资料库（真相源是 `folders` 表里的 `root` 标记，在「文件夹」页增删）、作品的艺人/状态/平台（真相源是 `works` 表）。旧版本遗留的 `roots` / `classification` 键会在启动时被自动剥掉。
 
 ## 运行任务与启动检测
 
@@ -262,12 +257,12 @@ export const usePlayerStore = defineStore('player', () => {
 | `GET /api/search?q=` | 全局搜索（作品 + 文本命中） |
 | `GET /api/text` · `POST /api/text/compare` | 文本列表（`?q=` 匹配路径/标题/作品名/**正文**） · 多文件对比 |
 | `GET /api/hierarchy` | 资料库 + 全部标记 + 未标记建议 |
-| `GET /api/fs/list?path=` | 目录浏览（只读，含层级与 workId） |
-| `POST /api/fs/tag` · `DELETE /api/fs/tag?path=` | 批量/单条打标 · 取消标记 |
+| `GET /api/fs/list?path=` | 目录浏览（只读，含层级与 workId；还没有资料库时放开路径限制用于引导） |
+| `POST /api/fs/tag` · `DELETE /api/fs/tag?path=` | 批量/单条打标 · 取消标记（标 `root` 即把该目录变成资料库） |
 | `POST /api/scan` | `{mode:'incremental'\|'full'}` 扫描 |
 | `GET /api/tasks` | 任务清单 + 上次结果 + 启动报告 |
 | `POST /api/tasks/:id/run` · `POST /api/tasks/run-startup` | 运行单个任务 · 重跑启动检测 |
-| `GET/PUT /api/config` | 配置读写（roots / classification / startup） |
+| `GET/PUT /api/config` | 进程级参数读写（port / dbPath / startup） |
 | `GET /api/ext-types` | 扩展名字典 + 每类文件数/占用 + 库里「未登记」的扩展名 |
 | `PUT /api/ext-types/:ext` | 改角色 / 中文名 / 可播放 / 可编辑 / 忽略（自动带点、小写归一） |
 | `POST /api/ext-types/adopt` · `DELETE /api/ext-types/:ext` | 收录新扩展名 · 删除自定义或恢复内置默认 |

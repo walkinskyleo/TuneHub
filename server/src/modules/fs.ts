@@ -2,9 +2,8 @@ import { readdir, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { getExt } from '../core/classify.js';
-import type { AppConfig } from '../core/config.js';
 import type { Store } from '../core/db.js';
-import { effectiveRoots, withinAnyRoot } from '../core/roots.js';
+import { libraryRoots, withinAnyRoot } from '../core/roots.js';
 
 const SKIP_DIRS = new Set([
   '.git',
@@ -18,14 +17,16 @@ const SKIP_DIRS = new Set([
 const SKIP_FILES = new Set(['desktop.ini', 'thumbs.db', '.ds_store']);
 
 /** 只读目录浏览（P0）。写操作在 P1。 */
-export function registerFs(app: FastifyInstance, store: Store, cfg: AppConfig) {
+export function registerFs(app: FastifyInstance, store: Store) {
   app.get('/api/fs/list', async (req, reply) => {
     const q = req.query as { path?: string };
     const target = q.path ? resolve(q.path) : '';
     if (!target) return reply.code(400).send({ error: 'path 必填' });
 
-    const roots = effectiveRoots(cfg, store);
-    if (!withinAnyRoot(target, roots)) {
+    const roots = libraryRoots(store);
+    // 一个资料库都没有时放开浏览：否则用户永远走不到「标记根目录」那一步。
+    const bootstrap = roots.length === 0;
+    if (!bootstrap && !withinAnyRoot(target, roots)) {
       return reply.code(400).send({ error: '路径不在已配置的资料库内' });
     }
 
@@ -63,7 +64,7 @@ export function registerFs(app: FastifyInstance, store: Store, cfg: AppConfig) {
     items.sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name, 'zh') : a.isDir ? -1 : 1));
 
     const parent = dirname(target);
-    const parentAllowed = parent !== target && withinAnyRoot(parent, roots);
-    return { path: target, parent: parentAllowed ? parent : null, roots, entries: items };
+    const parentAllowed = parent !== target && (bootstrap || withinAnyRoot(parent, roots));
+    return { path: target, parent: parentAllowed ? parent : null, roots, bootstrap, entries: items };
   });
 }

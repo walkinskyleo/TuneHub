@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import type { AppConfig } from '../core/config.js';
 import type { Store } from '../core/db.js';
-import { effectiveRoots } from '../core/roots.js';
+import { libraryRoots } from '../core/roots.js';
 import { listTaskDefs, recordRun, runStartup, runTask } from '../core/tasks.js';
 import type { StartupReport, TaskResult } from '../core/tasks.js';
 
 export function registerTasks(app: FastifyInstance, store: Store, cfg: AppConfig) {
-  const ctx = () => ({ store, cfg, roots: effectiveRoots(cfg, store) });
+  const ctx = () => ({ store, cfg, roots: libraryRoots(store) });
 
   app.get('/api/tasks', async () => {
     let last: Record<string, TaskResult> = {};

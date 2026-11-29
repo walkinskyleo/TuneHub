@@ -144,25 +144,12 @@ export class Store {
     this.db.prepare('DELETE FROM folders WHERE path=?').run(path);
   }
 
-  /** 资料库目录（以 folders 表为准，初始化后即权威来源） */
+  /** 资料库目录：folders 表里 level='root' 的标记（唯一真相源） */
   rootsFromFolders(): string[] {
     const rows = this.db
       .prepare("SELECT path FROM folders WHERE level='root' ORDER BY ord, path")
       .all() as { path: string }[];
     return rows.map((r) => r.path);
-  }
-
-  /** 首次启动把 config.roots 写入 folders 作为资料库；之后不再覆盖用户改动 */
-  seedRoots(roots: string[]) {
-    if (this.getMeta('roots_initialized') === '1') return;
-    for (const r of roots) this.setFolder('root', r, null, null);
-    this.setMeta('roots_initialized', '1');
-  }
-
-  replaceRoots(paths: string[]) {
-    this.db.prepare("DELETE FROM folders WHERE level='root'").run();
-    for (const p of paths) this.setFolder('root', p, null, null);
-    this.setMeta('roots_initialized', '1');
   }
 
   workIdByFolder(folderPath: string): number | null {

@@ -1,33 +1,30 @@
 import type { FastifyInstance } from 'fastify';
-import type { AppConfig, ClassificationConfig, StartupConfig } from '../core/config.js';
+import type { AppConfig, StartupConfig } from '../core/config.js';
 import { saveConfig } from '../core/config.js';
 import type { Store } from '../core/db.js';
 import { scanAndIndexByTags, scanIncremental } from '../core/indexer.js';
-import { effectiveRoots } from '../core/roots.js';
+import { libraryRoots } from '../core/roots.js';
 
+/**
+ * /api/config 只处理「进程级参数」：port / dbPath / startup。
+ * 资料库看 /api/hierarchy（folders 表），作品的艺人/状态看 /api/works。
+ */
 export function registerSystem(app: FastifyInstance, store: Store, cfg: AppConfig) {
   app.get('/api/config', async () => ({
     port: cfg.port,
-    roots: effectiveRoots(cfg, store),
     dbPath: cfg.dbPath,
-    classification: cfg.classification,
     startup: cfg.startup,
   }));
 
   app.put('/api/config', async (req) => {
-    const body = (req.body || {}) as {
-      roots?: unknown[];
-      port?: unknown;
-      classification?: Partial<ClassificationConfig>;
-      startup?: Partial<StartupConfig>;
-    };
-    if (Array.isArray(body.roots)) {
-      cfg.roots = body.roots.map((r) => String(r)).filter(Boolean);
-      store.replaceRoots(cfg.roots);
-    }
-    if (body.port) cfg.port = Number(body.port);
-    if (body.classification && typeof body.classification === 'object') {
-      cfg.classification = { ...cfg.classification, ...body.classification };
+    const body = (req.body || {}) as { port?: unknown; startup?: Partial<StartupConfig> };
+    let restartRequired = false;
+    if (body.port !== undefined) {
+      const port = Number(body.port);
+      if (Number.isInteger(port) && port > 0 && port < 65536 && port !== cfg.port) {
+        cfg.port = port;
+        restartRequired = true; // 监听端口在 listen() 时就定了，改完必须重启
+      }
     }
     if (body.startup && typeof body.startup === 'object') {
       cfg.startup = { ...cfg.startup, ...body.startup };
@@ -35,19 +32,15 @@ export function registerSystem(app: FastifyInstance, store: Store, cfg: AppConfi
     saveConfig(cfg);
     return {
       ok: true,
-      config: {
-        port: cfg.port,
-        roots: effectiveRoots(cfg, store),
-        classification: cfg.classification,
-        startup: cfg.startup,
-      },
+      restartRequired,
+      config: { port: cfg.port, dbPath: cfg.dbPath, startup: cfg.startup },
     };
   });
 
   app.post('/api/scan', async (req) => {
     const body = (req.body || {}) as { mode?: unknown };
     const mode = body.mode === 'full' ? 'full' : 'incremental';
-    const roots = effectiveRoots(cfg, store);
+    const roots = libraryRoots(store);
     const levels = store.folderMap();
     return mode === 'full' ? scanAndIndexByTags(store, roots, levels) : scanIncremental(store, roots, levels);
   });

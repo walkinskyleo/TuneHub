@@ -6,24 +6,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // server/src/core -> server/src -> server -> workspace root
 export const WORKSPACE_ROOT = resolve(__dirname, '..', '..', '..');
 
-export interface ArtistMapping {
-  /** 目录名前缀（可含数字前缀，匹配时会被归一化剥掉） */
-  prefix: string;
-  /** 艺术家显示名 */
-  name: string;
-}
-
-export interface ClassificationConfig {
-  /** 艺术家映射：目录名 → 艺术家名（用户可自定义） */
-  artists: ArtistMapping[];
-  /** 状态关键词：状态名 → 命中关键词列表 */
-  statusKeywords: Record<string, string[]>;
-  /** 平台目录名（归一化匹配，可含数字前缀） */
-  platforms: string[];
-  /** 额外的结构目录（追加到内置集合） */
-  structuralDirs: string[];
-}
-
 export interface StartupConfig {
   /** 启动时发现变更就自动跑增量扫描 */
   autoScan: boolean;
@@ -31,29 +13,17 @@ export interface StartupConfig {
   disabledTasks: string[];
 }
 
+/**
+ * config.json 只放「进程级参数」——进程起来之前就要知道、数据库里装不下的东西。
+ *
+ * 不在这里的：资料库（真相源是 folders 表的 root 标记）、作品的艺人/状态/平台
+ * （真相源是 works 表，由用户在作品页维护）。这些都是「内容」，不是「配置」。
+ */
 export interface AppConfig {
   port: number;
   dbPath: string;
-  roots: string[];
-  classification: ClassificationConfig;
   startup: StartupConfig;
 }
-
-const DEFAULT_CLASSIFICATION: ClassificationConfig = {
-  artists: [
-    { prefix: 'leo啾啾', name: 'leo啾啾' },
-    { prefix: 'nova咔咔', name: 'nova咔咔' },
-    { prefix: '沧桑男', name: '沧桑男' },
-  ],
-  statusKeywords: {
-    已发布: ['已发布'],
-    创作中: ['创作中'],
-    暂时丢弃: ['丢弃'],
-    储藏: ['储藏'],
-  },
-  platforms: ['汽水', '网易云音乐', '网易云', '番茄音乐', '番茄', '全平台', '纯音乐', '抖音'],
-  structuralDirs: [],
-};
 
 const DEFAULT_STARTUP: StartupConfig = {
   autoScan: true,
@@ -63,34 +33,37 @@ const DEFAULT_STARTUP: StartupConfig = {
 const DEFAULT_CONFIG: AppConfig = {
   port: 8787,
   dbPath: '.data/musicianmanager.db',
-  roots: ['E:\\抖音创作\\1.音乐', 'E:\\抖音创作\\3.音乐笔记'],
-  classification: DEFAULT_CLASSIFICATION,
   startup: DEFAULT_STARTUP,
 };
 
 const CONFIG_PATH = resolve(WORKSPACE_ROOT, 'config.json');
 
-function withDefaults(parsed: Partial<AppConfig> | null): AppConfig {
-  const base = { ...DEFAULT_CONFIG, ...(parsed ?? {}) };
-  base.classification = {
-    ...DEFAULT_CLASSIFICATION,
-    ...(parsed?.classification ?? {}),
+/** 只认已知键：旧版本遗留的 roots / classification 在写回时自然消失。 */
+function normalize(parsed: Partial<AppConfig> | null): AppConfig {
+  const port = Number(parsed?.port);
+  const dbPath = typeof parsed?.dbPath === 'string' ? parsed.dbPath.trim() : '';
+  return {
+    port: Number.isInteger(port) && port > 0 && port < 65536 ? port : DEFAULT_CONFIG.port,
+    dbPath: dbPath || DEFAULT_CONFIG.dbPath,
+    startup: { ...DEFAULT_STARTUP, ...(parsed?.startup ?? {}) },
   };
-  base.startup = { ...DEFAULT_STARTUP, ...(parsed?.startup ?? {}) };
-  return base;
 }
 
 export function loadConfig(): AppConfig {
   if (!existsSync(CONFIG_PATH)) {
-    const cfg = withDefaults(null);
+    const cfg = normalize(null);
     saveConfig(cfg);
     return cfg;
   }
   try {
-    const parsed = JSON.parse(readFileSync(CONFIG_PATH, 'utf-8')) as Partial<AppConfig>;
-    return withDefaults(parsed);
+    const raw = readFileSync(CONFIG_PATH, 'utf-8');
+    const cfg = normalize(JSON.parse(raw) as Partial<AppConfig>);
+    // 内容与规整结果不一致就写回：过期键（roots/classification）在这一步被丢掉。
+    if (JSON.stringify(cfg, null, 2) !== raw) saveConfig(cfg);
+    return cfg;
   } catch {
-    return withDefaults(null);
+    // 文件损坏时不要覆盖用户的东西，只在内存里用默认值
+    return normalize(null);
   }
 }
 

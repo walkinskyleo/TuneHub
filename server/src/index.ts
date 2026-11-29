@@ -5,7 +5,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { loadConfig, resolveDbPath, WORKSPACE_ROOT } from './core/config.js';
 import { Store } from './core/db.js';
-import { effectiveRoots } from './core/roots.js';
+import { libraryRoots } from './core/roots.js';
 import { runStartup } from './core/tasks.js';
 import { registerLibrary } from './modules/library.js';
 import { registerMedia } from './modules/media.js';
@@ -19,7 +19,6 @@ import { registerText } from './modules/text.js';
 
 const cfg = loadConfig();
 const store = new Store(resolveDbPath(cfg.dbPath));
-store.seedRoots(cfg.roots);
 store.seedExtTypes();
 const app = Fastify({ logger: { level: 'warn' } });
 
@@ -39,8 +38,8 @@ if (existsSync(dist)) {
 // 模块注册表：新增功能 = 新增一个 registerXxx 并在此登记，不改动既有模块。
 registerSystem(app, store, cfg);
 registerTasks(app, store, cfg);
-registerHierarchy(app, store, cfg);
-registerFs(app, store, cfg);
+registerHierarchy(app, store);
+registerFs(app, store);
 registerLibrary(app, store);
 registerSearch(app, store);
 registerText(app, store);
@@ -48,10 +47,10 @@ registerMedia(app, store);
 registerFileTypes(app, store);
 
 await app.listen({ port: cfg.port, host: '127.0.0.1' });
-const roots = effectiveRoots(cfg, store);
+const roots = libraryRoots(store);
 console.log(`✅ 曲匣 TuneBox 已启动: http://127.0.0.1:${cfg.port}`);
 console.log(`   一首歌，一只匣，母带歌词封面都回家`);
-console.log(`   资料库: ${roots.join(' | ')}`);
+console.log(`   资料库: ${roots.length ? roots.join(' | ') : '（未设置，去「文件夹」页标记根目录）'}`);
 console.log(`   数据库:   ${resolveDbPath(cfg.dbPath)}`);
 
 // 启动检测流程：端口起来之后执行，失败也不影响服务可用。

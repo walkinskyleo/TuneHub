@@ -2,7 +2,7 @@
   <section class="page">
     <div class="page-head">
       <h2 class="page-title">设置</h2>
-      <p class="page-sub">资料库、分类规则、文件类型、界面外观与关于</p>
+      <p class="page-sub">资料库、文件类型、界面外观与关于</p>
     </div>
 
     <TabsRoot v-model="tab">
@@ -15,37 +15,27 @@
 
       <TabsContent value="general">
         <div class="asset-group">
-          <h3>资料库 <span class="count">你添进来的文件夹，每行一个绝对路径，可多个</span></h3>
-          <div class="field">
-            <UiTextarea v-model="rootsText" :rows="4" placeholder="D:\抖音创作\1.音乐" />
-          </div>
+          <h3>资料库 <span class="count">在「文件夹」页把目录标记为根目录即可增删</span></h3>
+          <ul v-if="roots.length" class="roots">
+            <li v-for="r in roots" :key="r" class="mono">{{ r }}</li>
+          </ul>
+          <p v-else class="dim">还没有资料库。去<RouterLink class="link" to="/folders">文件夹</RouterLink>页标记一个根目录。</p>
         </div>
 
         <div class="asset-group">
-          <h3>分类规则 <span class="count">供不同目录结构的用户自定义，改完点「保存」后重新扫描生效</span></h3>
-
-          <div class="field">
-            <label class="dim">艺术家映射（每行「目录前缀=艺术家名」，数字前缀会自动剥除）</label>
-            <UiTextarea v-model="artistsText" :rows="5" />
-          </div>
-
-          <div class="field">
-            <label class="dim">平台目录名（每行一个）</label>
-            <UiTextarea v-model="platformsText" :rows="5" />
-          </div>
-
-          <div class="field">
-            <label class="dim">状态关键词（每行「状态=关键词1,关键词2」）</label>
-            <UiTextarea v-model="statusText" :rows="5" />
-          </div>
+          <h3>进程参数 <span class="count">这两项写在 config.json，改端口需重启服务</span></h3>
+          <dl class="kv">
+            <dt>端口</dt>
+            <dd class="mono">{{ config?.port ?? '—' }}</dd>
+            <dt>数据库</dt>
+            <dd class="mono">{{ config?.dbPath ?? '—' }}</dd>
+          </dl>
         </div>
 
         <div class="actions">
-          <UiButton variant="primary" @click="save">保存</UiButton>
-          <UiButton :disabled="scanning" @click="scan">{{ scanning ? '扫描中…' : '重新扫描' }}</UiButton>
+          <UiButton variant="primary" :disabled="scanning" @click="scan">{{ scanning ? '扫描中…' : '重新扫描' }}</UiButton>
+          <span v-if="stats.lastScan" class="dim">上次扫描：{{ new Date(stats.lastScan).toLocaleString() }}</span>
         </div>
-
-        <div v-if="stats.lastScan" class="dim">上次扫描：{{ new Date(stats.lastScan).toLocaleString() }}</div>
       </TabsContent>
 
       <TabsContent value="filetypes">
@@ -72,63 +62,28 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { TabsContent, TabsRoot } from 'reka-ui';
-import { api, type ClassificationConfig, type ScanResult, type Stats } from '../../api';
+import { api, type AppConfig, type ScanResult, type Stats } from '../../api';
 import ScanToast from '../../components/ScanToast.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiTabsList from '../../components/ui/UiTabsList.vue';
 import UiTabsTrigger from '../../components/ui/UiTabsTrigger.vue';
-import UiTextarea from '../../components/ui/UiTextarea.vue';
 import AppearancePanel from './AppearancePanel.vue';
 import AboutPanel from './AboutPanel.vue';
 import FileTypesPanel from './FileTypesPanel.vue';
 
 const tab = ref<'general' | 'filetypes' | 'appearance' | 'about'>('general');
-const rootsText = ref('');
-const artistsText = ref('');
-const platformsText = ref('');
-const statusText = ref('');
+const config = ref<AppConfig | null>(null);
+const roots = ref<string[]>([]);
 const scanning = ref(false);
 const scanResult = ref<ScanResult | null>(null);
 const stats = ref<Stats>({ works: 0, assets: 0, artists: 0, textAssets: 0, lastScan: null });
 
 onMounted(async () => {
-  const c = await api.config();
-  rootsText.value = c.roots.join('\n');
-  artistsText.value = c.classification.artists.map((a) => `${a.prefix}=${a.name}`).join('\n');
-  platformsText.value = c.classification.platforms.join('\n');
-  statusText.value = Object.entries(c.classification.statusKeywords)
-    .map(([k, v]) => `${k}=${v.join(',')}`)
-    .join('\n');
+  config.value = await api.config();
+  const h = await api.hierarchy();
+  roots.value = h.roots.map((r) => r.path);
   stats.value = await api.stats();
 });
-
-function parseClassification(): ClassificationConfig {
-  const artists = artistsText.value
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const i = line.indexOf('=');
-      if (i < 0) return { prefix: line, name: line };
-      return { prefix: line.slice(0, i).trim(), name: line.slice(i + 1).trim() };
-    });
-  const platforms = platformsText.value.split('\n').map((s) => s.trim()).filter(Boolean);
-  const statusKeywords: Record<string, string[]> = {};
-  for (const line of statusText.value.split('\n').map((s) => s.trim()).filter(Boolean)) {
-    const i = line.indexOf('=');
-    if (i < 0) continue;
-    const k = line.slice(0, i).trim();
-    const v = line.slice(i + 1).split(/[,，]/).map((s) => s.trim()).filter(Boolean);
-    if (k && v.length) statusKeywords[k] = v;
-  }
-  return { artists, platforms, statusKeywords, structuralDirs: [] };
-}
-
-async function save() {
-  const roots = rootsText.value.split('\n').map((s) => s.trim()).filter(Boolean);
-  await api.saveConfig({ roots, classification: parseClassification() });
-  window.alert('已保存');
-}
 
 async function scan() {
   scanning.value = true;
@@ -142,3 +97,55 @@ async function scan() {
   }
 }
 </script>
+
+<style scoped>
+.roots {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.roots li {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kv {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.kv dt {
+  color: var(--text-3);
+}
+.kv dd {
+  margin: 0;
+  color: var(--text-2);
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.94em;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.link {
+  color: var(--accent);
+  text-decoration: none;
+}
+.link:hover {
+  text-decoration: underline;
+}
+</style>

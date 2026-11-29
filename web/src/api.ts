@@ -92,6 +92,8 @@ export interface FsList {
   path: string;
   parent: string | null;
   roots: string[];
+  /** 一个资料库都还没标记时的引导浏览（服务端放开路径限制） */
+  bootstrap: boolean;
   entries: FsEntry[];
 }
 
@@ -153,16 +155,10 @@ export interface TasksInfo {
   startup: StartupReport | null;
 }
 
-export interface ArtistMapping {
-  prefix: string;
-  name: string;
-}
-
-export interface ClassificationConfig {
-  artists: ArtistMapping[];
-  statusKeywords: Record<string, string[]>;
-  platforms: string[];
-  structuralDirs: string[];
+export interface AppConfig {
+  port: number;
+  dbPath: string;
+  startup: StartupConfig;
 }
 
 export type AssetRole = 'audio' | 'lyric' | 'note' | 'cover' | 'auth' | 'document' | 'project' | 'video' | 'image' | 'archive' | 'other';
@@ -241,16 +237,14 @@ export const api = {
     }).then((r) => j<TextAsset[]>(r));
   },
   config() {
-    return fetch('/api/config').then((r) =>
-      j<{ port: number; roots: string[]; dbPath: string; classification: ClassificationConfig; startup: StartupConfig }>(r),
-    );
+    return fetch('/api/config').then((r) => j<AppConfig>(r));
   },
-  saveConfig(body: { roots?: string[]; classification?: ClassificationConfig; startup?: Partial<StartupConfig> }) {
+  saveConfig(body: { port?: number; startup?: Partial<StartupConfig> }) {
     return fetch('/api/config', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }).then((r) => j<{ ok: boolean }>(r));
+    }).then((r) => j<{ ok: boolean; restartRequired: boolean; config: AppConfig }>(r));
   },
   scan(mode: 'incremental' | 'full' = 'incremental') {
     return fetch('/api/scan', {

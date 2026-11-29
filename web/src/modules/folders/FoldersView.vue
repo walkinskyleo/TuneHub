@@ -24,6 +24,15 @@
       </div>
     </header>
 
+    <div class="boot" v-if="info && !info.roots.length">
+      <p class="boot-tip">还没有资料库。粘一个绝对路径打开它，再把里面的目录「标为资料库」。</p>
+      <div class="boot-row">
+        <UiInput v-model="bootPath" placeholder="D:\抖音创作\1.音乐" aria-label="资料库路径" @keyup.enter="openBoot" />
+        <UiButton size="sm" :disabled="!bootPath.trim()" @click="openBoot">打开</UiButton>
+      </div>
+      <p class="boot-tip dim">不知道路径就输盘符，如 <code>D:\</code>，从盘根往下找。</p>
+    </div>
+
     <ScanToast :result="scanResult" @close="scanResult = null">
       {{ scanResult?.mode === 'full' ? '全量扫描完成' : '增量扫描完成' }}：作品
       <b>{{ scanResult?.works }}</b> · 文件 <b>{{ scanResult?.files }}</b>
@@ -169,6 +178,7 @@ import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
 import UiEmpty from '../../components/ui/UiEmpty.vue';
 import UiIconButton from '../../components/ui/UiIconButton.vue';
+import UiInput from '../../components/ui/UiInput.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import {
   api,
@@ -190,6 +200,7 @@ const filter = ref('');
 const scanning = ref(false);
 const scanResult = ref<ScanResult | null>(null);
 const selected = reactive(new Set<string>());
+const bootPath = ref('');
 
 const LEVEL_LABEL: Record<string, string> = {
   root: '资料库',
@@ -315,6 +326,18 @@ async function markPath(path: string, level: FolderLevel) {
   await afterChange();
 }
 
+/** 首启引导：一个资料库都没有时，先打开用户粘进来的路径 */
+async function openBoot() {
+  const p = bootPath.value.trim();
+  if (!p) return;
+  try {
+    await go(p);
+    bootPath.value = '';
+  } catch (e) {
+    window.alert('打不开：' + (e as Error).message);
+  }
+}
+
 async function unmark(path: string) {
   await api.untag(path);
   await afterChange();
@@ -369,6 +392,28 @@ onMounted(async () => {
   font-size: var(--fs-title);
   font-weight: var(--fw-semibold);
   letter-spacing: -0.01em;
+}
+.boot {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.boot-tip {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.boot-tip:last-child {
+  margin: 8px 0 0;
+}
+.boot-row {
+  display: flex;
+  gap: 8px;
+}
+.boot-row :deep(.ui-input) {
+  flex: 1;
 }
 .roots {
   flex: 1;
