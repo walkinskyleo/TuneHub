@@ -38,7 +38,7 @@
         <div class="cover" v-else><IconMusic /></div>
         <div class="meta">
           <div class="title">{{ w.title }}</div>
-          <div class="sub">{{ w.artist || '未分类' }} · {{ w.status }}</div>
+          <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未填状态' }}</div>
           <div class="sub">{{ w.asset_count }} 个资产</div>
         </div>
       </router-link>
@@ -52,7 +52,7 @@
         </div>
         <div class="wmain">
           <div class="wtitle">{{ w.title }}</div>
-          <div class="wsub">{{ w.artist || '未分类' }} · {{ w.status }}</div>
+          <div class="wsub">{{ w.artist || '未署艺人' }} · {{ w.status || '未填状态' }}</div>
         </div>
         <div class="wcount">{{ w.asset_count }} 个资产</div>
         <div class="wdur">{{ fmtDuration(w.total_duration) }}</div>
@@ -91,7 +91,7 @@ function readView(): 'grid' | 'list' {
   return v === 'list' ? 'list' : 'grid';
 }
 
-const statuses = ['已发布', '创作中', '暂时丢弃', '储藏', '未分类'];
+const statuses = ref<string[]>([]);
 const view = ref<'grid' | 'list'>(readView());
 function setView(v: AcceptableValue) {
   if (v === 'grid' || v === 'list') {
@@ -125,6 +125,8 @@ async function load() {
 onMounted(async () => {
   artists.value = await api.artists();
   stats.value = await api.stats();
+  // 状态不再是内置枚举：标签只列「库里已经出现过的值」，由用户自己命名
+  statuses.value = (await api.workOptions()).statuses;
   await load();
 });
 </script>

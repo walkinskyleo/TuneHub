@@ -2,12 +2,25 @@ export interface WorkRow {
   id: number;
   artist: string | null;
   title: string;
-  status: string;
+  /** 自由文本，null = 未填 */
+  status: string | null;
+  /** 发布/分发平台，自由文本 */
+  platform: string | null;
   work_key: string;
+  folder_path: string | null;
   asset_count: number;
   cover_asset_id: number | null;
   total_duration: number | null;
   updated_at: string;
+}
+
+/** 作品上允许用户手改的字段 */
+export type WorkPatch = Partial<Record<'title' | 'artist' | 'status' | 'platform', string | null>>;
+
+export interface WorkOptions {
+  artists: string[];
+  statuses: string[];
+  platforms: string[];
 }
 
 export interface AssetRow {
@@ -213,6 +226,17 @@ export const api = {
   },
   work(id: number) {
     return fetch(`/api/works/${id}`).then((r) => j<WorkRow & { assets: AssetRow[] }>(r));
+  },
+  /** 改作品：只传要改的字段；空字符串表示清空该字段 */
+  updateWork(id: number, patch: WorkPatch) {
+    return fetch(`/api/works/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }).then((r) => j<{ ok: true; work: WorkRow }>(r));
+  },
+  workOptions() {
+    return fetch('/api/works/options').then((r) => j<WorkOptions>(r));
   },
   artists() {
     return fetch('/api/artists').then((r) => j<{ name: string; count: number }[]>(r));

@@ -82,7 +82,7 @@ async function enrichOne(g: TagWork | IngestWork): Promise<Enriched> {
     work: {
       artist: g.artist,
       title: g.title,
-      status: g.status as IngestWork['status'],
+      status: g.status,
       workKey: g.workKey,
       folderPath: g.folderPath,
       files,
@@ -94,7 +94,7 @@ async function enrichOne(g: TagWork | IngestWork): Promise<Enriched> {
 }
 
 async function enrichAll(
-  worksIn: { artist: string | null; title: string; status: string; workKey: string; folderPath?: string; files: IngestFile[] }[],
+  worksIn: { artist: string | null; title: string; status: string | null; workKey: string; folderPath?: string; files: IngestFile[] }[],
 ): Promise<{ works: IngestWork[]; audioWithMeta: number; textIndexed: number; errors: number }> {
   const works: IngestWork[] = [];
   let audioWithMeta = 0;

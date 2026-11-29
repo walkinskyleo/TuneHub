@@ -43,7 +43,7 @@ export interface HierarchySuggestion {
 export interface TagWork {
   artist: string | null;
   title: string;
-  status: WorkStatus;
+  status: WorkStatus | null;
   workKey: string;
   folderPath: string;
   files: IngestFile[];
@@ -82,12 +82,12 @@ export async function collectByTags(
 
   const ctx: Ctx = { levels, types, works: [], suggestions: [], dirs: 0, files: 0 };
   for (const root of roots) {
-    await walk(ctx, root, [], 0, true);
+    await walk(ctx, root, 0, true);
   }
   return { works: ctx.works, suggestions: ctx.suggestions, stats: { dirs: ctx.dirs, files: ctx.files } };
 }
 
-async function walk(ctx: Ctx, dir: string, cats: string[], depth: number, isRoot: boolean) {
+async function walk(ctx: Ctx, dir: string, depth: number, isRoot: boolean) {
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
@@ -101,9 +101,13 @@ async function walk(ctx: Ctx, dir: string, cats: string[], depth: number, isRoot
     const files: IngestFile[] = [];
     await collectFiles(ctx, dir, dir, files);
     ctx.works.push({
-      artist: cats[0] ?? null,
+      // 扫描只建「骨架」：标题取自目录名，艺人与状态一律留空。
+      // 以前把 category 链塞进 artist/status（cats[0] → artist、最后一个 → status），
+      // 目录名一旦不是艺人名（如「3.音乐创作中」）就写出假数据。
+      // 现在由用户在作品页自己填，填过的字段重扫不会覆盖（见 Store.replaceWork）。
+      artist: null,
       title: basename(dir),
-      status: (cats.length ? (cats[cats.length - 1] ?? '未分类') : '未分类') as WorkStatus,
+      status: null,
       workKey: dir,
       folderPath: dir,
       files,
@@ -118,9 +122,7 @@ async function walk(ctx: Ctx, dir: string, cats: string[], depth: number, isRoot
     if (e.isDirectory()) {
       if (SKIP_DIRS.has(e.name.toLowerCase())) continue;
       childDirs++;
-      const childLevel = ctx.levels[full] ?? 'unmarked';
-      const nextCats = childLevel === 'category' ? [...cats, basename(full)] : cats;
-      await walk(ctx, full, nextCats, depth + 1, false);
+      await walk(ctx, full, depth + 1, false);
     } else if (e.isFile() && !SKIP_FILES.has(e.name.toLowerCase())) {
       const ext = getExt(e.name);
       if (ext && !skipExt(ctx.types, ext) && classifyRole(ext, e.name, ctx.types) === 'audio') directAudio++;

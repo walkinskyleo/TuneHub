@@ -7,14 +7,23 @@ export interface WorkRow {
   id: number;
   artist: string | null;
   title: string;
-  status: string;
+  status: string | null;
+  /** 发布/分发平台（自由文本，用户填） */
+  platform: string | null;
   work_key: string;
   folder_path: string | null;
   asset_count: number;
   cover_asset_id: number | null;
   total_duration: number | null;
   updated_at: string;
+  /** 用户手动改过的字段（字段名 → 值），重扫时用来保护这些列不被覆盖 */
+  overrides: string | null;
 }
+
+/** 允许用户手改的字段 */
+export const EDITABLE_WORK_FIELDS = ['title', 'artist', 'status', 'platform'] as const;
+export type EditableWorkField = (typeof EDITABLE_WORK_FIELDS)[number];
+export type WorkPatch = Partial<Record<EditableWorkField, string | null>>;
 
 export interface AssetRow {
   id: number;
@@ -55,6 +64,22 @@ function likeArg(s: string): string {
   return `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 }
 
+/** overrides 列存的是 JSON 对象（字段名 → 用户填的值），解析失败就当没有。 */
+function parseOverrides(raw: string | null): WorkPatch {
+  if (!raw) return {};
+  try {
+    const o = JSON.parse(raw) as Record<string, unknown>;
+    const patch: WorkPatch = {};
+    for (const f of EDITABLE_WORK_FIELDS) {
+      const v = o[f];
+      if (typeof v === 'string' || v === null) patch[f] = v;
+    }
+    return patch;
+  } catch {
+    return {};
+  }
+}
+
 export class Store {
   readonly db: Database.Database;
 
@@ -71,7 +96,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS artists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL);
       CREATE TABLE IF NOT EXISTS works (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        artist TEXT, title TEXT NOT NULL, status TEXT, work_key TEXT UNIQUE NOT NULL,
+        artist TEXT, title TEXT NOT NULL, status TEXT, platform TEXT, overrides TEXT,
+        work_key TEXT UNIQUE NOT NULL,
         folder_path TEXT,
         asset_count INTEGER DEFAULT 0, cover_asset_id INTEGER, total_duration REAL,
         updated_at TEXT
@@ -103,6 +129,17 @@ export class Store {
     // 旧库升级：works 增加 folder_path 列（已存在则忽略）
     try {
       this.db.exec('ALTER TABLE works ADD COLUMN folder_path TEXT');
+    } catch {
+      /* 列已存在 */
+    }
+    // 旧库升级：platform（发布平台，用户填）与 overrides（用户改过的字段，重扫时保护）
+    try {
+      this.db.exec('ALTER TABLE works ADD COLUMN platform TEXT');
+    } catch {
+      /* 列已存在 */
+    }
+    try {
+      this.db.exec('ALTER TABLE works ADD COLUMN overrides TEXT');
     } catch {
       /* 列已存在 */
     }
@@ -159,23 +196,15 @@ export class Store {
     return r?.id ?? null;
   }
 
-  /** 插入一个作品及其资产（不清理其它作品）。 */
-  private insertOne(w: IngestWork) {
-    const insWork = this.db.prepare('INSERT INTO works(artist,title,status,work_key,folder_path,updated_at) VALUES(?,?,?,?,?,?)');
+  /** 给某个作品写资产行，返回统计值（资产数 / 封面 / 总时长）。 */
+  private insertAssets(workId: number, files: IngestWork['files']) {
     const insAsset = this.db.prepare(
       `INSERT INTO assets(work_id,path,rel_path,ext,role,stem,master,version_tag,base_title,size,mtime,sample_rate,bit_depth,bitrate,duration,codec,channels,text_content)
        VALUES(@work_id,@path,@rel_path,@ext,@role,@stem,@master,@version_tag,@base_title,@size,@mtime,@sample_rate,@bit_depth,@bitrate,@duration,@codec,@channels,@text_content)`,
     );
-    const insArtist = this.db.prepare('INSERT OR IGNORE INTO artists(name) VALUES(?)');
-    const updWork = this.db.prepare('UPDATE works SET asset_count=?, cover_asset_id=?, total_duration=? WHERE id=?');
-    const now = new Date().toISOString();
-
-    const info = insWork.run(w.artist, w.title, w.status, w.workKey, w.folderPath ?? null, now);
-    const workId = Number(info.lastInsertRowid);
-    if (w.artist) insArtist.run(w.artist);
     let coverAssetId: number | null = null;
     let totalDuration = 0;
-    for (const f of w.files) {
+    for (const f of files) {
       const r = insAsset.run({
         work_id: workId,
         path: f.path,
@@ -200,16 +229,49 @@ export class Store {
       if (coverAssetId === null && f.role === 'cover') coverAssetId = assetId;
       if (f.meta?.duration) totalDuration += f.meta.duration;
     }
-    updWork.run(w.files.length, coverAssetId, totalDuration || null, workId);
+    return { count: files.length, coverAssetId, totalDuration: totalDuration || null };
   }
 
-  /** 全量重建：清空后重写。 */
+  /** 插入一个作品及其资产（不清理其它作品）。overrides 里的字段优先于扫描值。 */
+  private insertOne(w: IngestWork, overrides: WorkPatch = {}) {
+    const o = overrides;
+    const insWork = this.db.prepare(
+      'INSERT INTO works(artist,title,status,platform,overrides,work_key,folder_path,updated_at) VALUES(?,?,?,?,?,?,?,?)',
+    );
+    const insArtist = this.db.prepare('INSERT OR IGNORE INTO artists(name) VALUES(?)');
+    const updWork = this.db.prepare('UPDATE works SET asset_count=?, cover_asset_id=?, total_duration=? WHERE id=?');
+
+    const artist = o.artist !== undefined ? o.artist : w.artist;
+    const info = insWork.run(
+      artist,
+      o.title !== undefined ? o.title : w.title,
+      o.status !== undefined ? o.status : w.status,
+      o.platform ?? null,
+      Object.keys(o).length ? JSON.stringify(o) : null,
+      w.workKey,
+      w.folderPath ?? null,
+      new Date().toISOString(),
+    );
+    const workId = Number(info.lastInsertRowid);
+    if (artist) insArtist.run(artist);
+    const s = this.insertAssets(workId, w.files);
+    updWork.run(s.count, s.coverAssetId, s.totalDuration, workId);
+  }
+
+  /** 全量重建：清空后重写。用户手改过的字段按目录路径带过来。 */
   rebuild(works: IngestWork[]) {
     const tx = this.db.transaction((ws: IngestWork[]) => {
+      const saved = new Map<string, WorkPatch>();
+      for (const r of this.db.prepare('SELECT folder_path, overrides FROM works WHERE overrides IS NOT NULL').all() as {
+        folder_path: string | null;
+        overrides: string | null;
+      }[]) {
+        if (r.folder_path) saved.set(r.folder_path, parseOverrides(r.overrides));
+      }
       this.db.prepare('DELETE FROM assets').run();
       this.db.prepare('DELETE FROM works').run();
       this.db.prepare('DELETE FROM artists').run();
-      for (const w of ws) this.insertOne(w);
+      for (const w of ws) this.insertOne(w, (w.folderPath && saved.get(w.folderPath)) || {});
     });
     tx(works);
   }
@@ -226,13 +288,80 @@ export class Store {
     return true;
   }
 
-  /** 增量：只替换某个目录对应的作品，不动其它作品。 */
+  /**
+   * 增量：用磁盘现状刷新某个目录对应的作品，不动其它作品。
+   *
+   * 两件事必须保住：
+   * - **用户手改过的字段（`overrides`）**：否则每天扫一次，用户填的艺人/状态就被目录名覆盖回去；
+   * - **作品 id**：原地更新而不是删了重插，否则详情页 URL、播放队列里的引用全都会失效。
+   */
   replaceWork(w: IngestWork) {
     const tx = this.db.transaction(() => {
-      if (w.folderPath) this.deleteWorkByFolder(w.folderPath);
-      this.insertOne(w);
+      const existing = w.folderPath
+        ? (this.db.prepare('SELECT id, overrides FROM works WHERE folder_path=?').get(w.folderPath) as
+            | { id: number; overrides: string | null }
+            | undefined)
+        : undefined;
+      if (!existing) {
+        this.insertOne(w);
+        return;
+      }
+      const o = parseOverrides(existing.overrides);
+      const artist = o.artist !== undefined ? o.artist : w.artist;
+      this.db.prepare('DELETE FROM assets WHERE work_id=?').run(existing.id);
+      this.db
+        .prepare(
+          'UPDATE works SET artist=?, title=?, status=?, platform=?, work_key=?, updated_at=? WHERE id=?',
+        )
+        .run(
+          artist,
+          o.title !== undefined ? o.title : w.title,
+          o.status !== undefined ? o.status : w.status,
+          o.platform ?? null,
+          w.workKey,
+          new Date().toISOString(),
+          existing.id,
+        );
+      const s = this.insertAssets(existing.id, w.files);
+      this.db
+        .prepare('UPDATE works SET asset_count=?, cover_asset_id=?, total_duration=? WHERE id=?')
+        .run(s.count, s.coverAssetId, s.totalDuration, existing.id);
+      if (artist) this.db.prepare('INSERT OR IGNORE INTO artists(name) VALUES(?)').run(artist);
     });
     tx();
+  }
+
+  /** 用户改作品：写回列，并记住「这些字段是用户填的」，重扫不覆盖。 */
+  updateWork(id: number, patch: WorkPatch): WorkRow | null {
+    const row = this.db.prepare('SELECT * FROM works WHERE id=?').get(id) as WorkRow | undefined;
+    if (!row) return null;
+    const overrides = parseOverrides(row.overrides);
+    const sets: string[] = [];
+    const args: (string | number | null)[] = [];
+    for (const f of EDITABLE_WORK_FIELDS) {
+      if (!(f in patch)) continue;
+      const v = patch[f] ?? null;
+      overrides[f] = v;
+      sets.push(`${f} = ?`);
+      args.push(v);
+    }
+    if (!sets.length) return row;
+    sets.push('overrides = ?', 'updated_at = ?');
+    args.push(JSON.stringify(overrides), new Date().toISOString());
+    this.db.prepare(`UPDATE works SET ${sets.join(', ')} WHERE id=?`).run(...args, id);
+    // 艺人变了就同步 artists 表（作品列表的艺人下拉依赖它）
+    this.db.prepare('INSERT OR IGNORE INTO artists(name) SELECT artist FROM works WHERE id=? AND artist IS NOT NULL').run(id);
+    this.pruneArtists();
+    return this.db.prepare('SELECT * FROM works WHERE id=?').get(id) as WorkRow;
+  }
+
+  /** 作品编辑页的候选值：库里已经出现过的艺人 / 状态 / 平台。 */
+  workOptions(): { artists: string[]; statuses: string[]; platforms: string[] } {
+    const distinct = (col: string) =>
+      (this.db.prepare(`SELECT DISTINCT ${col} v FROM works WHERE ${col} IS NOT NULL AND ${col} <> '' ORDER BY v`).all() as { v: string }[]).map(
+        (r) => r.v,
+      );
+    return { artists: distinct('artist'), statuses: distinct('status'), platforms: distinct('platform') };
   }
 
   listWorkFolders(): { id: number; folder_path: string | null }[] {
@@ -244,11 +373,12 @@ export class Store {
     this.db.prepare('DELETE FROM artists WHERE name NOT IN (SELECT DISTINCT artist FROM works WHERE artist IS NOT NULL)').run();
   }
 
-  listWorks(filter: { q?: string; artist?: string; status?: string; limit?: number; offset?: number }): WorkRow[] {
+  listWorks(filter: { q?: string; artist?: string; status?: string; platform?: string; limit?: number; offset?: number }): WorkRow[] {
     const conds: string[] = [];
     const args: (string | number)[] = [];
     if (filter.artist) { conds.push('artist = ?'); args.push(filter.artist); }
     if (filter.status) { conds.push('status = ?'); args.push(filter.status); }
+    if (filter.platform) { conds.push('platform = ?'); args.push(filter.platform); }
     if (filter.q) { conds.push("(title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')"); args.push(likeArg(filter.q), likeArg(filter.q)); }
     const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
     const limit = filter.limit ?? 500;
@@ -256,11 +386,12 @@ export class Store {
     return this.db.prepare(`SELECT * FROM works ${where} ORDER BY updated_at DESC LIMIT ? OFFSET ?`).all(...args, limit, offset) as WorkRow[];
   }
 
-  countWorks(filter: { q?: string; artist?: string; status?: string }): number {
+  countWorks(filter: { q?: string; artist?: string; status?: string; platform?: string }): number {
     const conds: string[] = [];
     const args: (string | number)[] = [];
     if (filter.artist) { conds.push('artist = ?'); args.push(filter.artist); }
     if (filter.status) { conds.push('status = ?'); args.push(filter.status); }
+    if (filter.platform) { conds.push('platform = ?'); args.push(filter.platform); }
     if (filter.q) { conds.push("(title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')"); args.push(likeArg(filter.q), likeArg(filter.q)); }
     const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
     const r = this.db.prepare(`SELECT COUNT(*) c FROM works ${where}`).get(...args) as { c: number };
