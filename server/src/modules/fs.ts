@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { getExt } from '../core/classify.js';
@@ -66,5 +68,28 @@ export function registerFs(app: FastifyInstance, store: Store) {
     const parent = dirname(target);
     const parentAllowed = parent !== target && (bootstrap || withinAnyRoot(parent, roots));
     return { path: target, parent: parentAllowed ? parent : null, roots, bootstrap, entries: items };
+  });
+
+  /**
+   * 选目录对话框的起点：有哪些盘符 / 主目录 / 已标记的资料库。
+   * 只回路径不列内容，真正的列表走 /api/fs/list。
+   */
+  app.get('/api/fs/drives', async () => {
+    const drives: { path: string; label: string }[] = [];
+    if (process.platform === 'win32') {
+      // C 排最前，其余按字母序（A/B 可能是软驱或没挂载的设备，放最后）
+      for (const letter of 'CDEFGHIJKLMNOPQRSTUVWXYZAB') {
+        const root = `${letter}:\\`;
+        if (existsSync(root)) drives.push({ path: root, label: `${letter}:` });
+      }
+    } else {
+      drives.push({ path: '/', label: '/' });
+    }
+    const home = homedir();
+    return {
+      drives,
+      home: home && existsSync(home) ? home : null,
+      roots: libraryRoots(store),
+    };
   });
 }

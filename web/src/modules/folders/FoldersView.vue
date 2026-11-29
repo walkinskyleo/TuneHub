@@ -25,12 +25,14 @@
     </header>
 
     <div class="boot" v-if="info && !info.roots.length">
-      <p class="boot-tip">还没有资料库。粘一个绝对路径打开它，再把里面的目录「标为资料库」。</p>
+      <p class="boot-tip">还没有资料库。选一个文件夹打开它，再把里面的目录「标为资料库」。</p>
       <div class="boot-row">
-        <UiInput v-model="bootPath" placeholder="D:\抖音创作\1.音乐" aria-label="资料库路径" @keyup.enter="openBoot" />
-        <UiButton size="sm" :disabled="!bootPath.trim()" @click="openBoot">打开</UiButton>
+        <UiButton size="sm" @click="pickOpen = true">
+          <IconPick /><span>选择文件夹…</span>
+        </UiButton>
+        <span class="boot-cur" v-if="current">{{ current }}</span>
       </div>
-      <p class="boot-tip dim">不知道路径就输盘符，如 <code>D:\</code>，从盘根往下找。</p>
+      <p class="boot-tip dim">打开以后，用每行末尾的按钮把目录标成「资料库 / 分类 / 歌曲」；整盘也能当一个库。</p>
     </div>
 
     <ScanToast :result="scanResult" @close="scanResult = null">
@@ -47,6 +49,9 @@
     <div class="pathbar">
       <UiIconButton label="上一级" size="sm" ghost :disabled="!list?.parent" @click="list?.parent && go(list.parent)">
         <IconUp />
+      </UiIconButton>
+      <UiIconButton label="选择文件夹…" size="sm" ghost @click="pickOpen = true">
+        <IconPick />
       </UiIconButton>
       <nav class="crumbs">
         <template v-for="(seg, i) in crumbs" :key="seg.path">
@@ -156,10 +161,13 @@
         <span>{{ filter ? '没有匹配的文件夹' : '空目录' }}</span>
       </UiEmpty>
     </div>
-    <UiEmpty v-else>
+    <!-- 引导条已经在解释「还没有资料库」，这里不再重复说一遍 -->
+    <UiEmpty v-else-if="!info || info.roots.length">
       <template #icon><IconFolder class="ui-empty-ico" /></template>
       <span>选择一个资料库开始浏览</span>
     </UiEmpty>
+
+    <PathPicker v-model:open="pickOpen" :start="current" @pick="onPick" />
   </section>
 </template>
 
@@ -172,13 +180,14 @@ import IconUp from '~icons/ph/arrow-up-left';
 import IconEye from '~icons/ph/eye';
 import IconScan from '~icons/ph/arrows-clockwise';
 import IconFull from '~icons/ph/database';
+import IconPick from '~icons/ph/folder-open';
 import IconInfo from '~icons/ph/info';
+import PathPicker from '../../components/PathPicker.vue';
 import ScanToast from '../../components/ScanToast.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
 import UiEmpty from '../../components/ui/UiEmpty.vue';
 import UiIconButton from '../../components/ui/UiIconButton.vue';
-import UiInput from '../../components/ui/UiInput.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import {
   api,
@@ -202,7 +211,7 @@ const filter = ref('');
 const scanning = ref(false);
 const scanResult = ref<ScanResult | null>(null);
 const selected = reactive(new Set<string>());
-const bootPath = ref('');
+const pickOpen = ref(false);
 
 const LEVEL_LABEL: Record<string, string> = {
   root: '资料库',
@@ -343,13 +352,10 @@ async function markPath(path: string, level: FolderLevel) {
   await afterChange();
 }
 
-/** 首启引导：一个资料库都没有时，先打开用户粘进来的路径 */
-async function openBoot() {
-  const p = bootPath.value.trim();
-  if (!p) return;
+/** 首启引导：选目录对话框选完后打开它 */
+async function onPick(path: string) {
   try {
-    await go(p);
-    bootPath.value = '';
+    await go(path);
   } catch (e) {
     window.alert('打不开：' + (e as Error).message);
   }
@@ -427,10 +433,18 @@ onMounted(async () => {
 }
 .boot-row {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
-.boot-row :deep(.ui-input) {
-  flex: 1;
+.boot-cur {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .roots {
   flex: 1;

@@ -264,6 +264,18 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 - 遮罩会挡住点击并盖满整页（`z-index: 150`，高于顶栏 20 / 播放栏 30 / 弹层 100），`role="status"` + `aria-busy`。
 - 目前接入：文件夹页「增量 / 全量」、打标后的自动扫描、设置页「重新扫描」、任务页「启动检测 / 单个任务」。纯读取类接口（列表、详情、搜索）是毫秒级，**不要**加遮罩。
 
+### 八、选路径用 PathPicker，不要让人手输
+
+浏览器拿不到真实绝对路径（`<input type="file">` 只有相对路径），所以路径靠服务端列目录、前端做选择器：
+
+```vue
+<PathPicker v-model:open="pickOpen" :start="current" @pick="onPick" />
+```
+
+- 组件是 `components/PathPicker.vue`：盘符 / 主目录 / 已标记资料库作为快捷入口，面包屑 + 上一级导航，只列子目录，双击直接选中；`localStorage` 记住上次选的目录（`tunebox.picker.last`）。
+- 起点接口 `GET /api/fs/drives` 只回盘符、主目录与资料库列表，内容仍走 `GET /api/fs/list`（同一套路径校验）。
+- 文件夹页已接入两处：空库引导条的「选择文件夹…」、路径条上的文件夹图标按钮（随时跳到任意已允许的目录）。**不要**再加「粘一个绝对路径」的输入框。
+
 ## 当前数据（示例）
 
 - **83** 个作品 · **1794** 个资产 · **2** 个音乐人 · **467** 个文本（按你的标记扫描出来的结果，2026-11-29）
@@ -278,6 +290,7 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 | `GET /api/text` · `POST /api/text/compare` | 文本列表（`?q=` 匹配路径/标题/作品名/**正文**） · 多文件对比 |
 | `GET /api/hierarchy` | 资料库 + 全部标记 + 未标记建议 |
 | `GET /api/fs/list?path=` | 目录浏览（只读，含层级与 workId；还没有资料库时放开路径限制用于引导） |
+| `GET /api/fs/drives` | 盘符 + 主目录 + 已标记资料库（选目录对话框的快捷入口） |
 | `POST /api/fs/tag` · `DELETE /api/fs/tag?path=` | 批量/单条打标 · 取消标记（标 `root` 即把该目录变成资料库） |
 | `POST /api/scan` | `{mode:'incremental'\|'full'}` 扫描 |
 | `GET /api/tasks` | 任务清单 + 上次结果 + 启动报告 |
