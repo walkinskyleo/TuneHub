@@ -1,5 +1,10 @@
 # 曲匣 TuneBox
 
+[![CI](https://github.com/walkinskyleo/TuneBox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/walkinskyleo/TuneBox/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://github.com/walkinskyleo/TuneBox/blob/main/LICENSE)
+[![Node](https://img.shields.io/badge/node-%E2%89%A518-3c873a.svg)](https://nodejs.org/)
+[![pnpm](https://img.shields.io/badge/pnpm-11-f69220.svg)](https://pnpm.io/)
+
 > 一首歌，一只匣，母带歌词封面都回家。
 > 面向创作者的作品管理和灵感整理系统
 
