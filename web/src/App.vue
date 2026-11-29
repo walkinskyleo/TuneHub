@@ -61,6 +61,7 @@
       </div>
 
       <PlayerBar />
+      <UiBlocking />
     </div>
   </TooltipProvider>
 </template>
@@ -82,6 +83,7 @@ import IconMoon from '~icons/ph/moon';
 import IconUser from '~icons/ph/user';
 import PlayerBar from './components/PlayerBar.vue';
 import ScrollArea from './components/ui/ScrollArea.vue';
+import UiBlocking from './components/ui/UiBlocking.vue';
 import UiIconButton from './components/ui/UiIconButton.vue';
 import UiSearchInput from './components/ui/UiSearchInput.vue';
 import UiTooltip from './components/ui/UiTooltip.vue';

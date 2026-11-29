@@ -52,8 +52,8 @@ MusicianManager/
 ├── web/                     # Vue3 前端
 │   └── src/
 │       ├── modules/         # library / folders / tasks / search / text / system
-│       ├── stores/          # Pinia（player：队列/当前曲/播放偏好）
-│       └── components/ui/   # 18 个自建组件（含 ScrollArea）
+│       ├── stores/          # Pinia（player：播放；blocking：全屏等待计数）
+│       └── components/ui/   # 19 个自建组件（含 ScrollArea / UiBlocking）
 ├── config.json              # 进程级参数（端口 / 库路径 / 启动检测开关）
 ├── .data/                   # SQLite 索引库（自动生成）
 ├── 设计方案.md              # 整体方案 v1.3（现状对账 + 优化路线）
@@ -192,6 +192,7 @@ pnpm build:web
 | `UiTabsList` / `UiTabsTrigger` | 标签页 |
 | `UiTooltip` | 包住触发器即可 |
 | `UiHint` / `UiEmpty` / `UiField` / `UiCard` / `UiPanel` | 提示文案 / 空态 / 表单行 / 容器 |
+| `UiBlocking` | 全屏等待遮罩，数据来自 `stores/blocking.ts`，见「设计规范 › 七」 |
 
 图标统一用 Phosphor：`import IconXxx from '~icons/ph/xxx'`（`unplugin-icons` + `@iconify-json/ph`，构建时按需打包，不整包引入）。
 
@@ -246,6 +247,22 @@ export const usePlayerStore = defineStore('player', () => {
 - **能丢的数据不持久化**：队列与当前曲目只存内存，刷新即清空——否则重启后会指向已删文件。
 - **用户偏好要持久化**：音量 / 静音 / 播放顺序用 `@vueuse/core` 的 `useStorage`，键名统一 `tunebox.<领域>.<字段>`（现有 `tunebox.player.volume` / `.muted` / `.mode`）。
 - 组件里不再写模块级 `reactive` 单例；`createPinia()` 在 `web/src/main.ts` 挂载前注册。
+
+### 七、耗时操作用全屏等待
+
+服务端是**单进程单线程**：`better-sqlite3` 是同步 API，扫描 / 检测这类操作跑起来时事件循环被占住，**所有请求一起排队**——不只是慢，是整页都不响应。所以「超过一眨眼」的操作必须给全屏反馈，否则用户会以为点了没反应而重复点，把请求叠上去。
+
+```ts
+// 任何组件里
+const blocking = useBlockingStore();
+await blocking.run({ label: '正在全量重建索引…', detail: '会清空索引重新入库' }, () => api.scan('full'));
+```
+
+- 组件是 `components/ui/UiBlocking.vue`，在 `App.vue` 里挂一次；状态在 `stores/blocking.ts`。
+- `run()` 用**计数**而不是布尔：并发的耗时操作共用一个遮罩，全部结束才收起。
+- `minMs`（默认 240）避免快操作闪一下；超过 1 秒才显示「已用 x.xs」，否则只显示「请稍候，不要关闭窗口」。
+- 遮罩会挡住点击并盖满整页（`z-index: 150`，高于顶栏 20 / 播放栏 30 / 弹层 100），`role="status"` + `aria-busy`。
+- 目前接入：文件夹页「增量 / 全量」、打标后的自动扫描、设置页「重新扫描」、任务页「启动检测 / 单个任务」。纯读取类接口（列表、详情、搜索）是毫秒级，**不要**加遮罩。
 
 ## 当前数据（示例）
 

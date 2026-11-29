@@ -844,3 +844,67 @@ svg { display: block; }
   line-height: 1.6;
   box-shadow: var(--elev-2);
 }
+
+/* ---------- 全屏等待（components/ui/UiBlocking.vue） ---------- */
+/* 服务端是单进程单线程：全量扫描 / 启动检测期间事件循环被占，所有请求一起排队，
+   所以这层遮罩不只是「转圈」，还要盖住整页并挡住点击（Cursor 也给「忙」） */
+.ui-blocking {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-6);
+  background: color-mix(in srgb, var(--bg) 76%, transparent);
+  backdrop-filter: blur(2px);
+  cursor: progress;
+}
+.ui-blocking-card {
+  display: grid;
+  justify-items: center;
+  min-width: 220px;
+  max-width: 320px;
+  padding: var(--sp-5) var(--sp-6);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--elev-3);
+  text-align: center;
+}
+.ui-blocking-spin {
+  width: 34px;
+  height: 34px;
+  margin-bottom: var(--sp-3);
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  border-top-color: var(--accent);
+  animation: ui-blocking-spin 0.8s linear infinite;
+}
+.ui-blocking-t {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.ui-blocking-d {
+  margin: 6px 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.ui-blocking-m {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+@keyframes ui-blocking-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-blocking-spin { animation-duration: 2.4s; }
+}
+.blk-enter-active,
+.blk-leave-active { transition: opacity 0.18s ease; }
+.blk-enter-from,
+.blk-leave-to { opacity: 0; }

@@ -190,8 +190,10 @@ import {
 } from '../../api';
 import { fmtSize } from '../../utils';
 import { usePlayerStore } from '../../stores/player';
+import { useBlockingStore } from '../../stores/blocking';
 
 const player = usePlayerStore();
+const blocking = useBlockingStore();
 
 const info = ref<HierarchyInfo | null>(null);
 const list = ref<FsList | null>(null);
@@ -302,23 +304,38 @@ async function doScan(mode: 'incremental' | 'full') {
   if (scanning.value) return;
   scanning.value = true;
   try {
-    scanResult.value = await api.scan(mode);
-    await loadInfo();
-    if (current.value) await loadList(current.value);
+    await blocking.run(
+      {
+        label: mode === 'full' ? '正在全量重建索引…' : '正在增量扫描…',
+        detail:
+          mode === 'full'
+            ? '清空索引后逐个作品重新入库，作品多时会持续几十秒；期间其它操作会排队'
+            : '只重读发生变动的作品，扫完自动刷新列表',
+      },
+      async () => {
+        scanResult.value = await api.scan(mode);
+        await loadInfo();
+        if (current.value) await loadList(current.value);
+      }
+    );
   } finally {
     scanning.value = false;
   }
 }
 
 async function afterChange() {
-  await loadInfo();
-  if (current.value) await loadList(current.value);
-  try {
-    scanResult.value = await api.scan('incremental');
+  // 标记/取消标记会连带一次增量扫描：库里作品一多就是几百毫秒到数秒的沉默，
+  // 所以整段包进全屏等待，避免用户以为没点到而重复点
+  await blocking.run({ label: '正在更新索引…', detail: '标记已保存，正在重算作品列表' }, async () => {
     await loadInfo();
-  } catch {
-    /* 扫描失败不影响标记结果 */
-  }
+    if (current.value) await loadList(current.value);
+    try {
+      scanResult.value = await api.scan('incremental');
+      await loadInfo();
+    } catch {
+      /* 扫描失败不影响标记结果 */
+    }
+  });
 }
 
 async function markPath(path: string, level: FolderLevel) {

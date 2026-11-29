@@ -70,6 +70,9 @@ import UiTabsTrigger from '../../components/ui/UiTabsTrigger.vue';
 import AppearancePanel from './AppearancePanel.vue';
 import AboutPanel from './AboutPanel.vue';
 import FileTypesPanel from './FileTypesPanel.vue';
+import { useBlockingStore } from '../../stores/blocking';
+
+const blocking = useBlockingStore();
 
 const tab = ref<'general' | 'filetypes' | 'appearance' | 'about'>('general');
 const config = ref<AppConfig | null>(null);
@@ -88,8 +91,14 @@ onMounted(async () => {
 async function scan() {
   scanning.value = true;
   try {
-    scanResult.value = await api.scan();
-    stats.value = await api.stats();
+    // 增量扫描：作品多时也要几百毫秒到数秒，且期间服务端不响应别的请求
+    await blocking.run(
+      { label: '正在扫描资料库…', detail: '只重读发生变动的作品，完成后刷新统计' },
+      async () => {
+        scanResult.value = await api.scan();
+        stats.value = await api.stats();
+      }
+    );
   } catch (e) {
     window.alert('扫描失败：' + (e as Error).message);
   } finally {

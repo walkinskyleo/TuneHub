@@ -87,7 +87,10 @@ import IconPlay from '~icons/ph/play';
 import IconCheck from '~icons/ph/check';
 import { api } from '../../api';
 import UiButton from '../../components/ui/UiButton.vue';
+import { useBlockingStore } from '../../stores/blocking';
 import type { StartupReport, TaskResult, TasksInfo } from '../../api';
+
+const blocking = useBlockingStore();
 
 const tasks = ref<TasksInfo>({ tasks: [], last: {}, startup: null });
 const startup = ref<StartupReport | null>(null);
@@ -112,8 +115,15 @@ async function doStartup() {
   busy.value = true;
   error.value = '';
   try {
-    startup.value = await api.runStartup();
-    tasks.value = await api.tasks();
+    // 5 个启动任务顺序跑，其中「检测变更」要遍历整个资料库（几秒到几十秒），
+    // 期间服务端单线程，别的请求都会排队
+    await blocking.run(
+      { label: '正在执行启动检测…', detail: '逐个检查变更、资料库可达性、数据库完整性与元数据缺口' },
+      async () => {
+        startup.value = await api.runStartup();
+        tasks.value = await api.tasks();
+      }
+    );
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -125,9 +135,12 @@ async function runOne(id: string) {
   busy.value = true;
   error.value = '';
   try {
-    await api.runTask(id);
-    tasks.value = await api.tasks();
-    startup.value = tasks.value.startup;
+    const name = tasks.value.tasks.find((t) => t.id === id)?.name ?? '任务';
+    await blocking.run({ label: `正在执行「${name}」…`, detail: '检测类任务需要遍历文件系统' }, async () => {
+      await api.runTask(id);
+      tasks.value = await api.tasks();
+      startup.value = tasks.value.startup;
+    });
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
