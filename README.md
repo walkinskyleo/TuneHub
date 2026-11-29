@@ -239,8 +239,8 @@ Select / Dialog / Tooltip / Popover 这类组件会把内容 `Teleport` 到 `bod
 - **容器必须有确定高度**（`height`、`flex: 1`、`max-height` 或网格轨道都算），否则没有可滚动区间；内容不足一屏时轨道自动不渲染。
 - 这是组件式的固有代价：**新增滚动容器要显式包一层**。换来的是几何只取容器本地的 `scrollTop/scrollHeight/clientHeight`，不监听祖先滚动与窗口变化，也不会被高层弹层压住（旧的 `#osb-layer` 全局方案就是死在这一点上，已删除）。
 - 组件 `defineExpose({ view })` 暴露出真正的滚动视口。长列表要在它内部做**虚拟滚动**时，把 `view` 交给 `useVirtualList`（`@vueuse/core`）的 `containerProps.ref`（外层 `.sarea` 不滚动），并自行把列表行定高 —— 见 `web/src/modules/text/TextWorkspace.vue`（467 条文本）与 `web/src/modules/library/LibraryView.vue`（153 个作品的网格 + 列表，DOM 里各只留 20–36 个节点）。
-- **虚拟列表的宿主尺寸全部交给布局，不写魔法数**。高度链是 `.content-inner{height:100%}` → 页面根 `.page{height:100%}` → 结果区 `.lib-sa{flex:1 1 0; min-height:0}`；`flex:1` 在 column flex 里会盖掉 `height`，所以两者别同时写（曾经写成 `flex:1 + height:calc(100vh - 300px)`，结果算出 9792px 把整个列表都渲染了）。宽度只用 `ResizeObserver` 读出来算列数，卡片宽度靠 `grid-template-columns: repeat(v-bind(cols), minmax(0,1fr))` 自己分配。
-- 网格要虚拟化：先按列数把数据**切成行**，再对「行」用 `useVirtualList`；行高 = 卡宽 + 信息块固定高（`META_H`）+ 行间距，写进 `:style="{height}"`，卡片本身不再写死像素。
+- 网格要虚拟化：先按列数把数据**切成行**，再对「行」用 `useVirtualList`。**格子尺寸写死、间距为 0**（`190×278`，行高就是格高），间距感由「透明格子内边距 9px + 内层卡片的边框」做出——这样不需要量卡片高度，也不用除法取整。
+- **虚拟列表的宿主尺寸全部交给布局，不写魔法数**。高度链是 `.content-inner{height:100%}` → 页面根 `.page{height:100%}` → 结果区 `.lib-sa{flex:1 1 0; min-height:0}`；`flex:1` 在 column flex 里会盖掉 `height`，所以两者别同时写（曾经写成 `flex:1 + height:calc(100vh - 300px)`，结果算出 9792px 把整个列表都渲染了）。宽度只用 `ResizeObserver` 读出来算列数（`floor(宽 / 190)`）。
 
 ### 六、状态管理用 Pinia
 

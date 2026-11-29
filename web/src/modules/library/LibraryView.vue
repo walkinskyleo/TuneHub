@@ -46,18 +46,20 @@
     <!-- 宿主就是滚动区域本身：宽高都由布局给（flex: 1 + min-height: 0），不写死像素 -->
     <ScrollArea v-else ref="sa" class="lib-sa">
       <div v-if="view === 'grid'" v-bind="gridWrapper" class="vgrid">
-        <div v-for="row in gridList" :key="row.index" class="crow" :style="{ height: `${rowH}px` }">
-          <router-link v-for="w in row.data" :key="w.id" :to="`/work/${w.id}`" class="card">
-            <div class="cover" v-if="w.cover_asset_id">
-              <img :src="api.mediaUrl(w.cover_asset_id)" alt="" loading="lazy" />
-            </div>
-            <div class="cover" v-else><IconMusic /></div>
-            <div class="meta">
-              <div class="title">{{ w.title }}</div>
-              <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未分类' }}</div>
-              <div class="sub">{{ w.asset_count }} 个资产</div>
-            </div>
-          </router-link>
+        <div v-for="row in gridList" :key="row.index" class="crow">
+          <div v-for="w in row.data" :key="w.id" class="cell">
+            <router-link :to="`/work/${w.id}`" class="card">
+              <div class="cover" v-if="w.cover_asset_id">
+                <img :src="api.mediaUrl(w.cover_asset_id)" alt="" loading="lazy" />
+              </div>
+              <div class="cover" v-else><IconMusic /></div>
+              <div class="info">
+                <div class="title">{{ w.title }}</div>
+                <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未分类' }}</div>
+                <div class="sub">{{ w.asset_count }} 个资产</div>
+              </div>
+            </router-link>
+          </div>
         </div>
       </div>
 
@@ -101,13 +103,14 @@ function readView(): 'grid' | 'list' {
   return v === 'list' ? 'list' : 'grid';
 }
 
-/** 卡片宽度区间与间距，和原来 styles.css 里 .cards 的观感保持一致 */
-const MIN_W = 172;
-const MAX_W = 220;
-const GAP = 18;
-/** 封面下面那块信息的固定高度（标题 1 行 + 副标题 2 行 + 内边距） */
-const META_H = 84;
-/** 列表行：.wrow 62 + 行间距 2 */
+/**
+ * 虚拟列表要的是「等高条目」，所以格子尺寸写死、间距为 0：
+ * 间距感由格子自身的内边距 + 内层卡片的边框提供（格子本身透明、无边框）。
+ * 这样行高 = 格子高，不需要任何测量与除法取整。
+ */
+const CARD_W = 190;
+const CARD_H = 278;
+/** 列表行同样固定高度，间距为 0 */
 const ROW_H = 64;
 
 const statuses = ref<string[]>([]);
@@ -143,14 +146,7 @@ const sa = ref<InstanceType<typeof ScrollArea> | null>(null);
 /** 滚动视口宽度，只用来算「一行放得下几张卡」 */
 const width = ref(0);
 
-const cols = computed(() => (width.value ? Math.max(1, Math.floor((width.value + GAP) / (MIN_W + GAP))) : 1));
-const cardW = computed(() => {
-  const w = width.value;
-  if (!w) return MIN_W;
-  return Math.floor(Math.min(MAX_W, Math.max(MIN_W, (w - (cols.value - 1) * GAP) / cols.value)));
-});
-/** 一行高度 = 卡片（封面 = 卡宽，正方形 + 信息块）+ 行间距 */
-const rowH = computed(() => cardW.value + META_H + GAP);
+const cols = computed(() => (width.value ? Math.max(1, Math.floor(width.value / CARD_W)) : 1));
 
 /** 网格视图：先按列数把作品切成行，再对「行」做虚拟滚动 */
 const gridRows = computed(() => {
@@ -164,7 +160,7 @@ const {
   list: gridList,
   wrapperProps: gridWrapper,
   containerProps: gridContainer,
-} = useVirtualList(gridRows, { itemHeight: () => rowH.value, overscan: 3 });
+} = useVirtualList(gridRows, { itemHeight: CARD_H, overscan: 3 });
 
 const {
   list: rowsList,
@@ -245,22 +241,42 @@ onBeforeUnmount(() => ro.disconnect());
 .vgrid {
   display: block;
 }
+/* 一行 = CARD_H，格子定宽定高、间距 0：虚拟列表按行高整取整放，不用测量 */
 .crow {
   display: grid;
-  grid-template-columns: repeat(v-bind(cols), minmax(0, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(v-bind(cols), 190px);
+  height: 278px;
+  gap: 0;
   box-sizing: border-box;
 }
-.crow .card {
-  min-width: 0;
-}
-/* 卡片高度必须等于 rowH - GAP：封面是正方形（= 列宽），信息块固定 84 */
-.meta {
-  height: 84px;
+/* 格子透明无边框，只负责留白；卡片本身的边框在 .card 上，视觉上就有了间距 */
+.cell {
+  width: 190px;
+  height: 278px;
+  padding: 9px;
   box-sizing: border-box;
+}
+.cell .card {
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+/* 内层卡片是正方形封面（172）+ 信息块（88），合计刚好 278 - 2×9 */
+.cell .cover {
+  aspect-ratio: 1;
+  max-height: none;
+}
+.info {
+  height: 88px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   overflow: hidden;
 }
-.meta .sub {
+.info .sub {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -270,8 +286,8 @@ onBeforeUnmount(() => ro.disconnect());
   gap: 0;
 }
 .wlist .wrow {
-  height: 62px;
+  height: 64px;
   box-sizing: border-box;
-  margin-bottom: 2px;
+  margin: 0;
 }
 </style>
