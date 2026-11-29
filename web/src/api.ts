@@ -347,6 +347,14 @@ export const api = {
   fsDrives() {
     return fetch('/api/fs/drives').then((r) => j<FsDrives>(r));
   },
+  /** 在系统资源管理器里打开目录 */
+  revealFolder(path: string) {
+    return fetch('/api/fs/reveal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path }),
+    }).then((r) => j<{ ok: true; path: string }>(r));
+  },
   tag(items: { path: string; level: FolderLevel; label?: string | null }[]) {
     return fetch('/api/fs/tag', {
       method: 'POST',
@@ -404,5 +412,13 @@ export const api = {
   },
   mediaUrl(id: number | null | undefined) {
     return id == null ? '' : `/media/${id}`;
+  },
+  /** 在系统资源管理器里定位这个资产（选中文件） */
+  revealAsset(id: number) {
+    return fetch(`/api/assets/${id}/reveal`, { method: 'POST' }).then((r) => j<{ ok: true; path: string }>(r));
+  },
+  /** 用系统默认程序打开这个资产（视频交给系统播放器） */
+  openAsset(id: number) {
+    return fetch(`/api/assets/${id}/open`, { method: 'POST' }).then((r) => j<{ ok: true; path: string }>(r));
   },
 };

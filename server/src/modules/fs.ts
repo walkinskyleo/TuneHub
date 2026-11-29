@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { getExt } from '../core/classify.js';
 import type { Store } from '../core/db.js';
 import { libraryRoots, withinAnyRoot } from '../core/roots.js';
+import { openFolder } from '../core/shell.js';
 
 const SKIP_DIRS = new Set([
   '.git',
@@ -71,6 +72,23 @@ export function registerFs(app: FastifyInstance, store: Store) {
     const parent = dirname(target);
     const parentAllowed = parent !== target && (bootstrap || anywhere || withinAnyRoot(parent, roots));
     return { path: target, parent: parentAllowed ? parent : null, roots, bootstrap, anywhere, entries: items };
+  });
+
+  /**
+   * 在系统资源管理器里打开一个目录（作品页「本地位置」用）。
+   * 只允许资料库内的目录；一个库都没标时放开，和 /api/fs/list 的引导逻辑一致。
+   */
+  app.post('/api/fs/reveal', async (req, reply) => {
+    const body = (req.body || {}) as { path?: unknown };
+    const target = typeof body.path === 'string' ? resolve(body.path) : '';
+    if (!target) return reply.code(400).send({ error: 'path 必填' });
+    if (!existsSync(target)) return reply.code(404).send({ error: '目录不存在' });
+    const roots = libraryRoots(store);
+    if (roots.length && !withinAnyRoot(target, roots)) {
+      return reply.code(400).send({ error: '路径不在已配置的资料库内' });
+    }
+    openFolder(target);
+    return { ok: true, path: target };
   });
 
   /**

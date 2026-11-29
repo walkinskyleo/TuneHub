@@ -13,6 +13,14 @@
           {{ work.artist || '未署艺人' }} · {{ work.status || '未分类' }}<template v-if="work.platform"> · {{ work.platform }}</template>
           · {{ work.asset_count }} 资产 · 总时长 {{ fmtDuration(work.total_duration) }}
         </div>
+        <button
+          v-if="work.folder_path"
+          class="work-path"
+          :title="`在资源管理器中打开：${work.folder_path}`"
+          @click="revealFolder"
+        >
+          <IconFolder class="path-ico" />{{ work.folder_path }}
+        </button>
       </div>
       <div class="wh-actions">
         <button class="ui-btn ui-btn--ghost" @click="toggleEdit">{{ editing ? '取消' : '编辑' }}</button>
@@ -21,6 +29,7 @@
     </div>
 
     <p class="saved" v-if="savedTip">{{ savedTip }}</p>
+    <p class="notice" :class="{ 'notice--bad': tip?.bad }" v-if="tip">{{ tip.text }}</p>
 
     <form v-if="editing" class="editor" @submit.prevent="save">
       <label class="fld">
@@ -62,22 +71,18 @@
     <div class="asset-group" v-for="(group, role) in grouped" :key="role">
       <h3>{{ roleLabel(role) }} <span class="count">{{ group.length }}</span></h3>
 
-      <!-- 图片：缩略图卡片，点击弹窗看大图 -->
+      <!-- 图片：缩略图卡片，点击弹窗看大图（路径在弹窗里给出，卡片上只留文件名，免得被长路径撑乱） -->
       <div v-if="isImageRole(role)" class="thumbs">
-        <button
-          v-for="a in group"
-          :key="a.id"
-          class="thumb"
-          :title="fileName(a)"
-          @click="openImage(a)"
-        >
-          <span class="thumb-img"><img :src="api.mediaUrl(a.id)" :alt="fileName(a)" loading="lazy" /></span>
+        <div v-for="a in group" :key="a.id" class="thumb">
+          <button class="thumb-hit" :title="`查看大图：${fileName(a)}\n${a.path}`" @click="openImage(a)">
+            <span class="thumb-img"><img :src="api.mediaUrl(a.id)" :alt="fileName(a)" loading="lazy" /></span>
+          </button>
           <span class="thumb-cap">{{ fileName(a) }}</span>
-          <span class="thumb-sub">{{ fmtSize(a.size) }} · {{ a.ext.replace('.', '').toUpperCase() }}</span>
-        </button>
+          <span class="thumb-sub">{{ fmtSize(a.size) }} · {{ extLabel(a) }}</span>
+        </div>
       </div>
 
-      <!-- 音频 / 歌词 / 工程等：一行一条 -->
+      <!-- 音频 / 视频 / 歌词 / 工程等：一行一条，文件名完整显示，下面一行是磁盘路径（点击定位） -->
       <div v-else>
         <div class="asset-row" v-for="a in group" :key="a.id">
           <button
@@ -89,12 +94,28 @@
           >
             ▶
           </button>
-          <router-link v-else-if="a.role === 'lyric' || a.role === 'note'" class="asset-name link" :to="`/text?open=${a.id}`">{{ fileName(a) }}</router-link>
-          <span v-else class="asset-name">{{ fileName(a) }}</span>
-          <span class="tag" v-if="a.stem">分轨</span>
-          <span class="tag" v-if="a.master">母带</span>
-          <span class="tag dim" v-if="a.version_tag">{{ a.version_tag }}</span>
-          <span class="dim">{{ fmtSize(a.size) }} · {{ a.ext.replace('.', '').toUpperCase() }}</span>
+          <div class="asset-main">
+            <div class="asset-line">
+              <router-link v-if="isTextAsset(a)" class="asset-name asset-name--link" :to="`/text?open=${a.id}`">{{ fileName(a) }}</router-link>
+              <button
+                v-else-if="nameOpensExternally(a)"
+                class="asset-name asset-name--btn"
+                :title="`用系统默认程序打开：${fileName(a)}`"
+                @click="openInApp(a)"
+              >{{ fileName(a) }}<IconArrowSquareOut class="name-ico" /></button>
+              <span v-else class="asset-name">{{ fileName(a) }}</span>
+              <span class="tag" v-if="a.stem">分轨</span>
+              <span class="tag" v-if="a.master">母带</span>
+              <span class="tag dim" v-if="a.version_tag">{{ a.version_tag }}</span>
+            </div>
+            <button class="file-path" :title="`在资源管理器中显示：${a.path}`" @click="reveal(a)">
+              <IconFolder class="path-ico" />{{ a.path }}
+            </button>
+          </div>
+          <span class="asset-meta">{{ fmtSize(a.size) }} · {{ extLabel(a) }}</span>
+          <button v-if="canOpenExternally(a)" class="mini-btn" title="用系统默认程序打开" @click="openInApp(a)">
+            <IconArrowSquareOut />打开
+          </button>
         </div>
       </div>
     </div>
@@ -114,12 +135,17 @@
             :src="api.mediaUrl(currentImage.id)"
             :alt="fileName(currentImage)"
           />
+          <p v-if="currentImage" class="ui-lightbox-path">
+            <IconFolder class="path-ico" />{{ currentImage.path }}
+          </p>
           <div class="ui-lightbox-bar">
-            <span class="ui-lightbox-name">{{ currentImage ? fileName(currentImage) : '' }}</span>
+            <span class="ui-lightbox-name" :title="currentImage?.path">{{ currentImage ? fileName(currentImage) : '' }}</span>
             <span class="ui-lightbox-sub">
-              {{ currentImage ? fmtSize(currentImage.size) + ' · ' + currentImage.ext.replace('.', '').toUpperCase() : '' }}
+              {{ currentImage ? fmtSize(currentImage.size) + ' · ' + extLabel(currentImage) : '' }}
             </span>
             <span class="ui-lightbox-count">{{ imgIndex + 1 }} / {{ images.length }}</span>
+            <button class="ui-lightbox-btn" v-if="currentImage" @click="reveal(currentImage)">在文件夹中显示</button>
+            <button class="ui-lightbox-btn" v-if="currentImage" @click="openInApp(currentImage)">默认程序打开</button>
             <button class="ui-lightbox-btn" @click="prevImage">上一张</button>
             <button class="ui-lightbox-btn" @click="nextImage">下一张</button>
             <DialogClose class="ui-lightbox-btn">关闭</DialogClose>
@@ -137,6 +163,8 @@ import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, Di
 import { api, type AssetRow, type WorkOptions, type WorkPatch, type WorkRow } from '../../api';
 import { usePlayerStore } from '../../stores/player';
 import UiInput from '../../components/ui/UiInput.vue';
+import IconArrowSquareOut from '~icons/ph/arrow-square-out';
+import IconFolder from '~icons/ph/folder';
 import { fileName, fmtDuration, fmtSize, roleLabel } from '../../utils';
 
 const player = usePlayerStore();
@@ -145,6 +173,63 @@ const route = useRoute();
 const work = ref<(WorkRow & { assets: AssetRow[] }) | null>(null);
 const loading = ref(false);
 const error = ref('');
+
+/* ---------- 文件在系统里的动作：默认程序打开 / 资源管理器定位 ---------- */
+const tip = ref<{ text: string; bad: boolean } | null>(null);
+let tipTimer = 0;
+function showTip(text: string, bad = false) {
+  tip.value = { text, bad };
+  window.clearTimeout(tipTimer);
+  tipTimer = window.setTimeout(() => (tip.value = null), 4000);
+}
+function errText(e: unknown) {
+  return e instanceof Error ? e.message : String(e);
+}
+function extLabel(a: AssetRow) {
+  return a.ext.replace('.', '').toUpperCase();
+}
+
+// 这些角色有「用默认程序打开」的价值：音频能进 DAW、视频进系统播放器、工程进原宿主
+const EXTERNAL_ROLES = new Set(['audio', 'video', 'document', 'project', 'archive', 'other']);
+function canOpenExternally(a: AssetRow) {
+  return EXTERNAL_ROLES.has(a.role);
+}
+/** 文件名本身就是「用默认程序打开」的入口；音频有播放键，不抢这个点击 */
+function nameOpensExternally(a: AssetRow) {
+  return a.role !== 'audio' && canOpenExternally(a);
+}
+function isTextAsset(a: AssetRow) {
+  return a.role === 'lyric' || a.role === 'note';
+}
+
+async function reveal(a: AssetRow) {
+  try {
+    await api.revealAsset(a.id);
+    showTip(`已在资源管理器中定位：${fileName(a)}`);
+  } catch (e) {
+    showTip(errText(e), true);
+  }
+}
+
+async function openInApp(a: AssetRow) {
+  try {
+    await api.openAsset(a.id);
+    showTip(`已用系统默认程序打开：${fileName(a)}`);
+  } catch (e) {
+    showTip(errText(e), true);
+  }
+}
+
+async function revealFolder() {
+  const p = work.value?.folder_path;
+  if (!p) return;
+  try {
+    await api.revealFolder(p);
+    showTip(`已在资源管理器中打开：${p}`);
+  } catch (e) {
+    showTip(errText(e), true);
+  }
+}
 
 /* ---------- 编辑：艺人 / 分类 / 平台 / 标题 ---------- */
 const editing = ref(false);
@@ -339,15 +424,118 @@ watch(
 .thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .thumb-img { display: block; aspect-ratio: 1; background: var(--surface-3); }
 .thumb-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.thumb-hit { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+/* 文件名完整显示：卡片窄，允许换行而不是省略号；min-height 让一行/两行的卡片底边对齐 */
 .thumb-cap {
   display: block;
+  min-height: 2.9em;
   padding: 6px 8px 0;
   font-size: 12px;
+  line-height: 1.45;
   color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .thumb-sub { display: block; padding: 1px 8px 7px; font-size: 11px; color: var(--text-3); }
+
+/* ---------- 本地路径 / 系统打开 ---------- */
+.work-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-xs);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.work-path:hover { color: var(--accent); text-decoration: underline; }
+.path-ico { flex: none; width: 12px; height: 12px; margin-top: 1px; opacity: 0.75; }
+
+.notice { margin: 8px 0 0; font-size: var(--fs-xs); color: var(--text-2); }
+.notice--bad { color: var(--danger, #d64545); }
+
+/* 大图弹窗里的磁盘路径 */
+.ui-lightbox-path {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 0 18px 10px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.asset-row { align-items: flex-start; }
+.asset-main { flex: 1; min-width: 0; }
+.asset-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+/* 覆盖全局 .asset-name 的单行省略：作品页要求文件名完整可见 */
+.asset-line .asset-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+.asset-name--link { color: var(--accent); cursor: pointer; }
+.asset-name--btn {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.asset-name--btn:hover { color: var(--accent); text-decoration: underline; }
+.name-ico { width: 12px; height: 12px; margin-left: 5px; vertical-align: -1px; opacity: 0.55; }
+
+.file-path {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.file-path:hover { color: var(--accent); text-decoration: underline; }
+
+.asset-meta { flex: none; padding-top: 1px; color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.mini-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  appearance: none;
+  margin-top: 1px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mini-btn > svg { width: 12px; height: 12px; }
+.mini-btn:hover { border-color: var(--accent); color: var(--accent); }
 </style>
 

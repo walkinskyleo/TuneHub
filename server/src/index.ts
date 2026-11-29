@@ -7,6 +7,7 @@ import { loadConfig, resolveDbPath, WORKSPACE_ROOT } from './core/config.js';
 import { Store } from './core/db.js';
 import { libraryRoots } from './core/roots.js';
 import { runStartup } from './core/tasks.js';
+import { registerAssets } from './modules/assets.js';
 import { registerLibrary } from './modules/library.js';
 import { registerMedia } from './modules/media.js';
 import { registerSearch } from './modules/search.js';
@@ -43,6 +44,7 @@ registerFs(app, store);
 registerLibrary(app, store);
 registerSearch(app, store);
 registerText(app, store);
+registerAssets(app, store);
 registerMedia(app, store);
 registerFileTypes(app, store);
 
