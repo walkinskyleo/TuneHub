@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AppConfig, StartupConfig } from '../core/config.js';
 import { saveConfig } from '../core/config.js';
 import type { Store } from '../core/db.js';
-import { scanAndIndexByTags, scanIncremental } from '../core/indexer.js';
+import { isScanRunning, scanAndIndexByTags, scanIncremental, scanProgress } from '../core/indexer.js';
 import { libraryRoots } from '../core/roots.js';
 
 /**
@@ -37,11 +37,24 @@ export function registerSystem(app: FastifyInstance, store: Store, cfg: AppConfi
     };
   });
 
-  app.post('/api/scan', async (req) => {
-    const body = (req.body || {}) as { mode?: unknown };
+  /**
+   * 扫描进度。界面在扫描期间轮询它，把「卡在哪一步」显示在遮罩里。
+   * 只读、几十字节，单线程服务端上可以随便打（扫描本身在同步写库阶段仍会阻塞它）。
+   */
+  app.get('/api/scan/progress', async () => scanProgress());
+
+  app.post('/api/scan', async (req, reply) => {
+    const body = (req.body || {}) as { mode?: unknown; reparseAudio?: unknown };
     const mode = body.mode === 'full' ? 'full' : 'incremental';
+    // 并发扫描只会互相拖死（同一个库、单线程），直接拒绝第二个
+    if (isScanRunning()) {
+      return reply.code(409).send({ error: '扫描正在进行，请等它结束' });
+    }
+    const opts = { reparseAudio: body.reparseAudio === true };
     const roots = libraryRoots(store);
     const levels = store.folderMap();
-    return mode === 'full' ? scanAndIndexByTags(store, roots, levels) : scanIncremental(store, roots, levels);
+    return mode === 'full'
+      ? scanAndIndexByTags(store, roots, levels, opts)
+      : scanIncremental(store, roots, levels, opts);
   });
 }

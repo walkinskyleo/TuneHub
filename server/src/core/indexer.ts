@@ -3,11 +3,20 @@ import type { AssetRow, Store } from './db.js';
 import { collectByTags } from './hierarchy.js';
 import type { HierarchySuggestion, TagWork } from './hierarchy.js';
 import { readAudioMeta } from './meta.js';
-import type { FolderLevel, IngestFile, IngestWork } from './types.js';
+import type { AudioMeta, FolderLevel, IngestFile, IngestWork } from './types.js';
 
 const TEXT_ROLES = new Set(['lyric', 'note']);
 const TEXT_MAX_BYTES = 2_000_000;
 const TEXT_MAX_CHARS = 200_000;
+
+/**
+ * 解析音频元数据的并发数。
+ *
+ * 读元数据是「打开文件 + 读头部 + seek」的 IO 等待，单个文件 1–2ms（冷缓存时更久，
+ * 13GB 母带还要被安全软件实时扫描），串行跑 565 个文件就是 1 秒起步。几路并发能把等待叠起来。
+ * 不要开太大：机械盘/网络盘上并发过高反而更慢。可用 `MM_META_CONCURRENCY` 环境变量调。
+ */
+const META_CONCURRENCY = Math.max(1, Number(process.env.MM_META_CONCURRENCY) || 6);
 
 function decodeText(buf: Buffer): string {
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.toString('utf16le').replace(/^\uFEFF/, '');
@@ -45,69 +54,185 @@ export interface ScanResult {
   reused?: number;
   /** 本次移除的作品数（目录取消标记 / 文件被删） */
   removed?: number;
+  /** 复用库里已有元数据的音频文件数（没有打开文件） */
+  audioReused?: number;
+  /** 真正打开读了元数据的音频文件数 */
+  audioParsed?: number;
 }
 
-interface Enriched {
-  work: IngestWork;
+export interface ScanOptions {
+  /**
+   * 强制重新解析音频元数据。
+   * 默认 false：文件 path + size + mtime 没变就复用库里已存的元数据。
+   * 什么时候需要 true：元数据解析器升级过、或者怀疑库里数字不对。
+   */
+  reparseAudio?: boolean;
+}
+
+/* ------------------------------------------------------------------ *
+ * 扫描进度（服务端单线程，扫描期间别的请求都在排队，所以要能说清「卡在哪一步」）
+ * ------------------------------------------------------------------ */
+
+export type ScanPhase = 'idle' | 'walk' | 'meta' | 'text' | 'write' | 'done';
+
+export interface ScanProgress {
+  phase: ScanPhase;
+  /** 当前阶段已完成数（walk 阶段是已遍历目录数） */
+  done: number;
+  /** 当前阶段总数，未知（walk/write）时为 0 */
+  total: number;
+  elapsedMs: number;
+  running: boolean;
+}
+
+let progress: { phase: ScanPhase; done: number; total: number; startedAt: number } = {
+  phase: 'idle',
+  done: 0,
+  total: 0,
+  startedAt: 0,
+};
+
+/* 各阶段耗时（打日志用：用户报「扫描很慢」时先看是哪一段） */
+let stageMark = 0;
+let stageLog: string[] = [];
+
+function stage(name: string) {
+  const now = Date.now();
+  stageLog.push(`${name} ${now - stageMark}ms`);
+  stageMark = now;
+}
+
+function setPhase(phase: ScanPhase, done = 0, total = 0) {
+  progress = { phase, done, total, startedAt: progress.startedAt };
+}
+
+function beginScan() {
+  progress = { phase: 'walk', done: 0, total: 0, startedAt: Date.now() };
+  stageMark = Date.now();
+  stageLog = [];
+}
+
+function doneScan() {
+  // 完成后把 done/total 清零：避免界面在最后一帧显示「写入索引 53/53」这类残留
+  progress = { ...progress, phase: 'done', done: 0, total: 0 };
+}
+
+function failScan() {
+  progress = { phase: 'idle', done: 0, total: 0, startedAt: 0 };
+}
+
+/** 是否正在扫描。并发扫描只会互相拖死（同一个库、单线程），所以入口要拦。 */
+export function isScanRunning(): boolean {
+  return progress.phase !== 'idle' && progress.phase !== 'done';
+}
+
+export function scanProgress(): ScanProgress {
+  return {
+    phase: progress.phase,
+    done: progress.done,
+    total: progress.total,
+    elapsedMs: progress.startedAt ? Date.now() - progress.startedAt : 0,
+    running: isScanRunning(),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+
+/**
+ * 有并发上限的 map：保持结果顺序、控制同时在跑的任务数。
+ * 这里只用来跑 IO 等待型的元数据解析，不涉及共享状态。
+ */
+async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  if (!items.length) return;
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= items.length) return;
+      await fn(items[i]);
+    }
+  });
+  await Promise.all(workers);
+}
+
+interface EnrichStats {
   audioWithMeta: number;
+  audioReused: number;
+  audioParsed: number;
   textIndexed: number;
   errors: number;
 }
 
-/** 对单个作品补全音频元数据与文本内容（不写库）。 */
-async function enrichOne(g: TagWork | IngestWork): Promise<Enriched> {
-  const files: IngestFile[] = [];
+/**
+ * 补全音频元数据与文本内容（不写库）。
+ *
+ * 分两遍：先把所有需要解析的音频文件收集起来并发跑（IO 等待为主），
+ * 再顺序补文本、拼作品。顺序跑单个作品会把并发收益吃掉。
+ * `reuse` 里命中的音频不再打开文件——这是全量重建从几十秒降到几百毫秒的关键。
+ */
+async function enrichAll(
+  worksIn: TagWork[],
+  reuse: Map<string, { size: number; mtime: number; meta: AudioMeta }>,
+): Promise<{ works: IngestWork[] } & EnrichStats> {
+  let audioReused = 0;
+  const pending: IngestFile[] = [];
+
+  for (const g of worksIn) {
+    for (const f of g.files) {
+      if (f.role !== 'audio') continue;
+      const cached = reuse.get(f.path);
+      if (cached && cached.size === f.size && cached.mtime === Math.round(f.mtime)) {
+        f.meta = cached.meta;
+        audioReused++;
+      } else {
+        pending.push(f);
+      }
+    }
+  }
+
+  let audioParsed = 0;
+  if (pending.length) {
+    setPhase('meta', 0, pending.length);
+    await mapLimit(pending, META_CONCURRENCY, async (f) => {
+      f.meta = await readAudioMeta(f.path, f.ext);
+      audioParsed++;
+      setPhase('meta', audioParsed, pending.length);
+    });
+  }
+
+  setPhase('text', 0, worksIn.length);
+  const works: IngestWork[] = [];
   let audioWithMeta = 0;
   let textIndexed = 0;
   let errors = 0;
 
-  for (const f of g.files) {
-    const ing: IngestFile = { ...f };
-    if (f.role === 'audio') {
-      const meta = await readAudioMeta(f.path, f.ext);
-      ing.meta = meta;
-      if (meta) audioWithMeta++;
-    } else if (TEXT_ROLES.has(f.role) && f.size <= TEXT_MAX_BYTES) {
-      try {
-        ing.textContent = decodeText(readFileSync(f.path)).slice(0, TEXT_MAX_CHARS);
-        textIndexed++;
-      } catch {
-        errors++;
+  for (const g of worksIn) {
+    const files: IngestFile[] = [];
+    for (const f of g.files) {
+      const ing: IngestFile = { ...f };
+      if (f.role === 'audio') {
+        if (ing.meta) audioWithMeta++;
+      } else if (TEXT_ROLES.has(f.role) && f.size <= TEXT_MAX_BYTES) {
+        try {
+          ing.textContent = decodeText(readFileSync(f.path)).slice(0, TEXT_MAX_CHARS);
+          textIndexed++;
+        } catch {
+          errors++;
+        }
       }
+      files.push(ing);
     }
-    files.push(ing);
-  }
-
-  return {
-    work: {
+    works.push({
       artist: g.artist,
       title: g.title,
       status: g.status,
       workKey: g.workKey,
       folderPath: g.folderPath,
       files,
-    },
-    audioWithMeta,
-    textIndexed,
-    errors,
-  };
-}
-
-async function enrichAll(
-  worksIn: { artist: string | null; title: string; status: string | null; workKey: string; folderPath?: string; files: IngestFile[] }[],
-): Promise<{ works: IngestWork[]; audioWithMeta: number; textIndexed: number; errors: number }> {
-  const works: IngestWork[] = [];
-  let audioWithMeta = 0;
-  let textIndexed = 0;
-  let errors = 0;
-  for (const g of worksIn) {
-    const e = await enrichOne(g as TagWork);
-    works.push(e.work);
-    audioWithMeta += e.audioWithMeta;
-    textIndexed += e.textIndexed;
-    errors += e.errors;
+    });
   }
-  return { works, audioWithMeta, textIndexed, errors };
+
+  return { works, audioWithMeta, audioReused, audioParsed, textIndexed, errors };
 }
 
 /** 判断已入库的资产与磁盘现状是否一致（路径 / 大小 / 修改时间）。 */
@@ -129,97 +254,131 @@ export async function scanAndIndexByTags(
   store: Store,
   roots: string[],
   levels: Record<string, FolderLevel>,
+  opts: ScanOptions = {},
 ): Promise<ScanResult> {
   const t0 = Date.now();
-  const result = await collectByTags(roots, levels, store.extTypeMap());
-  const { works, audioWithMeta, textIndexed, errors } = await enrichAll(result.works);
-  store.rebuild(works);
+  beginScan();
+  try {
+    const result = await collectByTags(roots, levels, store.extTypeMap(), (dirs) => setPhase('walk', dirs, 0));
+    stage('walk');
+    // 全量重建也复用库里已有的元数据：没变的文件不重新打开
+    const reuse = opts.reparseAudio ? new Map() : store.audioMetaByPath();
+    const e = await enrichAll(result.works, reuse);
+    stage(`enrich(复用 ${e.audioReused} / 解析 ${e.audioParsed})`);
+    setPhase('write', 0, e.works.length);
+    store.rebuild(e.works);
+    stage('write');
+    console.log(`[scan full] ${stageLog.join(' · ')}`);
 
-  const scannedAt = new Date().toISOString();
-  store.setMeta('last_scan', scannedAt);
-  store.setMeta('last_scan_suggestions', JSON.stringify(result.suggestions));
+    const scannedAt = new Date().toISOString();
+    store.setMeta('last_scan', scannedAt);
+    store.setMeta('last_scan_suggestions', JSON.stringify(result.suggestions));
+    doneScan();
 
-  return {
-    rootsScanned: roots,
-    files: result.stats.files,
-    works: works.length,
-    audioWithMeta,
-    textIndexed,
-    errors,
-    durationMs: Date.now() - t0,
-    scannedAt,
-    suggestions: result.suggestions,
-    mode: 'full',
-    changed: works.length,
-    reused: 0,
-    removed: 0,
-  };
+    return {
+      rootsScanned: roots,
+      files: result.stats.files,
+      works: e.works.length,
+      audioWithMeta: e.audioWithMeta,
+      textIndexed: e.textIndexed,
+      errors: e.errors,
+      durationMs: Date.now() - t0,
+      scannedAt,
+      suggestions: result.suggestions,
+      mode: 'full',
+      changed: e.works.length,
+      reused: 0,
+      removed: 0,
+      audioReused: e.audioReused,
+      audioParsed: e.audioParsed,
+    };
+  } catch (err) {
+    failScan();
+    throw err;
+  }
 }
 
 /**
  * 增量扫描：只重读「文件集合/大小/修改时间」发生变化的作品，
  * 未变化的作品直接复用库内数据；已取消标记的目录对应的作品会被移除。
  * 目录遍历与 stat 是必须的（判断变化），但不读音频/文本内容。
+ *
+ * `reparseAudio` 时所有作品都按「已变化」处理（强制重读元数据）。
  */
 export async function scanIncremental(
   store: Store,
   roots: string[],
   levels: Record<string, FolderLevel>,
+  opts: ScanOptions = {},
 ): Promise<ScanResult> {
   const t0 = Date.now();
-  const result = await collectByTags(roots, levels, store.extTypeMap());
+  beginScan();
+  try {
+    const result = await collectByTags(roots, levels, store.extTypeMap(), (dirs) => setPhase('walk', dirs, 0));
+    stage('walk');
 
-  let audioWithMeta = 0;
-  let textIndexed = 0;
-  let errors = 0;
-  let changed = 0;
-  let reused = 0;
-  let removed = 0;
-  const alive = new Set<string>();
+    const alive = new Set<string>();
+    const pendingWorks: TagWork[] = [];
+    let reused = 0;
 
-  for (const g of result.works) {
-    alive.add(g.folderPath);
-    const existingId = store.workIdByFolder(g.folderPath);
-    if (existingId != null) {
-      const row = store.getWork(existingId);
-      if (row && sameSignature(row.assets, g.files)) {
-        reused++;
-        continue;
+    for (const g of result.works) {
+      alive.add(g.folderPath);
+      if (!opts.reparseAudio) {
+        const existingId = store.workIdByFolder(g.folderPath);
+        if (existingId != null) {
+          const row = store.getWork(existingId);
+          if (row && sameSignature(row.assets, g.files)) {
+            reused++;
+            continue;
+          }
+        }
+      }
+      pendingWorks.push(g);
+    }
+    stage(`compare(复用 ${reused} / 待解析 ${pendingWorks.length})`);
+
+    // 变动的作品一起并发解析，再逐个写库（写库是同步的，必须留在主线程）
+    const reuse = opts.reparseAudio ? new Map<string, { size: number; mtime: number; meta: AudioMeta }>() : store.audioMetaByPath();
+    const e = await enrichAll(pendingWorks, reuse);
+    stage(`enrich(复用 ${e.audioReused} / 解析 ${e.audioParsed})`);
+    setPhase('write', 0, e.works.length);
+    for (const w of e.works) store.replaceWork(w);
+    stage('write');
+
+    let removed = 0;
+    for (const w of store.listWorkFolders()) {
+      if (!w.folder_path || !alive.has(w.folder_path)) {
+        store.deleteWork(w.id);
+        removed++;
       }
     }
-    const e = await enrichOne(g);
-    store.replaceWork(e.work);
-    audioWithMeta += e.audioWithMeta;
-    textIndexed += e.textIndexed;
-    errors += e.errors;
-    changed++;
+    if (removed) store.pruneArtists();
+
+    const scannedAt = new Date().toISOString();
+    store.setMeta('last_scan', scannedAt);
+    store.setMeta('last_scan_suggestions', JSON.stringify(result.suggestions));
+    doneScan();
+    console.log(`[scan incremental] ${stageLog.join(' · ')}`);
+
+    return {
+      rootsScanned: roots,
+      files: result.stats.files,
+      works: result.works.length,
+      audioWithMeta: e.audioWithMeta,
+      textIndexed: e.textIndexed,
+      errors: e.errors,
+      durationMs: Date.now() - t0,
+      scannedAt,
+      suggestions: result.suggestions,
+      mode: 'incremental',
+      changed: e.works.length,
+      reused,
+      removed,
+      audioReused: e.audioReused,
+      audioParsed: e.audioParsed,
+    };
+  } catch (err) {
+    failScan();
+    throw err;
   }
-
-  for (const w of store.listWorkFolders()) {
-    if (!w.folder_path || !alive.has(w.folder_path)) {
-      store.deleteWork(w.id);
-      removed++;
-    }
-  }
-  if (removed) store.pruneArtists();
-
-  const scannedAt = new Date().toISOString();
-  store.setMeta('last_scan', scannedAt);
-  store.setMeta('last_scan_suggestions', JSON.stringify(result.suggestions));
-
-  return {
-    rootsScanned: roots,
-    files: result.stats.files,
-    works: result.works.length,
-    audioWithMeta,
-    textIndexed,
-    errors,
-    durationMs: Date.now() - t0,
-    scannedAt,
-    suggestions: result.suggestions,
-    mode: 'incremental',
-    changed,
-    reused,
-    removed,
-  };
 }

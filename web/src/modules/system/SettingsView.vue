@@ -71,6 +71,7 @@ import AppearancePanel from './AppearancePanel.vue';
 import AboutPanel from './AboutPanel.vue';
 import FileTypesPanel from './FileTypesPanel.vue';
 import { useBlockingStore } from '../../stores/blocking';
+import { trackScanProgress } from '../../composables/scanProgress';
 
 const blocking = useBlockingStore();
 
@@ -90,8 +91,9 @@ onMounted(async () => {
 
 async function scan() {
   scanning.value = true;
+  const stop = trackScanProgress();
   try {
-    // 增量扫描：作品多时也要几百毫秒到数秒，且期间服务端不响应别的请求
+    // 增量扫描：变的作品才读文件；没变的直接复用，几百毫秒内会结束
     await blocking.run(
       { label: '正在扫描资料库…', detail: '只重读发生变动的作品，完成后刷新统计' },
       async () => {
@@ -102,6 +104,7 @@ async function scan() {
   } catch (e) {
     window.alert('扫描失败：' + (e as Error).message);
   } finally {
+    stop();
     scanning.value = false;
   }
 }

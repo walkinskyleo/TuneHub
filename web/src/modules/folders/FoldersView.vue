@@ -15,6 +15,10 @@
         </button>
       </div>
       <div class="head-tools">
+        <label class="reparse" title="默认不读：文件没变就复用库里已存的元数据。勾上会重新打开每个音频文件（13GB 母带要几十秒）">
+          <input type="checkbox" v-model="reparseAudio" :disabled="scanning" />
+          <span>重读元数据</span>
+        </label>
         <UiButton size="sm" variant="ghost" :disabled="scanning" title="只重读发生变动的作品" @click="doScan('incremental')">
           <IconScan /><span>增量</span>
         </UiButton>
@@ -200,6 +204,7 @@ import {
 import { fmtSize } from '../../utils';
 import { usePlayerStore } from '../../stores/player';
 import { useBlockingStore } from '../../stores/blocking';
+import { trackScanProgress } from '../../composables/scanProgress';
 
 const player = usePlayerStore();
 const blocking = useBlockingStore();
@@ -209,6 +214,8 @@ const list = ref<FsList | null>(null);
 const current = ref('');
 const filter = ref('');
 const scanning = ref(false);
+/** 「重读元数据」：默认 false（复用库里已存的元数据），只有需要强制刷新时才勾 */
+const reparseAudio = ref(false);
 const scanResult = ref<ScanResult | null>(null);
 const selected = reactive(new Set<string>());
 const pickOpen = ref(false);
@@ -312,22 +319,25 @@ async function go(path: string) {
 async function doScan(mode: 'incremental' | 'full') {
   if (scanning.value) return;
   scanning.value = true;
+  const stop = trackScanProgress();
   try {
     await blocking.run(
       {
         label: mode === 'full' ? '正在全量重建索引…' : '正在增量扫描…',
-        detail:
-          mode === 'full'
-            ? '清空索引后逐个作品重新入库，作品多时会持续几十秒；期间其它操作会排队'
-            : '只重读发生变动的作品，扫完自动刷新列表',
+        detail: reparseAudio.value
+          ? '已勾选「重读元数据」：会重新打开每个音频文件，大工程可能要几十秒'
+          : mode === 'full'
+            ? '未变的文件复用库里已存的元数据，只有新增/改动的才读文件'
+            : '只重读发生变动的作品',
       },
       async () => {
-        scanResult.value = await api.scan(mode);
+        scanResult.value = await api.scan(mode, { reparseAudio: reparseAudio.value });
         await loadInfo();
         if (current.value) await loadList(current.value);
       }
     );
   } finally {
+    stop();
     scanning.value = false;
   }
 }
@@ -480,7 +490,25 @@ onMounted(async () => {
 .head-tools {
   margin-left: auto;
   display: flex;
+  align-items: center;
   gap: 8px;
+}
+.reparse {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  cursor: pointer;
+  user-select: none;
+}
+.reparse input {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.reparse:hover {
+  color: var(--text-2);
 }
 
 /* ---------- 路径栏 ---------- */

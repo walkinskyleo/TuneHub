@@ -63,6 +63,8 @@ interface Ctx {
   suggestions: HierarchySuggestion[];
   dirs: number;
   files: number;
+  /** 进度回调：每进一个目录报一次（扫描时用来显示「已遍历 N 个目录」） */
+  onDir?: (dirs: number) => void;
 }
 
 /**
@@ -76,11 +78,12 @@ export async function collectByTags(
   roots: string[],
   levelsIn: Record<string, FolderLevel>,
   types?: Map<string, ExtType>,
+  onDir?: (dirs: number) => void,
 ): Promise<TagScanResult> {
   const levels: Record<string, FolderLevel> = { ...levelsIn };
   for (const r of roots) levels[r] = 'root';
 
-  const ctx: Ctx = { levels, types, works: [], suggestions: [], dirs: 0, files: 0 };
+  const ctx: Ctx = { levels, types, works: [], suggestions: [], dirs: 0, files: 0, onDir };
   for (const root of roots) {
     await walk(ctx, root, 0, true);
   }
@@ -95,6 +98,7 @@ async function walk(ctx: Ctx, dir: string, depth: number, isRoot: boolean) {
     return;
   }
   ctx.dirs++;
+  ctx.onDir?.(ctx.dirs);
   const level = ctx.levels[dir] ?? (isRoot ? 'root' : 'unmarked');
 
   if (level === 'song' && !isRoot) {

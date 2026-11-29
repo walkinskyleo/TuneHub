@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { DEFAULT_EXT_MAP, DEFAULT_EXT_TYPES, normalizeExt } from './filetypes.js';
 import type { ExtType } from './filetypes.js';
-import type { FolderLevel, FolderMark, IngestWork } from './types.js';
+import type { AudioMeta, FolderLevel, FolderMark, IngestWork } from './types.js';
 
 export interface WorkRow {
   id: number;
@@ -366,6 +366,50 @@ export class Store {
 
   listWorkFolders(): { id: number; folder_path: string | null }[] {
     return this.db.prepare('SELECT id, folder_path FROM works').all() as { id: number; folder_path: string | null }[];
+  }
+
+  /**
+   * 已入库音频的元数据（key = 绝对路径）。
+   *
+   * 全量重建曾经把每个音频都重新打开读元数据：库里 13.2GB 的 WAV 母带要读几十秒，
+   * 而读回来的数字（采样率/位深/码率/时长/编码/声道）本来就存在 assets 表里。
+   * 用 path + size + mtime 判定文件没变就直接复用，全量重建从「读 13GB」变成「查一次表」。
+   */
+  audioMetaByPath(): Map<string, { size: number; mtime: number; meta: AudioMeta }> {
+    const rows = this.db
+      .prepare(
+        `SELECT path, size, mtime, duration, sample_rate, bit_depth, bitrate, codec, channels
+           FROM assets WHERE role = 'audio'`,
+      )
+      .all() as {
+      path: string;
+      size: number;
+      mtime: number;
+      duration: number | null;
+      sample_rate: number | null;
+      bit_depth: number | null;
+      bitrate: number | null;
+      codec: string | null;
+      channels: number | null;
+    }[];
+    const out = new Map<string, { size: number; mtime: number; meta: AudioMeta }>();
+    for (const r of rows) {
+      // 上次没读出元数据的（全 null）不参与复用，否则这个文件永远补不上
+      if (r.duration == null && r.sample_rate == null && r.bitrate == null) continue;
+      out.set(r.path, {
+        size: r.size,
+        mtime: r.mtime,
+        meta: {
+          duration: r.duration ?? undefined,
+          sampleRate: r.sample_rate ?? undefined,
+          bitDepth: r.bit_depth ?? undefined,
+          bitrate: r.bitrate ?? undefined,
+          codec: r.codec ?? undefined,
+          channels: r.channels ?? undefined,
+        },
+      });
+    }
+    return out;
   }
 
   /** 清掉已无作品引用的音乐人，保持 artists 与 works 一致。 */

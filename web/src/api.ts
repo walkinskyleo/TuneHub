@@ -78,6 +78,21 @@ export interface ScanResult {
   changed?: number;
   reused?: number;
   removed?: number;
+  /** 复用库里已有元数据的音频数（没有打开文件） */
+  audioReused?: number;
+  /** 真正打开读了元数据的音频数 */
+  audioParsed?: number;
+}
+
+/** 扫描阶段：界面用它显示「卡在哪一步」 */
+export type ScanPhase = 'idle' | 'walk' | 'meta' | 'text' | 'write' | 'done';
+
+export interface ScanProgress {
+  phase: ScanPhase;
+  done: number;
+  total: number;
+  elapsedMs: number;
+  running: boolean;
 }
 
 export type FolderLevel = 'root' | 'category' | 'song' | 'sub' | 'unmarked';
@@ -287,12 +302,19 @@ export const api = {
       body: JSON.stringify(body),
     }).then((r) => j<{ ok: boolean; restartRequired: boolean; config: AppConfig }>(r));
   },
-  scan(mode: 'incremental' | 'full' = 'incremental') {
+  /**
+   * 触发扫描。
+   * `reparseAudio`：强制重读音频元数据；默认 false = 没变的文件复用库里的数字。
+   */
+  scan(mode: 'incremental' | 'full' = 'incremental', opts: { reparseAudio?: boolean } = {}) {
     return fetch('/api/scan', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode }),
+      body: JSON.stringify({ mode, reparseAudio: opts.reparseAudio === true }),
     }).then((r) => j<ScanResult>(r));
+  },
+  scanProgress() {
+    return fetch('/api/scan/progress').then((r) => j<ScanProgress>(r));
   },
   hierarchy() {
     return fetch('/api/hierarchy').then((r) => j<HierarchyInfo>(r));

@@ -124,11 +124,18 @@ pnpm build:web
 | | 全量重建 | 增量扫描（默认） |
 | --- | --- | --- |
 | 目录遍历 / stat | ✅ | ✅（判断变化必须） |
-| 读音频元数据 / 文本 | 全部重读 | 只读变化的 |
-| 未变作品 | 删了重建 | 原样复用 |
-| 速度 | ~2–4s | 100–300ms |
+| 读音频元数据 | **复用库里已存的**，没变的不打开文件 | 只读变化的 |
+| 读文本内容 | 全部重读（0.6MB 量级，十几毫秒） | 只读变化的 |
+| 未变作品 | 删了重建（`overrides` 保护用户改过的字段） | 原样复用 |
+| 速度（53 作品 / 1601 文件 / 13.2GB 音频） | **~0.3s** | ~0.4s |
+
+全量重建不再逐个打开音频文件：`assets` 表里已经存着采样率/位深/码率/时长/编码/声道，按 `(路径, size, mtime)` 命中就直接填回。真正要重读时（解析器升级、怀疑数字不对）在文件夹页勾上「重读元数据」，或直接 `POST /api/scan {"mode":"full","reparseAudio":true}`——那会重新打开每个音频，13.2GB 母带在机械盘/被安全软件实时扫描时可能要十几秒，所以它必须手动勾。
+
+音频解析按 6 路并发（`MM_META_CONCURRENCY` 可调）：读元数据是 IO 等待，串行跑 565 个文件比并发慢 3 倍以上。
 
 变化判定：`(路径, 文件大小, mtime)` 三元组。标记/取消标记后会自动跑一次增量扫描，**标完即生效**（这一步目前是已知体验问题：单次打标会连带 3–4 个串行请求，见 `设计方案.md` §六 P0-6）。
+
+扫描期间界面可以显示「卡在哪一步」：`GET /api/scan/progress` 返回 `{ phase, done, total, elapsedMs, running }`，阶段依次是 `walk`（遍历目录）→ `meta`（读音频元数据 n/N）→ `text` → `write`。同时只允许一个扫描，第二个请求直接 `409`（并发扫描只会互相拖死）。控制台会打一行分段耗时，例如 `[scan full] walk 240ms · enrich(复用 565 / 解析 0) 35ms · write 26ms`。
 
 ## 文件类型
 
@@ -263,6 +270,7 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 - `minMs`（默认 240）避免快操作闪一下；超过 1 秒才显示「已用 x.xs」，否则只显示「请稍候，不要关闭窗口」。
 - 遮罩会挡住点击并盖满整页（`z-index: 150`，高于顶栏 20 / 播放栏 30 / 弹层 100），`role="status"` + `aria-busy`。
 - 目前接入：文件夹页「增量 / 全量」、打标后的自动扫描、设置页「重新扫描」、任务页「启动检测 / 单个任务」。纯读取类接口（列表、详情、搜索）是毫秒级，**不要**加遮罩。
+- **有阶段进度的操作要显示进度条**：`stores/blocking.ts` 有 `setDetail()` / `setProgress(done, total)`，遮罩会在有总数时画一条进度条。扫描用它显示 `walk → meta n/N → text → write`，配合 `composables/scanProgress.ts` 的 `trackScanProgress()` 轮询 `/api/scan/progress`（250ms 一次，用完必须调返回的 stop）。
 
 ### 八、选路径用 PathPicker，不要让人手输
 
@@ -278,7 +286,7 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 
 ## 当前数据（示例）
 
-- **83** 个作品 · **1794** 个资产 · **2** 个音乐人 · **467** 个文本（按你的标记扫描出来的结果，2026-11-29）
+- **53** 个作品 · **1601** 个资产 · **0** 个音乐人 · **464** 个文本（清空重扫后的当前结果，2026-11-29；音频合计 13.2GB / 565 个文件）
 
 ## API 一览
 
@@ -292,7 +300,8 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 | `GET /api/fs/list?path=` | 目录浏览（只读，含层级与 workId；还没有资料库时放开路径限制用于引导） |
 | `GET /api/fs/drives` | 盘符 + 主目录 + 已标记资料库（选目录对话框的快捷入口） |
 | `POST /api/fs/tag` · `DELETE /api/fs/tag?path=` | 批量/单条打标 · 取消标记（标 `root` 即把该目录变成资料库） |
-| `POST /api/scan` | `{mode:'incremental'\|'full'}` 扫描 |
+| `POST /api/scan` | `{mode:'incremental'\|'full', reparseAudio?:true}` 扫描；`reparseAudio` 强制重读音频元数据。扫描进行中再打会 `409` |
+| `GET /api/scan/progress` | 扫描阶段与进度 `{ phase, done, total, elapsedMs, running }`（遮罩进度条用） |
 | `GET /api/tasks` | 任务清单 + 上次结果 + 启动报告 |
 | `POST /api/tasks/:id/run` · `POST /api/tasks/run-startup` | 运行单个任务 · 重跑启动检测 |
 | `GET/PUT /api/config` | 进程级参数读写（port / dbPath / startup） |
