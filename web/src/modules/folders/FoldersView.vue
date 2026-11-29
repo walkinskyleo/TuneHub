@@ -3,15 +3,8 @@
     <header class="head">
       <h2 class="ttl">文件夹</h2>
       <div class="head-tools">
-        <label class="reparse" title="默认不读：文件没变就复用库里已存的元数据。勾上会重新打开每个音频文件（13GB 母带要几十秒）">
-          <input type="checkbox" v-model="reparseAudio" :disabled="scanning" />
-          <span>重读元数据</span>
-        </label>
-        <UiButton size="sm" variant="ghost" :disabled="scanning" title="只重读发生变动的作品" @click="doScan('incremental')">
-          <IconScan /><span>增量</span>
-        </UiButton>
-        <UiButton size="sm" variant="ghost" :disabled="scanning" title="清空并完全重建索引" @click="doScan('full')">
-          <IconFull /><span>全量</span>
+        <UiButton size="sm" variant="primary" :disabled="scanning" title="增量 / 全量 / 重读元数据" @click="scanOpen = true">
+          <IconScan /><span>扫描…</span>
         </UiButton>
       </div>
     </header>
@@ -45,9 +38,6 @@
           <span class="sl" v-if="i < crumbs.length - 1">/</span>
         </template>
       </nav>
-      <div class="filter">
-        <UiSearchInput v-model="filter" size="sm" placeholder="筛选" />
-      </div>
     </div>
 
     <div class="batch-bar" v-if="selCount > 0 && !atLocal" :style="batchStyle">
@@ -87,25 +77,24 @@
       </UiEmpty>
     </div>
 
-    <div class="meta" v-if="list && dirsInView.length">
-      <UiCheckbox size="sm" :model-value="allSelected" aria-label="全选当前目录" @update:model-value="toggleAll" />
-      <span>{{ dirsInView.length }} 个文件夹<template v-if="fileCount"> · {{ fileCount }} 个文件</template></span>
-      <span class="legend">
-        层级：<b>资料库</b> › <b>分类</b> › <b>歌曲</b> › <b>素材</b>
-        <TooltipRoot>
-          <TooltipTrigger as-child>
-            <button type="button" class="legend-i" aria-label="层级说明"><IconInfo /></button>
-          </TooltipTrigger>
-          <TooltipPortal>
-            <TooltipContent class="tooltip legend-tip" :side-offset="6">
-              <div><b>资料库</b>：你添进来的文件夹，可以有多个</div>
-              <div><b>分类</b>：分组文件夹，如「已发布」</div>
-              <div><b>歌曲</b>：一首歌一个文件夹</div>
-              <div><b>素材</b>：歌里的歌词、封面、分轨、工程</div>
-            </TooltipContent>
-          </TooltipPortal>
-        </TooltipRoot>
-      </span>
+    <div class="toolbar" v-if="list && dirsInView.length">
+      <label class="allsel">
+        <UiCheckbox size="sm" :model-value="allSelected" aria-label="全选当前目录" @update:model-value="toggleAll" />
+        <span class="cnt">
+          {{ dirsInView.length }} 个文件夹<template v-if="fileCount"> · {{ fileCount }} 个文件</template>
+        </span>
+      </label>
+
+      <div class="levels" role="note" aria-label="层级图例">
+        <span class="lvchip lv-root" title="你添进来的文件夹，可以有多个"><i class="dot"></i>资料库</span>
+        <span class="lvchip lv-category" title="分组文件夹，如「已发布」"><i class="dot"></i>分类</span>
+        <span class="lvchip lv-song" title="一首歌一个文件夹"><i class="dot"></i>歌曲</span>
+        <span class="lvchip lv-sub" title="歌里的歌词、封面、分轨、工程"><i class="dot"></i>素材</span>
+      </div>
+
+      <div class="filter">
+        <UiSearchInput v-model="filter" size="sm" placeholder="筛选当前目录" />
+      </div>
     </div>
 
     <div class="list" v-if="list">
@@ -171,22 +160,22 @@
       :anywhere="pickMode === 'root'"
       @pick="onPick"
     />
+
+    <ScanDialog v-model:open="scanOpen" :disabled="scanning" @scan="runScan" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { TooltipContent, TooltipPortal, TooltipRoot, TooltipTrigger } from 'reka-ui';
 import IconFolder from '~icons/ph/folder';
 import IconFile from '~icons/ph/file';
 import IconUp from '~icons/ph/arrow-up-left';
 import IconHome from '~icons/ph/house';
 import IconEye from '~icons/ph/eye';
 import IconScan from '~icons/ph/arrows-clockwise';
-import IconFull from '~icons/ph/database';
 import IconPick from '~icons/ph/folder-open';
-import IconInfo from '~icons/ph/info';
 import PathPicker from '../../components/PathPicker.vue';
+import ScanDialog from './ScanDialog.vue';
 import ScanToast from '../../components/ScanToast.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
@@ -215,8 +204,8 @@ const list = ref<FsList | null>(null);
 const current = ref('');
 const filter = ref('');
 const scanning = ref(false);
-/** 「重读元数据」：默认 false（复用库里已存的元数据），只有需要强制刷新时才勾 */
-const reparseAudio = ref(false);
+/** 扫描对话框：模式与「重读元数据」都在里面选，页面上只留一个入口按钮 */
+const scanOpen = ref(false);
 const scanResult = ref<ScanResult | null>(null);
 const selected = reactive(new Set<string>());
 const pickOpen = ref(false);
@@ -354,7 +343,7 @@ async function removeRoot(path: string) {
   }
 }
 
-async function doScan(mode: 'incremental' | 'full') {
+async function runScan(mode: 'incremental' | 'full', reparse: boolean) {
   if (scanning.value) return;
   scanning.value = true;
   const stop = trackScanProgress();
@@ -362,14 +351,14 @@ async function doScan(mode: 'incremental' | 'full') {
     await blocking.run(
       {
         label: mode === 'full' ? '正在全量重建索引…' : '正在增量扫描…',
-        detail: reparseAudio.value
+        detail: reparse
           ? '已勾选「重读元数据」：会重新打开每个音频文件，大工程可能要几十秒'
           : mode === 'full'
             ? '未变的文件复用库里已存的元数据，只有新增/改动的才读文件'
             : '只重读发生变动的作品',
       },
       async () => {
-        scanResult.value = await api.scan(mode, { reparseAudio: reparseAudio.value });
+        scanResult.value = await api.scan(mode, { reparseAudio: reparse });
         await loadInfo();
         if (current.value) await loadList(current.value);
       }
@@ -501,23 +490,6 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
 }
-.reparse {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: 2px;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
-  cursor: pointer;
-  user-select: none;
-}
-.reparse input {
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-.reparse:hover {
-  color: var(--text-2);
-}
 
 /* ---------- 路径栏 ---------- */
 .pathbar {
@@ -569,47 +541,58 @@ onMounted(async () => {
   color: var(--text-3);
   padding: 0 1px;
 }
-.filter {
-  flex: none;
-  width: 150px;
-}
-
-/* ---------- 列表头 ---------- */
-.meta {
+/* ---------- 列表工具栏：全选 / 计数 / 层级图例 / 筛选 ---------- */
+.toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
-  margin: 0 2px 8px;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 4px 2px 10px;
 }
-.legend {
-  margin-left: auto;
-  letter-spacing: 0.01em;
-}
-.legend-i {
+.allsel {
   display: inline-flex;
   align-items: center;
-  margin-left: 4px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-3);
-  cursor: help;
-  vertical-align: middle;
-}
-.legend-i:hover {
-  color: var(--accent);
-}
-.legend-tip {
+  gap: 8px;
+  cursor: pointer;
   font-size: var(--fs-xs);
-  line-height: 1.8;
-  color: var(--tooltip-text);
+  color: var(--text-3);
 }
-/* 气泡是反色背景，必须跟随 --tooltip-text，否则加粗词在浅色主题下几乎不可见 */
-.legend-tip b {
-  color: inherit;
-  font-weight: 700;
+.allsel .cnt {
+  font-variant-numeric: tabular-nums;
+}
+.levels {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+}
+.lvchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  cursor: help;
+  white-space: nowrap;
+}
+.lvchip .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.lvchip:hover {
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+.toolbar .filter {
+  margin-left: auto;
+  flex: none;
+  width: 180px;
 }
 
 /* ---------- 列表 ---------- */
