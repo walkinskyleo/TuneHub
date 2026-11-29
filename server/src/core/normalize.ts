@@ -16,6 +16,15 @@ export interface NormalizedTitle {
   version: string | null;
 }
 
+/**
+ * 去掉目录名前面的排序序号：`1.已发布` → `已发布`、`03_储藏室` → `储藏室`。
+ * 分类名要拿去做作品的「分类」，带着序号在界面上很难看；剥不出东西就原样返回。
+ */
+export function stripOrderPrefix(raw: string): string {
+  const s = raw.replace(/^\s*\d+\s*[.、_\-]\s*/, '').trim();
+  return s || raw.trim();
+}
+
 export function normalizeTitle(raw: string): NormalizedTitle {
   let s = raw.trim().replace(/\.[^.]+$/, '');
   const tags: string[] = [];

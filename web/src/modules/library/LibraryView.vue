@@ -25,7 +25,7 @@
       <UiSearchInput v-model="q" size="sm" placeholder="搜索作品名 / 音乐人…" @update:model-value="load" />
       <UiSelect v-model="artist" :options="artistOptions" aria-label="音乐人" @update:model-value="load" />
       <TabsRoot v-model="status" @update:model-value="load">
-        <UiTabsList aria-label="状态筛选">
+        <UiTabsList aria-label="分类筛选">
           <UiTabsTrigger value="all">全部</UiTabsTrigger>
           <UiTabsTrigger v-for="s in statuses" :key="s" :value="s">{{ s }}</UiTabsTrigger>
         </UiTabsList>
@@ -38,7 +38,7 @@
         <div class="cover" v-else><IconMusic /></div>
         <div class="meta">
           <div class="title">{{ w.title }}</div>
-          <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未填状态' }}</div>
+          <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未分类' }}</div>
           <div class="sub">{{ w.asset_count }} 个资产</div>
         </div>
       </router-link>
@@ -52,7 +52,7 @@
         </div>
         <div class="wmain">
           <div class="wtitle">{{ w.title }}</div>
-          <div class="wsub">{{ w.artist || '未署艺人' }} · {{ w.status || '未填状态' }}</div>
+          <div class="wsub">{{ w.artist || '未署艺人' }} · {{ w.status || '未分类' }}</div>
         </div>
         <div class="wcount">{{ w.asset_count }} 个资产</div>
         <div class="wdur">{{ fmtDuration(w.total_duration) }}</div>
@@ -63,9 +63,10 @@
       <template #icon><IconMusic class="ui-empty-ico" /></template>
       <p class="empty-t">还没有作品</p>
       <p class="empty-d">
-        文件夹管理需要先给目录打层级标记：去
+        去
         <router-link to="/folders" class="link">「文件夹」</router-link>
-        把分类目录标为「<b>分类</b>」、歌曲目录标为「<b>歌曲</b>」，然后点「重新扫描」。
+        把歌所在的目录标成「<b>歌曲</b>」，然后点「重新扫描」。 <br />
+        「分类」只用来分组（它决定作品属于哪个分类），本身不产生作品。
       </p>
     </UiEmpty>
   </section>
@@ -145,3 +146,4 @@ onMounted(async () => {
   line-height: 1.7;
 }
 </style>
+

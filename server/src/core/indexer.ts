@@ -235,6 +235,17 @@ async function enrichAll(
   return { works, audioWithMeta, audioReused, audioParsed, textIndexed, errors };
 }
 
+/** 用户手改过 status 的作品，重扫时不重新推导分类（overrides 里有值就尊重它） */
+function hasStatusOverride(raw: string | null): boolean {
+  if (!raw) return false;
+  try {
+    const o = JSON.parse(raw) as Record<string, unknown>;
+    return Object.prototype.hasOwnProperty.call(o, 'status');
+  } catch {
+    return false;
+  }
+}
+
 /** 判断已入库的资产与磁盘现状是否一致（路径 / 大小 / 修改时间）。 */
 function sameSignature(assets: AssetRow[], files: IngestFile[]): boolean {
   if (assets.length !== files.length) return false;
@@ -327,7 +338,8 @@ export async function scanIncremental(
         const existingId = store.workIdByFolder(g.folderPath);
         if (existingId != null) {
           const row = store.getWork(existingId);
-          if (row && sameSignature(row.assets, g.files)) {
+          // 「分类变了」也算变：用户新标/改了分类目录后，重扫要把新分类写进作品
+          if (row && sameSignature(row.assets, g.files) && (row.status === g.status || hasStatusOverride(row.overrides))) {
             reused++;
             continue;
           }

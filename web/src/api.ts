@@ -140,10 +140,29 @@ export interface HierarchySuggestion {
   reason: string;
 }
 
+export interface HierarchyCategory {
+  path: string;
+  name: string;
+  /** 该分类下已入库的作品数 */
+  works: number;
+  /** 该分类下「含音频但没标歌曲」的目录数 */
+  songCandidates: number;
+}
+
+export interface HierarchyOrphan {
+  path: string;
+  name: string;
+  level: FolderLevel;
+}
+
 export interface HierarchyInfo {
   roots: { path: string; level: FolderLevel }[];
   marks: FolderMark[];
   suggestions: HierarchySuggestion[];
+  /** 标在资料库之外的标记：不会被扫描，界面要提示 */
+  orphans?: HierarchyOrphan[];
+  /** 每个分类目录的进度（已有作品 / 还差多少疑似歌曲） */
+  categories?: HierarchyCategory[];
 }
 
 export interface StartupConfig {

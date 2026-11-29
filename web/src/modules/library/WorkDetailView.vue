@@ -10,7 +10,7 @@
       <div class="wh-info">
         <h1>{{ work.title }}</h1>
         <div class="sub">
-          {{ work.artist || '未署艺人' }} · {{ work.status || '未填状态' }}<template v-if="work.platform"> · {{ work.platform }}</template>
+          {{ work.artist || '未署艺人' }} · {{ work.status || '未分类' }}<template v-if="work.platform"> · {{ work.platform }}</template>
           · {{ work.asset_count }} 资产 · 总时长 {{ fmtDuration(work.total_duration) }}
         </div>
       </div>
@@ -35,11 +35,12 @@
         </datalist>
       </label>
       <label class="fld">
-        <span>状态</span>
+        <span>分类</span>
         <UiInput v-model="form.status" list="opt-statuses" placeholder="已发布 / demo / 待混音…" />
         <datalist id="opt-statuses">
           <option v-for="v in options.statuses" :key="v" :value="v" />
         </datalist>
+        <span class="fld-tip">默认取自所在文件夹的分类标签，改过之后重扫不会再覆盖</span>
       </label>
       <label class="fld">
         <span>平台</span>
@@ -145,7 +146,7 @@ const work = ref<(WorkRow & { assets: AssetRow[] }) | null>(null);
 const loading = ref(false);
 const error = ref('');
 
-/* ---------- 编辑：艺人 / 状态 / 平台 / 标题 ---------- */
+/* ---------- 编辑：艺人 / 分类 / 平台 / 标题 ---------- */
 const editing = ref(false);
 const saving = ref(false);
 const saveError = ref('');
@@ -316,6 +317,7 @@ watch(
 }
 .fld { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .fld > span { font-size: var(--fs-xs); color: var(--text-3); }
+.fld > .fld-tip { color: var(--text-3); opacity: 0.8; line-height: 1.5; }
 .fld--actions { grid-column: 1 / -1; }
 .fld--actions .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .fld--actions .tip { font-size: var(--fs-xs); color: var(--text-3); }
@@ -348,3 +350,4 @@ watch(
 }
 .thumb-sub { display: block; padding: 1px 8px 7px; font-size: 11px; color: var(--text-3); }
 </style>
+

@@ -2,7 +2,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { basename, join, relative, sep } from 'node:path';
 import { classifyRole, getExt, isMaster, isStem } from './classify.js';
 import type { ExtType } from './filetypes.js';
-import { normalizeTitle } from './normalize.js';
+import { normalizeTitle, stripOrderPrefix } from './normalize.js';
 import { concurrencyFromEnv, mapLimit } from './pool.js';
 import type { FolderLevel, IngestFile, WorkStatus } from './types.js';
 
@@ -84,7 +84,7 @@ interface Ctx {  levels: Record<string, FolderLevel>;
 /**
  * 按「用户标记」的层级扫描，不做命名猜测：
  * - root：递归
- * - category：记为分类（进入 status 链），递归
+ * - category：记为分类（成为下层作品的「分类」），递归
  * - song：整目录收集为作品后停止
  * - unmarked：递归（为了找到更深处的已标记目录），同时收集「建议」
  */
@@ -99,12 +99,15 @@ export async function collectByTags(
 
   const ctx: Ctx = { levels, types, works: [], suggestions: [], dirs: 0, files: 0, onDir };
   for (const root of roots) {
-    await walk(ctx, root, 0, true);
+    await walk(ctx, root, null, 0, true);
   }
   return { works: ctx.works, suggestions: ctx.suggestions, stats: { dirs: ctx.dirs, files: ctx.files } };
 }
 
-async function walk(ctx: Ctx, dir: string, depth: number, isRoot: boolean) {
+/**
+ * @param cat 最近的「分类」目录名（已去序号）；作品的状态就取它，没有分类时为 null
+ */
+async function walk(ctx: Ctx, dir: string, cat: string | null, depth: number, isRoot: boolean) {
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
@@ -119,13 +122,12 @@ async function walk(ctx: Ctx, dir: string, depth: number, isRoot: boolean) {
     const files: IngestFile[] = [];
     await collectFiles(ctx, dir, dir, files);
     ctx.works.push({
-      // 扫描只建「骨架」：标题取自目录名，艺人与状态一律留空。
-      // 以前把 category 链塞进 artist/status（cats[0] → artist、最后一个 → status），
-      // 目录名一旦不是艺人名（如「3.音乐创作中」）就写出假数据。
-      // 现在由用户在作品页自己填，填过的字段重扫不会覆盖（见 Store.replaceWork）。
+      // 扫描只建「骨架」：标题取自目录名，艺人留空由用户填。
+      // 「分类」取自最近的分类目录（去序号）：这就是用户文件夹里的分法，
+      // 比如 1.已发布/song → 作品分类是「已发布」。手改过的值重扫不会覆盖（见 Store.replaceWork）。
       artist: null,
       title: basename(dir),
-      status: null,
+      status: cat,
       workKey: dir,
       folderPath: dir,
       files,
@@ -149,7 +151,9 @@ async function walk(ctx: Ctx, dir: string, depth: number, isRoot: boolean) {
   // 兄弟目录并发展开（里面的 ctx.works / ctx.suggestions 只是 push，顺序变了但内容不会坏）
   if (childDirs.length) {
     await mapLimit(childDirs, DIR_CONCURRENCY, async (d) => {
-      await walk(ctx, d, depth + 1, false);
+      // 子目录自己标了「分类」就换成它（嵌套分类取最近的一层）
+      const nextCat = ctx.levels[d] === 'category' ? stripOrderPrefix(basename(d)) : cat;
+      await walk(ctx, d, nextCat, depth + 1, false);
     });
   }
 

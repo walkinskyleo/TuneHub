@@ -364,8 +364,13 @@ export class Store {
     return { artists: distinct('artist'), statuses: distinct('status'), platforms: distinct('platform') };
   }
 
-  listWorkFolders(): { id: number; folder_path: string | null }[] {
-    return this.db.prepare('SELECT id, folder_path FROM works').all() as { id: number; folder_path: string | null }[];
+  /** 已有作品的目录 → id + 当前状态（增量扫描用来判断「分类变了」） */
+  listWorkFolders(): { id: number; folder_path: string | null; status: string | null }[] {
+    return this.db.prepare('SELECT id, folder_path, status FROM works').all() as {
+      id: number;
+      folder_path: string | null;
+      status: string | null;
+    }[];
   }
 
   /**

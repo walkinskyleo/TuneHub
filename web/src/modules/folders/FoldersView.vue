@@ -75,6 +75,26 @@
         <template #icon><IconFolder class="ui-empty-ico" /></template>
         <span>还没有资料库目录。点右上角「添加资料库目录…」，选一个装着作品的文件夹。</span>
       </UiEmpty>
+
+      <!-- 标在资料库之外的标记：扫描走不到，标了也只显示一个 chip -->
+      <div class="warn" v-if="orphans.length">
+        <div class="warn-head">
+          <IconWarn />
+          <span>
+            有 <b>{{ orphans.length }}</b> 个标记不在任何资料库里，扫描不会走到它们。
+          </span>
+        </div>
+        <div class="warn-row" v-for="o in orphans" :key="o.path">
+          <span class="warn-lv" :class="'lv-' + o.level">{{ levelShort(o.level) }}</span>
+          <span class="warn-p" :title="o.path">{{ o.path }}</span>
+          <span class="acts" @click.stop>
+            <UiButton size="xs" variant="ghost" title="把这个目录设为资料库，它就会被扫描" @click="adoptOrphan(o.path)">
+              设为资料库
+            </UiButton>
+            <UiButton size="xs" variant="ghost" @click="unmark(o.path)">移出</UiButton>
+          </span>
+        </div>
+      </div>
     </div>
 
     <div class="toolbar" v-if="list && dirsInView.length">
@@ -95,6 +115,15 @@
       <div class="filter">
         <UiSearchInput v-model="filter" size="sm" placeholder="筛选当前目录" />
       </div>
+    </div>
+
+    <!-- 当前就在一个分类目录里：告诉用户还差多少「歌曲」标记 -->
+    <div class="notice" v-if="catHere && catCandidates.length">
+      <IconWarn />
+      <span>
+        这个分类下有 <b>{{ catCandidates.length }}</b> 个目录含音频，但还没标成「歌曲」——它们在音乐库里看不到。
+      </span>
+      <UiButton size="xs" :disabled="scanning" @click="markAllSongs">全部标为歌曲</UiButton>
     </div>
 
     <div class="list" v-if="list">
@@ -123,6 +152,21 @@
         <template v-if="e.isDir">
           <span class="lvl" :class="'lv-' + (e.level || 'unmarked')">
             <i class="dot"></i>{{ levelShort(e.level) }}
+          </span>
+
+          <span
+            class="cat-st"
+            v-if="e.level === 'category' && catStats[e.path]"
+            :class="{ warn: catStats[e.path].works === 0 && catStats[e.path].songCandidates > 0 }"
+            :title="
+              catStats[e.path].songCandidates
+                ? '这个分类下有 ' + catStats[e.path].songCandidates + ' 个目录还没标成「歌曲」'
+                : '这个分类下已经都标好了'
+            "
+          >
+            {{ catStats[e.path].works }} 首<template v-if="catStats[e.path].songCandidates">
+              · {{ catStats[e.path].songCandidates }} 疑似</template
+            >
           </span>
 
           <span
@@ -173,6 +217,7 @@ import IconUp from '~icons/ph/arrow-up-left';
 import IconHome from '~icons/ph/house';
 import IconEye from '~icons/ph/eye';
 import IconScan from '~icons/ph/arrows-clockwise';
+import IconWarn from '~icons/ph/warning-circle';
 import IconPick from '~icons/ph/folder-open';
 import PathPicker from '../../components/PathPicker.vue';
 import ScanDialog from './ScanDialog.vue';
@@ -288,6 +333,26 @@ const suggestionMap = computed<Record<string, HierarchySuggestion>>(() => {
   for (const s of info.value?.suggestions ?? []) map[s.path] = s;
   return map;
 });
+
+/** 分类目录 → 已有作品数 / 还差多少疑似歌曲（服务端算好，请求时现算） */
+const catStats = computed<Record<string, { works: number; songCandidates: number }>>(() => {
+  const map: Record<string, { works: number; songCandidates: number }> = {};
+  for (const c of info.value?.categories ?? []) map[c.path] = { works: c.works, songCandidates: c.songCandidates };
+  return map;
+});
+
+/** 标在资料库之外的标记 */
+const orphans = computed(() => info.value?.orphans ?? []);
+
+const currentMark = computed(() => (info.value?.marks ?? []).find((m) => norm(m.path) === norm(current.value)));
+
+/** 当前目录本身就是一个分类目录 */
+const catHere = computed(() => currentMark.value?.level === 'category');
+
+/** 当前分类下「含音频但没标歌曲」的目录 */
+const catCandidates = computed(() =>
+  catHere.value ? (info.value?.suggestions ?? []).filter((s) => s.kind === 'song' && isUnder(s.path, current.value)) : []
+);
 
 const batchStyle = computed(() => ({ bottom: player.current ? '96px' : '22px' }));
 
@@ -412,6 +477,26 @@ async function batchSet(level: FolderLevel) {
   const items = [...selected].map((path) => ({ path, level }));
   await api.tag(items);
   clearSel();
+  await afterChange();
+}
+
+/** 把当前分类下所有「含音频却没标歌曲」的目录一次标成歌曲（先列清单确认） */
+async function markAllSongs() {
+  const paths = catCandidates.value.map((s) => s.path);
+  if (!paths.length) return;
+  const preview = paths.slice(0, 8).map((p) => '  ' + shortPath(p));
+  if (paths.length > 8) preview.push(`  …等 ${paths.length} 个`);
+  const ok = window.confirm(
+    `把这些目录标成「歌曲」？每个目录会变成一部作品。\n\n${preview.join('\n')}\n\n标完会自动重扫一次。`
+  );
+  if (!ok) return;
+  await api.tag(paths.map((path) => ({ path, level: 'song' as FolderLevel })));
+  await afterChange();
+}
+
+/** 把一个「不在资料库里」的标记直接升格为资料库 */
+async function adoptOrphan(path: string) {
+  await api.tag([{ path, level: 'root' }]);
   await afterChange();
 }
 
@@ -682,6 +767,82 @@ onMounted(async () => {
   text-decoration: underline dashed;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+/* 分类目录的进度：已有几首作品 / 还差几个疑似歌曲 */
+.cat-st {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.cat-st.warn {
+  color: #d97706;
+}
+/* 分类页里的提示条 */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #d97706 12%, transparent);
+  border: 1px solid color-mix(in srgb, #d97706 38%, transparent);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.6;
+}
+.notice svg {
+  flex: none;
+  color: #d97706;
+  font-size: 16px;
+}
+.notice :deep(.ui-btn) {
+  margin-left: auto;
+  flex: none;
+}
+/* 「本地」里的无效标记提示 */
+.warn {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #d97706 10%, transparent);
+  border: 1px solid color-mix(in srgb, #d97706 34%, transparent);
+}
+.warn-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.warn-head svg {
+  flex: none;
+  color: #d97706;
+  font-size: 16px;
+}
+.warn-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0 0 24px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.warn-lv {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--text-3);
+}
+.warn-p {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 .acts {
   flex: none;
