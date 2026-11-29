@@ -28,7 +28,7 @@
       <div class="pb-controls">
         <TooltipRoot>
           <TooltipTrigger as-child>
-            <button class="pb-btn pb-mode" :class="{ active: player.mode !== 'order' }" @click="cycleMode" :aria-label="modeLabel">
+            <button class="pb-btn pb-mode" :class="{ active: player.mode !== 'order' }" @click="player.cycleMode" :aria-label="modeLabel">
               <component :is="modeIcon" />
             </button>
           </TooltipTrigger>
@@ -37,7 +37,7 @@
 
         <TooltipRoot>
           <TooltipTrigger as-child>
-            <button class="pb-btn" @click="prev" :disabled="!player.current" aria-label="上一首"><IconPrev /></button>
+            <button class="pb-btn" @click="player.prev" :disabled="!player.current" aria-label="上一首"><IconPrev /></button>
           </TooltipTrigger>
           <TooltipPortal><TooltipContent class="tooltip" :side-offset="6">上一首</TooltipContent></TooltipPortal>
         </TooltipRoot>
@@ -59,7 +59,7 @@
 
         <TooltipRoot>
           <TooltipTrigger as-child>
-            <button class="pb-btn" @click="next()" :disabled="!player.current" aria-label="下一首"><IconNext /></button>
+            <button class="pb-btn" @click="player.next()" :disabled="!player.current" aria-label="下一首"><IconNext /></button>
           </TooltipTrigger>
           <TooltipPortal><TooltipContent class="tooltip" :side-offset="6">下一首</TooltipContent></TooltipPortal>
         </TooltipRoot>
@@ -93,9 +93,9 @@
               class="pb-btn"
               :class="{ active: showVol }"
               @click="toggleVol"
-              :aria-label="muted ? '取消静音' : '音量'"
+              :aria-label="player.muted ? '取消静音' : '音量'"
             >
-              <IconMute v-if="muteIcon" />
+              <IconMute v-if="player.silent" />
               <IconVolume v-else />
             </button>
           </TooltipTrigger>
@@ -103,9 +103,9 @@
         </TooltipRoot>
 
         <div v-if="showVol" class="vol-pop" @click.stop>
-          <div class="vol-val">{{ volPct }}</div>
+          <div class="vol-val">{{ player.volPct }}</div>
           <SliderRoot
-            :model-value="vol"
+            :model-value="volModel"
             :min="0"
             :max="1"
             :step="0.01"
@@ -117,7 +117,7 @@
             <SliderTrack class="slider-track"><SliderRange class="slider-range" /></SliderTrack>
             <SliderThumb class="slider-thumb" />
           </SliderRoot>
-          <button class="pb-btn tiny" @click="toggleMute">{{ muted ? '取消静音' : '静音' }}</button>
+          <button class="pb-btn tiny" @click="player.toggleMute">{{ player.muted ? '取消静音' : '静音' }}</button>
         </div>
       </div>
 
@@ -145,7 +145,7 @@
                 v-for="(a, i) in player.queue"
                 :key="a.id"
                 :class="{ on: i === player.index }"
-                @click="playAt(i)"
+                @click="player.playAt(i)"
               >
                 <span class="qi">{{ i + 1 }}</span>
                 <span class="qn">{{ a.base_title || fileName(a) }}</span>
@@ -161,7 +161,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   SliderRange,
   SliderRoot,
@@ -185,8 +185,10 @@ import IconShuffle from '~icons/ph/shuffle';
 import IconOne from '~icons/ph/repeat-once';
 import { api } from '../api';
 import ScrollArea from './ui/ScrollArea.vue';
-import { MODE_LABEL, clearQueue, cycleMode, next, playAt, player, prev } from '../store/player';
+import { MODE_LABEL, usePlayerStore } from '../stores/player';
 import { fileName } from '../utils';
+
+const player = usePlayerStore();
 
 const audioEl = ref<HTMLAudioElement | null>(null);
 /** 没有正在播放的歌、也没有播放列表时，整条播放栏隐藏 */
@@ -195,8 +197,8 @@ const isPlaying = ref(false);
 const currentTime = ref(0);
 const duration = ref(0);
 const seek = ref<number[]>([0]);
-const vol = ref<number[]>([1]);
-const muted = ref(false);
+/** reka-ui 的 Slider 要数组；音量真值存在 store 里并持久化 */
+const volModel = computed(() => [player.volume]);
 let seekDragging = false;
 
 const showVol = ref(false);
@@ -204,8 +206,6 @@ const showList = ref(false);
 const volRef = ref<HTMLElement | null>(null);
 const listRef = ref<HTMLElement | null>(null);
 
-const volPct = computed(() => `${Math.round((vol.value[0] ?? 1) * 100)}%`);
-const muteIcon = computed(() => muted.value || (vol.value[0] ?? 1) === 0);
 const modeLabel = computed(() => MODE_LABEL[player.mode]);
 const modeIcon = computed(() =>
   player.mode === 'shuffle' ? IconShuffle : player.mode === 'one' ? IconOne : IconOrder
@@ -217,12 +217,14 @@ function fmt(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** 把 store 里的音量/静音同步到 <audio>（偏好改一次、组件不需要知道） */
 function applyVolume() {
   const a = audioEl.value;
   if (!a) return;
-  a.volume = vol.value[0] ?? 1;
-  a.muted = muted.value;
+  a.volume = player.volume;
+  a.muted = player.muted;
 }
+watch([() => player.volume, () => player.muted], applyVolume);
 
 function onTime() {
   const a = audioEl.value;
@@ -271,20 +273,19 @@ function onEnded() {
     }
     return;
   }
-  next(true);
+  player.next(true);
 }
 
 /** 清空播放列表并停止（播放栏会自动收起） */
 function onClear() {
   audioEl.value?.pause();
-  clearQueue();
+  player.clearQueue();
   showList.value = false;
 }
 
 function onVolInput(v: number[] | undefined) {
   if (!v) return;
-  vol.value = v;
-  applyVolume();
+  player.setVolume(v[0] ?? 1);
 }
 
 function togglePlay() {
@@ -292,11 +293,6 @@ function togglePlay() {
   if (!a) return;
   if (a.paused) a.play().catch(() => {});
   else a.pause();
-}
-
-function toggleMute() {
-  muted.value = !muted.value;
-  applyVolume();
 }
 
 function toggleVol() {

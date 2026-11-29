@@ -87,8 +87,10 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
 import { api, type AssetRow, type WorkRow } from '../../api';
-import { playQueue } from '../../store/player';
+import { usePlayerStore } from '../../stores/player';
 import { fileName, fmtDuration, fmtSize, roleLabel } from '../../utils';
+
+const player = usePlayerStore();
 
 const route = useRoute();
 const work = ref<(WorkRow & { assets: AssetRow[] }) | null>(null);
@@ -147,11 +149,11 @@ function play(a: AssetRow) {
   if (!canPlay(a)) return;
   const list = playableAssets.value;
   const idx = list.findIndex((x) => x.id === a.id);
-  playQueue(list, idx < 0 ? 0 : idx, ctx());
+  player.playQueue(list, idx < 0 ? 0 : idx, ctx());
 }
 function playAll() {
   if (!playableAssets.value.length) return;
-  playQueue(playableAssets.value, 0, ctx());
+  player.playQueue(playableAssets.value, 0, ctx());
 }
 
 onMounted(async () => {

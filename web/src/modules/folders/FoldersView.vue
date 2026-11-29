@@ -179,7 +179,9 @@ import {
   type ScanResult,
 } from '../../api';
 import { fmtSize } from '../../utils';
-import { player } from '../../store/player';
+import { usePlayerStore } from '../../stores/player';
+
+const player = usePlayerStore();
 
 const info = ref<HierarchyInfo | null>(null);
 const list = ref<FsList | null>(null);

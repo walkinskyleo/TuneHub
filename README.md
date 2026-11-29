@@ -23,7 +23,7 @@
 ## 技术栈
 
 - 后端：Node.js + Fastify + better-sqlite3（SQLite）+ music-metadata
-- 前端：Vue 3 + Vite + vue-router + Reka UI（无头组件）+ Iconify（Phosphor 图标）
+- 前端：Vue 3 + Vite + vue-router + Pinia + VueUse + Reka UI（无头组件）+ Iconify（Phosphor 图标）
 - 结构：pnpm monorepo（`server` + `web`）
 
 ## 核心概念：四层文件夹模型
@@ -48,7 +48,10 @@ MusicianManager/
 │       ├── core/            # 扫描、层级收集、聚合、SQLite、任务、配置
 │       └── modules/         # library / search / text / media / system / hierarchy / fs / tasks
 ├── web/                     # Vue3 前端
-│   └── src/modules/         # library / folders / tasks / search / text / system
+│   └── src/
+│       ├── modules/         # library / folders / tasks / search / text / system
+│       ├── stores/          # Pinia（player：队列/当前曲/播放偏好）
+│       └── components/ui/   # 18 个自建组件（含 ScrollArea）
 ├── config.json              # 资料库、分类规则、启动检测开关
 ├── .data/                   # SQLite 索引库（自动生成）
 ├── 设计方案.md              # 整体方案 v1.0（现状对账 + 优化路线）
@@ -227,6 +230,25 @@ Select / Dialog / Tooltip / Popover 这类组件会把内容 `Teleport` 到 `bod
 - **容器必须有确定高度**（`height`、`flex: 1`、`max-height` 或网格轨道都算），否则没有可滚动区间；内容不足一屏时轨道自动不渲染。
 - 这是组件式的固有代价：**新增滚动容器要显式包一层**。换来的是几何只取容器本地的 `scrollTop/scrollHeight/clientHeight`，不监听祖先滚动与窗口变化，也不会被高层弹层压住（旧的 `#osb-layer` 全局方案就是死在这一点上，已删除）。
 - 组件 `defineExpose({ view })` 暴露出真正的滚动视口。长列表要在它内部做**虚拟滚动**时，把 `view` 交给 `useVirtualList` 的 `containerProps.ref`（外层 `.sarea` 不滚动），并自行把列表行定高 —— 见 `web/src/modules/text/TextWorkspace.vue`（467 条文本，DOM 里只留 20 行左右）。
+
+### 六、状态管理用 Pinia
+
+跨组件状态一律放 `web/src/stores/`，一个领域一个文件，用 **setup store**（`defineStore('name', () => { … })`），不用 options 写法：
+
+```ts
+// web/src/stores/player.ts
+export const usePlayerStore = defineStore('player', () => {
+  const queue = ref<AssetRow[]>([]);
+  const mode = useStorage<PlayMode>('tunebox.player.mode', 'order');
+  function next(auto = false) { /* … */ }
+  return { queue, mode, next };
+});
+```
+
+- 组件里 `const player = usePlayerStore()`，模板直接 `player.queue`、`player.volume`（store 会把 ref 自动解包，不要再 `.value`）。
+- **能丢的数据不持久化**：队列与当前曲目只存内存，刷新即清空——否则重启后会指向已删文件。
+- **用户偏好要持久化**：音量 / 静音 / 播放顺序用 `@vueuse/core` 的 `useStorage`，键名统一 `tunebox.<领域>.<字段>`（现有 `tunebox.player.volume` / `.muted` / `.mode`）。
+- 组件里不再写模块级 `reactive` 单例；`createPinia()` 在 `web/src/main.ts` 挂载前注册。
 
 ## 当前数据（示例）
 
