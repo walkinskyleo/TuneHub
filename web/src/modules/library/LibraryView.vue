@@ -32,33 +32,6 @@
       </TabsRoot>
     </div>
 
-    <div v-if="view === 'grid'" class="cards">
-      <router-link v-for="w in works" :key="w.id" :to="`/work/${w.id}`" class="card">
-        <div class="cover" v-if="w.cover_asset_id"><img :src="api.mediaUrl(w.cover_asset_id)" alt="" loading="lazy" /></div>
-        <div class="cover" v-else><IconMusic /></div>
-        <div class="meta">
-          <div class="title">{{ w.title }}</div>
-          <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未分类' }}</div>
-          <div class="sub">{{ w.asset_count }} 个资产</div>
-        </div>
-      </router-link>
-    </div>
-
-    <div v-else class="wlist">
-      <router-link v-for="w in works" :key="w.id" :to="`/work/${w.id}`" class="wrow">
-        <div class="wcover">
-          <img v-if="w.cover_asset_id" :src="api.mediaUrl(w.cover_asset_id)" alt="" loading="lazy" />
-          <IconMusic v-else />
-        </div>
-        <div class="wmain">
-          <div class="wtitle">{{ w.title }}</div>
-          <div class="wsub">{{ w.artist || '未署艺人' }} · {{ w.status || '未分类' }}</div>
-        </div>
-        <div class="wcount">{{ w.asset_count }} 个资产</div>
-        <div class="wdur">{{ fmtDuration(w.total_duration) }}</div>
-      </router-link>
-    </div>
-
     <UiEmpty v-if="!works.length">
       <template #icon><IconMusic class="ui-empty-ico" /></template>
       <p class="empty-t">还没有作品</p>
@@ -69,17 +42,53 @@
         「分类」只用来分组（它决定作品属于哪个分类），本身不产生作品。
       </p>
     </UiEmpty>
+
+    <!-- 宿主就是滚动区域本身：宽高都由布局给（flex: 1 + min-height: 0），不写死像素 -->
+    <ScrollArea v-else ref="sa" class="lib-sa">
+      <div v-if="view === 'grid'" v-bind="gridWrapper" class="vgrid">
+        <div v-for="row in gridList" :key="row.index" class="crow" :style="{ height: `${rowH}px` }">
+          <router-link v-for="w in row.data" :key="w.id" :to="`/work/${w.id}`" class="card">
+            <div class="cover" v-if="w.cover_asset_id">
+              <img :src="api.mediaUrl(w.cover_asset_id)" alt="" loading="lazy" />
+            </div>
+            <div class="cover" v-else><IconMusic /></div>
+            <div class="meta">
+              <div class="title">{{ w.title }}</div>
+              <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未分类' }}</div>
+              <div class="sub">{{ w.asset_count }} 个资产</div>
+            </div>
+          </router-link>
+        </div>
+      </div>
+
+      <div v-else v-bind="rowsWrapper" class="wlist">
+        <router-link v-for="item in rowsList" :key="item.data.id" :to="`/work/${item.data.id}`" class="wrow">
+          <div class="wcover">
+            <img v-if="item.data.cover_asset_id" :src="api.mediaUrl(item.data.cover_asset_id)" alt="" loading="lazy" />
+            <IconMusic v-else />
+          </div>
+          <div class="wmain">
+            <div class="wtitle">{{ item.data.title }}</div>
+            <div class="wsub">{{ item.data.artist || '未署艺人' }} · {{ item.data.status || '未分类' }}</div>
+          </div>
+          <div class="wcount">{{ item.data.asset_count }} 个资产</div>
+          <div class="wdur">{{ fmtDuration(item.data.total_duration) }}</div>
+        </router-link>
+      </div>
+    </ScrollArea>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue';
 import { TabsRoot, ToggleGroupItem, ToggleGroupRoot, type AcceptableValue } from 'reka-ui';
+import { useEventListener, useVirtualList } from '@vueuse/core';
 import IconMusic from '~icons/ph/music-notes';
 import IconGrid from '~icons/ph/squares-four';
 import IconList from '~icons/ph/list-dashes';
 import { api, type Stats, type WorkRow } from '../../api';
 import { fmtDuration } from '../../utils';
+import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiEmpty from '../../components/ui/UiEmpty.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
@@ -91,6 +100,15 @@ function readView(): 'grid' | 'list' {
   const v = localStorage.getItem(VIEW_KEY);
   return v === 'list' ? 'list' : 'grid';
 }
+
+/** 卡片宽度区间与间距，和原来 styles.css 里 .cards 的观感保持一致 */
+const MIN_W = 172;
+const MAX_W = 220;
+const GAP = 18;
+/** 封面下面那块信息的固定高度（标题 1 行 + 副标题 2 行 + 内边距） */
+const META_H = 84;
+/** 列表行：.wrow 62 + 行间距 2 */
+const ROW_H = 64;
 
 const statuses = ref<string[]>([]);
 const view = ref<'grid' | 'list'>(readView());
@@ -119,20 +137,93 @@ function statusQuery() {
   return status.value === 'all' ? '' : status.value;
 }
 
+/* ---------- 虚拟滚动：宿主 = ScrollArea 的滚动视口，尺寸全交给布局 ---------- */
+
+const sa = ref<InstanceType<typeof ScrollArea> | null>(null);
+/** 滚动视口宽度，只用来算「一行放得下几张卡」 */
+const width = ref(0);
+
+const cols = computed(() => (width.value ? Math.max(1, Math.floor((width.value + GAP) / (MIN_W + GAP))) : 1));
+const cardW = computed(() => {
+  const w = width.value;
+  if (!w) return MIN_W;
+  return Math.floor(Math.min(MAX_W, Math.max(MIN_W, (w - (cols.value - 1) * GAP) / cols.value)));
+});
+/** 一行高度 = 卡片（封面 = 卡宽，正方形 + 信息块）+ 行间距 */
+const rowH = computed(() => cardW.value + META_H + GAP);
+
+/** 网格视图：先按列数把作品切成行，再对「行」做虚拟滚动 */
+const gridRows = computed(() => {
+  const out: WorkRow[][] = [];
+  const n = cols.value;
+  for (let i = 0; i < works.value.length; i += n) out.push(works.value.slice(i, i + n));
+  return out;
+});
+
+const {
+  list: gridList,
+  wrapperProps: gridWrapper,
+  containerProps: gridContainer,
+} = useVirtualList(gridRows, { itemHeight: () => rowH.value, overscan: 3 });
+
+const {
+  list: rowsList,
+  wrapperProps: rowsWrapper,
+  containerProps: rowsContainer,
+} = useVirtualList(works, { itemHeight: ROW_H, overscan: 8 });
+
+// ScrollArea 内部那层才是真正的滚动视口（外层 .sarea 不滚），交错给当前视图用
+watchEffect(() => {
+  const el = sa.value?.view ?? null;
+  if (!el) return;
+  width.value = el.clientWidth;
+  if (view.value === 'grid') gridContainer.ref.value = el;
+  else rowsContainer.ref.value = el;
+});
+
+const ro = new ResizeObserver((entries) => {
+  const w = entries[0]?.contentRect.width ?? 0;
+  if (w && Math.abs(w - width.value) > 1) width.value = w;
+});
+
+useEventListener(
+  () => sa.value?.view ?? null,
+  'scroll',
+  () => (view.value === 'grid' ? gridContainer.onScroll() : rowsContainer.onScroll()),
+  { passive: true }
+);
+
+// 换视图 / 换筛选条件都回到顶部
+watchEffect(() => {
+  void works.value;
+  void view.value;
+  const el = sa.value?.view;
+  if (el) el.scrollTop = 0;
+});
+
 async function load() {
   works.value = (await api.works({ q: q.value, artist: artistQuery(), status: statusQuery() })).items;
 }
 
 onMounted(async () => {
+  const el = sa.value?.view;
+  if (el) ro.observe(el);
   artists.value = await api.artists();
   stats.value = await api.stats();
   // 状态不再是内置枚举：标签只列「库里已经出现过的值」，由用户自己命名
   statuses.value = (await api.workOptions()).statuses;
   await load();
 });
+
+onBeforeUnmount(() => ro.disconnect());
 </script>
 
 <style scoped>
+/* 让页面吃满内容区高度，结果区才能 flex: 1 自适应（不写 100vh-xxx 这类魔法数） */
+.page {
+  height: 100%;
+}
+
 .empty-t {
   margin: 0;
   color: var(--text-2);
@@ -145,5 +236,42 @@ onMounted(async () => {
   font-size: var(--fs-sm);
   line-height: 1.7;
 }
-</style>
 
+.lib-sa {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.vgrid {
+  display: block;
+}
+.crow {
+  display: grid;
+  grid-template-columns: repeat(v-bind(cols), minmax(0, 1fr));
+  gap: 18px;
+  box-sizing: border-box;
+}
+.crow .card {
+  min-width: 0;
+}
+/* 卡片高度必须等于 rowH - GAP：封面是正方形（= 列宽），信息块固定 84 */
+.meta {
+  height: 84px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.meta .sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wlist {
+  gap: 0;
+}
+.wlist .wrow {
+  height: 62px;
+  box-sizing: border-box;
+  margin-bottom: 2px;
+}
+</style>
