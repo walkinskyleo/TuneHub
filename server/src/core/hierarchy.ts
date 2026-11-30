@@ -27,6 +27,7 @@ const SKIP_DIRS = new Set([
   '.acl-out',
   '$recycle.bin',
   'system volume information',
+  // 旧版 MusicianManager 的回收站目录名；保留跳过，避免把历史回收站内容当资产
   '.mm-trash',
 ]);
 const SKIP_FILES = new Set(['desktop.ini', 'thumbs.db', '.ds_store']);

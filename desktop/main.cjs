@@ -56,7 +56,8 @@ async function reachable(url, timeoutMs = 800) {
 /** 起一个 server 子进程；已经有服务在跑（比如 pnpm dev 开着）就直接复用。 */
 async function ensureServer() {
   if (await reachable(`${BASE_URL}/api/config`)) return;
-  const node = process.env.TUNEHUB_NODE || 'node';
+  // TUNEBOX_NODE 兼容改名前的旧桌面快捷方式/环境变量
+  const node = process.env.TUNEHUB_NODE || process.env.TUNEBOX_NODE || 'node';
   server = spawn(node, ['--import', 'tsx', join(root, 'server', 'src', 'index.ts')], {
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe'],
