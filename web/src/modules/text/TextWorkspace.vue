@@ -59,8 +59,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch, watchEffect } from 'vue';
-import { useEventListener, useVirtualList } from '@vueuse/core';
+import { onMounted, ref, watchEffect } from 'vue';
+import { useEventListener, useVirtualList, watchDebounced } from '@vueuse/core';
 import { useRoute } from 'vue-router';
 import IconColumns from '~icons/ph/columns';
 import IconXCircle from '~icons/ph/x-circle';
@@ -98,12 +98,21 @@ watchEffect(() => {
 });
 useEventListener(() => itemsSa.value?.view ?? null, 'scroll', () => containerProps.onScroll(), { passive: true });
 
+/** 请求序号：快速改关键词时，只让最后一次请求的结果落地 */
+let loadSeq = 0;
 async function load() {
-  list.value = await api.textList(q.value || undefined);
+  const seq = ++loadSeq;
+  const rows = await api.textList(q.value || undefined);
+  if (seq !== loadSeq) return;
+  list.value = rows;
+  // 换了一批结果，之前勾选的条目多半已不在列表里：勾选和对比一起清掉，避免拿旧 id 对比
+  selected.value = new Set();
+  compareItems.value = [];
   scrollTo(0);
 }
 
-watch(q, load);
+/** 逐字输入 250ms 防抖，避免每个按键都查一次文本表 */
+watchDebounced(q, load, { debounce: 250 });
 
 function toggleSel(id: number) {
   const next = new Set(selected.value);

@@ -83,6 +83,7 @@ import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } f
 import IconFolder from '~icons/ph/folder';
 import IconUp from '~icons/ph/arrow-up-left';
 import { api, type FsEntry } from '../api';
+import { PREF, readPref, writePref } from '../storage';
 import ScrollArea from './ui/ScrollArea.vue';
 import UiButton from './ui/UiButton.vue';
 import UiIconButton from './ui/UiIconButton.vue';
@@ -174,23 +175,15 @@ async function init() {
   if (first) await load(first);
 }
 
-const LAST_KEY = 'tunebox.picker.last';
+const LAST_KEY = PREF.pickerLast;
 
 function readLast(): string {
-  try {
-    return localStorage.getItem(LAST_KEY) || '';
-  } catch {
-    return '';
-  }
+  return readPref(LAST_KEY) ?? '';
 }
 
 function chooseAt(path: string) {
   if (!path) return;
-  try {
-    localStorage.setItem(LAST_KEY, path);
-  } catch {
-    /* 隐私模式下存不了就算了 */
-  }
+  writePref(LAST_KEY, path);
   emit('pick', path);
   emit('update:open', false);
 }

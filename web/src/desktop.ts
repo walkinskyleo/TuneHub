@@ -1,8 +1,8 @@
 /**
- * 桌面外壳（Electron）注入的窗口能力。浏览器里打开时 window.tunebox 是 undefined，
+ * 桌面外壳（Electron）注入的窗口能力。浏览器里打开时 window.tunehub 是 undefined，
  * 所有调用点都要先看 isDesktop。
  */
-export interface TuneboxDesktop {
+export interface TuneHubDesktop {
   isDesktop: true;
   platform: NodeJS.Platform | string;
   minimize(): void;
@@ -14,11 +14,11 @@ export interface TuneboxDesktop {
 
 declare global {
   interface Window {
-    tunebox?: TuneboxDesktop;
+    tunehub?: TuneHubDesktop;
   }
 }
 
-export const desktop: TuneboxDesktop | undefined =
-  typeof window === 'undefined' ? undefined : window.tunebox;
+export const desktop: TuneHubDesktop | undefined =
+  typeof window === 'undefined' ? undefined : window.tunehub;
 
 export const isDesktop = Boolean(desktop?.isDesktop);

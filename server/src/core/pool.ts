@@ -23,8 +23,12 @@ export async function mapLimit<T, R = void>(
   return out;
 }
 
-/** 从环境变量读并发度，非法值一律回落到默认值。 */
-export function concurrencyFromEnv(name: string, fallback: number): number {
-  const n = Number(process.env[name]);
+/**
+ * 从环境变量读并发度，非法值一律回落到默认值。
+ * legacyName 是改名前的变量名（MM_*）：新变量没设时读旧的，老用户的调参不失效。
+ */
+export function concurrencyFromEnv(name: string, fallback: number, legacyName?: string): number {
+  const raw = process.env[name] ?? (legacyName ? process.env[legacyName] : undefined);
+  const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }

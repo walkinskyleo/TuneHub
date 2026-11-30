@@ -4,7 +4,7 @@ const { existsSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 
 /**
- * 曲匣 TuneBox 桌面外壳（CommonJS：Electron 主进程里 import 'electron' 的内置模块
+ * 曲径 TuneHub 桌面外壳（CommonJS：Electron 主进程里 import 'electron' 的内置模块
  * 在 ESM 下解析不稳，require 最稳）。
  *
  * 1. 窗口无边框（frame:false），标题栏上的最小化 / 最大化 / 关闭由页面自己画
@@ -30,7 +30,7 @@ if (!app.isPackaged) app.setPath('userData', join(root, '.data', 'electron'));
 /** `pnpm icons` 生成的窗口图标；安装包里的 .ico 也在同一个目录（desktop/build）。 */
 const ICON_PNG = join(root, 'desktop', 'build', 'icon.png');
 // 任务栏 / 开始菜单按这个 id 把窗口归成一组，换个路径启动也不会冒出两个图标
-if (process.platform === 'win32') app.setAppUserModelId('com.tunebox.desktop');
+if (process.platform === 'win32') app.setAppUserModelId('com.tunehub.desktop');
 
 let win = null;
 let server = null;
@@ -56,7 +56,7 @@ async function reachable(url, timeoutMs = 800) {
 /** 起一个 server 子进程；已经有服务在跑（比如 pnpm dev 开着）就直接复用。 */
 async function ensureServer() {
   if (await reachable(`${BASE_URL}/api/config`)) return;
-  const node = process.env.TUNEBOX_NODE || 'node';
+  const node = process.env.TUNEHUB_NODE || 'node';
   server = spawn(node, ['--import', 'tsx', join(root, 'server', 'src', 'index.ts')], {
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -138,7 +138,7 @@ async function ensureDevServer() {
 /** 开发模式的前端：vite 负责 HMR，窗口直接连它。 */
 async function ensureVite() {
   if (await reachable(DEV_URL)) return;
-  spawnDev('musician-manager-web', 'web');
+  spawnDev('tunehub-web', 'web');
   await waitFor(DEV_URL, 30000, 'vite');
 }
 
@@ -154,7 +154,7 @@ function createWindow() {
     titleBarStyle: mac ? 'hiddenInset' : 'hidden',
     trafficLightPosition: mac ? { x: 16, y: 22 } : undefined,
     backgroundColor: '#141416',
-    title: '曲匣 TuneBox',
+    title: '曲径 TuneHub',
     icon: existsSync(ICON_PNG) ? ICON_PNG : undefined,
     autoHideMenuBar: true,
     webPreferences: {

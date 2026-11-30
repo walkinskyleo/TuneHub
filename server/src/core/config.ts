@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -35,16 +35,26 @@ const DEFAULT_STARTUP: StartupConfig = {
 
 const DEFAULT_CONFIG: AppConfig = {
   port: 8787,
-  dbPath: '.data/musicianmanager.db',
+  dbPath: '.data/tunehub.db',
   startup: DEFAULT_STARTUP,
 };
+
+/** 改名前（MusicianManager / 曲匣）用过的库文件名，升级时整体搬到新名字下。 */
+const LEGACY_DB_PATH = '.data/musicianmanager.db';
+const LEGACY_DB_FILE = resolve(WORKSPACE_ROOT, LEGACY_DB_PATH);
+/** WAL 模式下库文件带 -wal / -shm 两个伙伴，搬家时三个要一起走。
+ *  顺序是「先搬日志、最后搬主库」：中途断电也只会剩下「主库还是旧名、日志已到新名」，
+ *  下次启动能接着搬完；反过来先搬主库，新库找不到旧 WAL，会静默丢掉还没落盘的索引。 */
+const DB_SUFFIXES = ['-wal', '-shm', ''];
 
 const CONFIG_PATH = resolve(WORKSPACE_ROOT, 'config.json');
 
 /** 只认已知键：旧版本遗留的 roots / classification 在写回时自然消失。 */
 function normalize(parsed: Partial<AppConfig> | null): AppConfig {
   const port = Number(parsed?.port);
-  const dbPath = typeof parsed?.dbPath === 'string' ? parsed.dbPath.trim() : '';
+  const raw = typeof parsed?.dbPath === 'string' ? parsed.dbPath.trim().replace(/\\/g, '/') : '';
+  // 旧默认值直接升级成新文件名，否则搬家逻辑还得在两处各放一份
+  const dbPath = raw === LEGACY_DB_PATH ? DEFAULT_CONFIG.dbPath : raw;
   return {
     port: Number.isInteger(port) && port > 0 && port < 65536 ? port : DEFAULT_CONFIG.port,
     dbPath: dbPath || DEFAULT_CONFIG.dbPath,
@@ -77,5 +87,20 @@ export function saveConfig(cfg: AppConfig): void {
 export function resolveDbPath(dbPath: string): string {
   const p = resolve(WORKSPACE_ROOT, dbPath);
   mkdirSync(dirname(p), { recursive: true });
+  migrateLegacyDbFile(p);
   return p;
+}
+
+/**
+ * 把改名前的库文件搬到目标路径（只搬一次，目标已存在就不动）。
+ *
+ * 用户手改的作品字段存在 works.overrides 里，库文件一丢就得重新标注；
+ * 而 -wal 里可能还压着没落盘的数据，所以三个文件必须作为一组 rename。
+ */
+function migrateLegacyDbFile(target: string): void {
+  if (target === LEGACY_DB_FILE || existsSync(target) || !existsSync(LEGACY_DB_FILE)) return;
+  for (const suffix of DB_SUFFIXES) {
+    if (existsSync(LEGACY_DB_FILE + suffix)) renameSync(LEGACY_DB_FILE + suffix, target + suffix);
+  }
+  console.log(`[config] 数据库已改名：${LEGACY_DB_PATH} → ${relative(WORKSPACE_ROOT, target)}`);
 }

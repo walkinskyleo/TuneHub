@@ -1,7 +1,7 @@
 // 只暴露窗口操作这几个口子给页面，别的什么都不给（contextIsolation 开着）。
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('tunebox', {
+contextBridge.exposeInMainWorld('tunehub', {
   isDesktop: true,
   platform: process.platform,
   minimize: () => ipcRenderer.send('win:minimize'),

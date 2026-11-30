@@ -3,8 +3,8 @@
     <div class="about-brand">
       <span class="about-mark"><IconMusic /></span>
       <div>
-        <div class="about-name">曲匣 <span class="about-en">TuneBox</span></div>
-        <div class="about-tag">一首歌，一只匣，母带歌词封面都回家</div>
+        <div class="about-name">曲径 <span class="about-en">TuneHub</span></div>
+        <div class="about-tag">曲径通幽，好歌归家</div>
       </div>
     </div>
 
@@ -22,7 +22,7 @@
         —— 文件越多，差距越大，常见情形是一个数量级的差别。
       </p>
       <p class="adv-metric">
-        本机全库 <b>2700+</b> 个文件、<b>666</b> 个作品：首次全量索引约 <b>4.5 秒</b>，之后每次改动的增量更新仅 <b>100–300 毫秒</b>。
+        首次全量索引的时间随文件量增长，之后每次改动只做增量更新，通常百毫秒级出结果。
       </p>
       <div class="adv-grid">
         <div class="adv">
@@ -43,7 +43,7 @@
           <span class="adv-ico"><IconStack /></span>
           <div>
             <b>资产自动归集</b>
-            <p>母带、分轨、歌词、封面、授权证明、工程文件按歌曲自动聚成一只「匣」，不靠记忆翻目录。</p>
+            <p>母带、分轨、歌词、封面、授权证明、工程文件按歌曲自动归集，不靠记忆翻目录。</p>
           </div>
         </div>
         <div class="adv">
@@ -80,7 +80,8 @@
     <dl class="about-list">
       <div><dt>技术栈</dt><dd>Vue 3 + Vite + Reka UI · Fastify + better-sqlite3 · music-metadata</dd></div>
       <div><dt>索引方式</dt><dd>只读扫描本地目录，按「资料库 › 分类 › 歌曲」的层级标记归集作品</dd></div>
-      <div><dt>数据位置</dt><dd><code>.data/musicianmanager.db</code>（SQLite），配置文件 <code>config.json</code></dd></div>
+      <div><dt>数据位置</dt><dd><code>.data/tunehub.db</code>（SQLite），配置文件 <code>config.json</code></dd></div>
+      <div><dt>许可</dt><dd>MIT · 可自由使用、修改、分发（含商业用途），保留版权与许可声明</dd></div>
       <div><dt>说明</dt><dd>本工具为个人本地音频库管理用途，不提供任何在线服务。</dd></div>
     </dl>
   </div>

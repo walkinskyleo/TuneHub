@@ -6,8 +6,8 @@
           <div class="side-inner">
             <router-link to="/" class="logo">
               <span class="logo-mark"><BrandMark /></span>
-              <span class="logo-name">曲匣</span>
-              <span class="logo-en">TuneBox</span>
+              <span class="logo-name">曲径</span>
+              <span class="logo-en">TuneHub</span>
             </router-link>
             <nav class="side-nav">
               <router-link to="/" class="nav-item"><span class="nav-ico"><IconMusic /></span>音乐库</router-link>
@@ -17,7 +17,7 @@
               <router-link to="/text" class="nav-item"><span class="nav-ico"><IconNotebook /></span>文本工作台</router-link>
               <router-link to="/settings" class="nav-item"><span class="nav-ico"><IconGear /></span>设置</router-link>
             </nav>
-            <div class="side-foot">一首歌，一只匣<br />母带歌词封面都回家</div>
+            <div class="side-foot">曲径通幽<br />好歌归家</div>
           </div>
         </ScrollArea>
       </aside>

@@ -1,17 +1,18 @@
 {
-  "name": "musicianmanager",
+  "name": "tunehub",
   "version": "0.1.0",
   "private": true,
-  "description": "音乐人本地文件管理系统 + 自媒体辅助管理",
+  "license": "MIT",
+  "description": "曲径 TuneHub · 音乐人本地文件管理系统 + 自媒体辅助管理",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/walkinskyleo/TuneBox.git"
+    "url": "git+https://github.com/walkinskyleo/TuneHub.git"
   },
   "type": "module",
   "scripts": {
-    "dev": "concurrently -n server,web -c blue,green \"pnpm --filter server dev\" \"pnpm --filter musician-manager-web dev\"",
-    "build:web": "pnpm --filter musician-manager-web build",
-    "typecheck": "pnpm --filter server typecheck && pnpm --filter musician-manager-web typecheck",
+    "dev": "concurrently -n server,web -c blue,green \"pnpm --filter server dev\" \"pnpm --filter tunehub-web dev\"",
+    "build:web": "pnpm --filter tunehub-web build",
+    "typecheck": "pnpm --filter server typecheck && pnpm --filter tunehub-web typecheck",
     "start": "pnpm --filter server start",
     "scan": "pnpm --filter server scan",
     "desktop": "node desktop/launch.mjs",

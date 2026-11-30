@@ -1,16 +1,13 @@
 import { ref, watch } from 'vue';
+import { PREF, readPref, writePref } from './storage';
 
 export type ThemeMode = 'light' | 'dark';
 
-const STORAGE_KEY = 'mm-theme';
+const STORAGE_KEY = PREF.theme;
 
 function preferred(): ThemeMode {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'light' || saved === 'dark') return saved;
-  } catch {
-    /* ignore */
-  }
+  const saved = readPref(STORAGE_KEY);
+  if (saved === 'light' || saved === 'dark') return saved;
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
@@ -24,11 +21,7 @@ apply(theme.value);
 
 watch(theme, (t) => {
   apply(t);
-  try {
-    localStorage.setItem(STORAGE_KEY, t);
-  } catch {
-    /* ignore */
-  }
+  writePref(STORAGE_KEY, t);
 });
 
 export function toggleTheme() {

@@ -1,17 +1,17 @@
-# 曲匣 TuneBox
+# 曲径 TuneHub
 
-[![CI](https://github.com/walkinskyleo/TuneBox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/walkinskyleo/TuneBox/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://github.com/walkinskyleo/TuneBox/blob/main/LICENSE)
+[![CI](https://github.com/walkinskyleo/TuneHub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/walkinskyleo/TuneHub/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/walkinskyleo/TuneHub/blob/main/LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A518-3c873a.svg)](https://nodejs.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-11-f69220.svg)](https://pnpm.io/)
 
-> 一首歌，一只匣，母带歌词封面都回家。
+> 曲径通幽，好歌归家。
 > 面向创作者的作品管理和灵感整理系统
 
 - 以作品组织内容，以颜色、标签检索，轻量预览。
 - 入库顺畅、自动生成缩略图
 
-定位：**音乐人本地文件管理系统 + 自媒体辅助管理**。以「文件夹管理」为核心——你自己的目录结构说了算，曲匣只负责把每首歌的母带、分轨、歌词、封面、授权、工程、笔记收进同一只「匣子」。
+定位：**音乐人本地文件管理系统 + 自媒体辅助管理**。以「文件夹管理」为核心——你自己的目录结构说了算，曲径只负责把每首歌的母带、分轨、歌词、封面、授权、工程、笔记归到同一个作品下。
 
 **默认只读索引，不移动、不改写你的原始文件。**
 
@@ -55,7 +55,7 @@
 ## 目录结构
 
 ```
-MusicianManager/
+TuneHub/
 ├── server/                  # Fastify 后端
 │   └── src/
 │       ├── core/            # 扫描、层级收集、聚合、SQLite、任务、配置
@@ -107,13 +107,13 @@ pnpm typecheck
 ```json
 {
   "port": 8787,
-  "dbPath": ".data/musicianmanager.db",
+  "dbPath": ".data/tunehub.db",
   "startup": { "autoScan": true, "disabledTasks": [] }
 }
 ```
 
 - `port`：HTTP 端口，改完需重启。
-- `dbPath`：SQLite 文件路径（相对仓库根）。
+- `dbPath`：SQLite 文件路径（相对仓库根）。旧版本（MusicianManager）留下的 `.data/musicianmanager.db` 会在首次启动时自动改名成 `.data/tunehub.db`，连同 `-wal` / `-shm` 一起搬，已标注的目录和手改过的作品字段不会丢。
 - `startup.autoScan`：启动检测发现变更时是否自动增量扫描（界面「任务」页可切换）。
 - `startup.disabledTasks`：要跳过的启动任务 id。
 
@@ -147,7 +147,7 @@ pnpm typecheck
 
 扫描入口只有一个：文件夹页右上角的「扫描…」按钮打开弹窗，在弹窗里选「增量 / 全量」并决定要不要「重读元数据」，确认后关闭弹窗、盖全屏等待并显示阶段进度。页面上不再并排放按钮和勾选框。
 
-遍历本身也是并发的（纯 IO 等待，串行跑没有收益）：同时展开 4 个子目录（`MM_DIR_CONCURRENCY`）、一个目录里同时 stat 16 个文件（`MM_STAT_CONCURRENCY`）。同一段时间窗内实测 289 个目录 / 1601 个文件：串行 178–191ms → 默认设置 70–99ms。音频元数据 6 路并发（`MM_META_CONCURRENCY`）、文本 8 路并发（`MM_TEXT_CONCURRENCY`）。
+遍历本身也是并发的（纯 IO 等待，串行跑没有收益）：同时展开 4 个子目录（`TH_DIR_CONCURRENCY`）、一个目录里同时 stat 16 个文件（`TH_STAT_CONCURRENCY`）。同一段时间窗内实测 289 个目录 / 1601 个文件：串行 178–191ms → 默认设置 70–99ms。音频元数据 6 路并发（`TH_META_CONCURRENCY`）、文本 8 路并发（`TH_TEXT_CONCURRENCY`）。
 
 变化判定：`(路径, 文件大小, mtime)` 三元组；作品的**分类**变了也算变（分类取自最近一层「分类」目录名，去序号）。标记/取消标记后会自动跑一次增量扫描，**标完即生效**（这一步目前是已知体验问题：单次打标会连带 3–4 个串行请求，见 `设计方案.md` §六 P0-6）。
 
@@ -177,7 +177,7 @@ pnpm typecheck
 - 表格里可直接改中文名、角色、可播放 / 可编辑 / 忽略，改动即时保存，重新扫描后生效
 - 内置类型只能「恢复默认」（编辑过也仍可恢复），自定义类型可以删除
 
-想看表本身：用 VS Code 的 SQLite Viewer 打开 `.data/musicianmanager.db`，选 `ext_types`。
+想看表本身：用 VS Code 的 SQLite Viewer 打开 `.data/tunehub.db`，选 `ext_types`。
 
 ## 设计规范
 
@@ -271,7 +271,7 @@ Select / Dialog / Tooltip / Popover 这类组件会把内容 `Teleport` 到 `bod
 // web/src/stores/player.ts
 export const usePlayerStore = defineStore('player', () => {
   const queue = ref<AssetRow[]>([]);
-  const mode = useStorage<PlayMode>('tunebox.player.mode', 'order');
+  const mode = useStorage<PlayMode>('tunehub.player.mode', 'order');
   function next(auto = false) { /* … */ }
   return { queue, mode, next };
 });
@@ -279,7 +279,7 @@ export const usePlayerStore = defineStore('player', () => {
 
 - 组件里 `const player = usePlayerStore()`，模板直接 `player.queue`、`player.volume`（store 会把 ref 自动解包，不要再 `.value`）。
 - **能丢的数据不持久化**：队列与当前曲目只存内存，刷新即清空——否则重启后会指向已删文件。
-- **用户偏好要持久化**：音量 / 静音 / 播放顺序用 `@vueuse/core` 的 `useStorage`，键名统一 `tunebox.<领域>.<字段>`（现有 `tunebox.player.volume` / `.muted` / `.mode`）。
+- **用户偏好要持久化**：音量 / 静音 / 播放顺序用 `@vueuse/core` 的 `useStorage`，键名统一 `tunehub.<领域>.<字段>`（现有 `tunehub.player.volume` / `.muted` / `.mode`）。
 - 组件里不再写模块级 `reactive` 单例；`createPinia()` 在 `web/src/main.ts` 挂载前注册。
 
 ### 七、耗时操作用全屏等待
@@ -307,7 +307,7 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 <PathPicker v-model:open="pickOpen" :start="current" :anywhere="pickMode === 'root'" @pick="onPick" />
 ```
 
-- 组件是 `components/PathPicker.vue`：盘符 / 主目录 / 已标记资料库作为快捷入口，面包屑 + 上一级导航，只列子目录，双击直接选中；`localStorage` 记住上次选的目录（`tunebox.picker.last`）。
+- 组件是 `components/PathPicker.vue`：盘符 / 主目录 / 已标记资料库作为快捷入口，面包屑 + 上一级导航，只列子目录，双击直接选中；`localStorage` 记住上次选的目录（`tunehub.picker.last`）。
 - 起点接口 `GET /api/fs/drives` 只回盘符、主目录与资料库列表，内容仍走 `GET /api/fs/list`。
 - **`anywhere`**：`GET /api/fs/list?anywhere=1` 放开「必须在资料库内」的校验。只有「添加资料库」这一种场景该用它——否则用户永远走不到资料库之外的目录，就没法把新目录加进来。它只读列目录，不写任何东西。
 - 文件夹页只接入两处：「本地」视图的「添加资料库目录…」（`anywhere`）与路径条上的「选择文件夹…」（限制在资料库内）。**不要**再加「粘一个绝对路径」的输入框。
@@ -374,4 +374,10 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 6. 兜底：监听只做提示与加速，永远保留手动/启动时的全量比对，避免漏事件导致索引漂移。
 
 **注意点**：网络盘/移动硬盘的 recursive watch 可能不触发；超大库（>10 万文件）建议只监听「歌曲」层的父目录。
+
+## 许可
+
+[MIT](LICENSE) © 2026 walkinskyleo
+
+可自由使用、修改、分发（含商业用途），保留版权与许可声明即可。第三方依赖各自遵循其原有协议（Vue / Fastify / Electron / better-sqlite3 等为 MIT，sharp 为 Apache-2.0）。
 

@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { PREF, readPref, writePref } from './storage';
 
 export interface AccentPreset {
   id: string;
@@ -15,15 +16,15 @@ export const ACCENTS: AccentPreset[] = [
   { id: 'amber', name: '琥珀', accent: '#f59e0b' },
 ];
 
-const KEY_ID = 'mm-accent';
-const KEY_HEX = 'mm-accent-hex';
+const KEY_ID = PREF.accentId;
+const KEY_HEX = PREF.accentHex;
 
 const DEFAULT_HEX = ACCENTS[0]?.accent ?? '#ec4141';
 
 /** 当前选中的预设 id（自定义时为 'custom'） */
-export const accentId = ref<string>(localStorage.getItem(KEY_ID) ?? 'red');
+export const accentId = ref<string>(readPref(KEY_ID) ?? 'red');
 /** 当前实际使用的主色 */
-export const accentHex = ref<string>(localStorage.getItem(KEY_HEX) ?? DEFAULT_HEX);
+export const accentHex = ref<string>(readPref(KEY_HEX) ?? DEFAULT_HEX);
 
 /** 把 #abc / #aabbcc / aabbcc 统一成 #aabbcc，非法返回 null */
 export function normalizeHex(input: string): string | null {
@@ -43,8 +44,8 @@ function applyHex(hex: string) {
 }
 
 function persist(id: string, hex: string) {
-  localStorage.setItem(KEY_ID, id);
-  localStorage.setItem(KEY_HEX, hex);
+  writePref(KEY_ID, id);
+  writePref(KEY_HEX, hex);
 }
 
 /** 选一个预设色 */

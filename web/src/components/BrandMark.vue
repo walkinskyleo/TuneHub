@@ -1,5 +1,5 @@
 <template>
-  <!-- 曲匣的唱片标记（iconamoon，用户指定），1em 跟随字号缩放，颜色跟随 currentColor -->
+  <!-- 曲径的唱片标记（iconamoon，用户指定），1em 跟随字号缩放，颜色跟随 currentColor -->
   <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false">
     <path
       fill="currentColor"

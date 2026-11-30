@@ -77,8 +77,8 @@ registerFileTypes(app, store);
 
 await app.listen({ port: cfg.port, host: '127.0.0.1' });
 const roots = libraryRoots(store);
-console.log(`✅ 曲匣 TuneBox 已启动: http://127.0.0.1:${cfg.port}`);
-console.log(`   一首歌，一只匣，母带歌词封面都回家`);
+console.log(`✅ 曲径 TuneHub 已启动: http://127.0.0.1:${cfg.port}`);
+console.log(`   曲径通幽，好歌归家`);
 console.log(`   资料库: ${roots.length ? roots.join(' | ') : '（未设置，去「文件夹」页标记根目录）'}`);
 console.log(`   数据库:   ${resolveDbPath(cfg.dbPath)}`);
 

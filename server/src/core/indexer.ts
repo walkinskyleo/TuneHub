@@ -15,15 +15,15 @@ const TEXT_MAX_CHARS = 200_000;
  *
  * 读元数据是「打开文件 + 读头部 + seek」的 IO 等待，单个文件 1–2ms（冷缓存时更久，
  * 13GB 母带还要被安全软件实时扫描），串行跑 565 个文件就是 1 秒起步。几路并发能把等待叠起来。
- * 不要开太大：机械盘/网络盘上并发过高反而更慢。可用 `MM_META_CONCURRENCY` 环境变量调。
+ * 不要开太大：机械盘/网络盘上并发过高反而更慢。可用 `TH_META_CONCURRENCY` 环境变量调。
  */
-const META_CONCURRENCY = Math.max(1, Number(process.env.MM_META_CONCURRENCY) || 6);
+const META_CONCURRENCY = concurrencyFromEnv('TH_META_CONCURRENCY', 6, 'MM_META_CONCURRENCY');
 
 /**
  * 读文本内容的并发数。464 个 0.6MB 的文件顺序 `readFileSync` 会占住事件循环，
  * 并发 async 读既快又让扫描期间其它请求能插进来。
  */
-const TEXT_CONCURRENCY = concurrencyFromEnv('MM_TEXT_CONCURRENCY', 8);
+const TEXT_CONCURRENCY = concurrencyFromEnv('TH_TEXT_CONCURRENCY', 8, 'MM_TEXT_CONCURRENCY');
 
 
 function decodeText(buf: Buffer): string {

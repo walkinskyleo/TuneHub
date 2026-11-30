@@ -10,14 +10,14 @@ import type { FolderLevel, IngestFile, WorkStatus } from './types.js';
  * 一个目录里最多同时 stat 多少个文件。
  * 1601 个文件串行 stat 约 340ms；16 路并发降到几十毫秒（stat 是纯 IO 等待）。
  */
-const STAT_CONCURRENCY = concurrencyFromEnv('MM_STAT_CONCURRENCY', 16);
+const STAT_CONCURRENCY = concurrencyFromEnv('TH_STAT_CONCURRENCY', 16, 'MM_STAT_CONCURRENCY');
 
 /**
  * 同时展开多少个子目录。
  * 遍历 289 个目录串行 `readdir` 约 130ms，而 readdir 同样是 IO 等待；
  * 4 路并发把兄弟目录的等待叠起来，实测降到 60–80ms。别开太大：机械盘上并发寻道会更慢。
  */
-const DIR_CONCURRENCY = concurrencyFromEnv('MM_DIR_CONCURRENCY', 4);
+const DIR_CONCURRENCY = concurrencyFromEnv('TH_DIR_CONCURRENCY', 4, 'MM_DIR_CONCURRENCY');
 
 
 const SKIP_DIRS = new Set([

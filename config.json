@@ -1,6 +1,6 @@
 {
   "port": 8787,
-  "dbPath": ".data/musicianmanager.db",
+  "dbPath": ".data/tunehub.db",
   "startup": {
     "autoScan": true,
     "prewarm": true,

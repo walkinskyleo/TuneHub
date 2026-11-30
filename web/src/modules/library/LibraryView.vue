@@ -10,7 +10,7 @@
     </div>
 
     <div class="toolbar">
-      <UiSearchInput v-model="q" size="sm" placeholder="搜索作品名 / 音乐人…" @update:model-value="load" />
+      <UiSearchInput v-model="q" size="sm" placeholder="搜索作品名 / 音乐人…" @update:model-value="loadDebounced" />
       <UiSelect v-model="artist" :options="artistOptions" aria-label="音乐人" @update:model-value="load" />
       <TabsRoot v-model="status" @update:model-value="load">
         <UiTabsList aria-label="分类筛选">
@@ -80,11 +80,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watchEffect } from 'vue';
 import { TabsRoot, ToggleGroupItem, ToggleGroupRoot, type AcceptableValue } from 'reka-ui';
-import { useEventListener, useResizeObserver, useVirtualList } from '@vueuse/core';
+import { useDebounceFn, useEventListener, useResizeObserver, useVirtualList } from '@vueuse/core';
 import IconMusic from '~icons/ph/music-notes';
 import IconGrid from '~icons/ph/squares-four';
 import IconList from '~icons/ph/list-dashes';
 import { api, type Stats, type WorkRow } from '../../api';
+import { PREF, readPref, writePref } from '../../storage';
 import { fmtDuration } from '../../utils';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiEmpty from '../../components/ui/UiEmpty.vue';
@@ -93,9 +94,9 @@ import UiSelect from '../../components/ui/UiSelect.vue';
 import UiTabsList from '../../components/ui/UiTabsList.vue';
 import UiTabsTrigger from '../../components/ui/UiTabsTrigger.vue';
 
-const VIEW_KEY = 'mm-lib-view';
+const VIEW_KEY = PREF.libraryView;
 function readView(): 'grid' | 'list' {
-  const v = localStorage.getItem(VIEW_KEY);
+  const v = readPref(VIEW_KEY);
   return v === 'list' ? 'list' : 'grid';
 }
 
@@ -115,7 +116,7 @@ const view = ref<'grid' | 'list'>(readView());
 function setView(v: AcceptableValue) {
   if (v === 'grid' || v === 'list') {
     view.value = v;
-    localStorage.setItem(VIEW_KEY, v);
+    writePref(VIEW_KEY, v);
   }
 }
 const q = ref('');
@@ -233,15 +234,22 @@ watchEffect(() => {
   if (el) el.scrollTop = 0;
 });
 
+/** 请求序号：只认最后一次发出的请求，避免慢请求盖掉新结果（打字/切筛选时常见） */
+let loadSeq = 0;
 async function load() {
-  works.value = (await api.works({ q: q.value, artist: artistQuery(), status: statusQuery() })).items;
+  const seq = ++loadSeq;
+  const items = (await api.works({ q: q.value, artist: artistQuery(), status: statusQuery() })).items;
+  if (seq === loadSeq) works.value = items;
 }
+/** 搜索框逐字输入：250ms 静默后才查，别让每个按键都打一次库 */
+const loadDebounced = useDebounceFn(load, 250);
 
 onMounted(async () => {
-  artists.value = await api.artists();
-  stats.value = await api.stats();
+  const [a, s, opts] = await Promise.all([api.artists(), api.stats(), api.workOptions()]);
+  artists.value = a;
+  stats.value = s;
   // 状态不再是内置枚举：标签只列「库里已经出现过的值」，由用户自己命名
-  statuses.value = (await api.workOptions()).statuses;
+  statuses.value = opts.statuses;
   await load();
 });
 </script>

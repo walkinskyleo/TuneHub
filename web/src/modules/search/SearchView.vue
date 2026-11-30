@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, type TextHit, type WorkRow } from '../../api';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
@@ -37,14 +37,20 @@ const route = useRoute();
 const q = ref('');
 const result = ref<{ works: WorkRow[]; textHits: TextHit[] } | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;
+let seq = 0;
 
 function run() {
   clearTimeout(timer);
   timer = setTimeout(async () => {
+    const my = ++seq;
     const v = q.value.trim();
-    result.value = v ? await api.search(v) : null;
+    const res = v ? await api.search(v) : null;
+    // 只认最后一次查询：慢请求返回时用户可能已经改了词
+    if (my === seq) result.value = res;
   }, 250);
 }
+
+onBeforeUnmount(() => clearTimeout(timer));
 
 onMounted(() => {
   const initial = typeof route.query.q === 'string' ? route.query.q : '';

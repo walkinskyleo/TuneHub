@@ -54,7 +54,7 @@
 
     <div class="local" v-if="atLocal">
       <div class="local-head">
-        <span class="local-tip">这里是「本地」：曲匣看到的全部资料库目录。想再管一个文件夹，把它添进来即可。</span>
+        <span class="local-tip">这里是「本地」：曲径看到的全部资料库目录。想再管一个文件夹，把它添进来即可。</span>
         <UiButton size="sm" :disabled="scanning" @click="openPicker('root')">
           <IconPick /><span>添加资料库目录…</span>
         </UiButton>
@@ -67,7 +67,7 @@
           <span class="rpath">{{ r.path }}</span>
           <span class="acts" @click.stop>
             <UiButton size="xs" @click="go(r.path)">打开</UiButton>
-            <UiButton size="xs" variant="ghost" title="从曲匣里移出（不动磁盘上的文件）" @click="removeRoot(r.path)">
+            <UiButton size="xs" variant="ghost" title="从曲径里移出（不动磁盘上的文件）" @click="removeRoot(r.path)">
               移出
             </UiButton>
           </span>
@@ -396,9 +396,9 @@ async function addRoot(path: string) {
   }
 }
 
-/** 从曲匣移出资料库目录（不动磁盘文件）；当前正在看它时回到本地 */
+/** 从曲径移出资料库目录（不动磁盘文件）；当前正在看它时回到本地 */
 async function removeRoot(path: string) {
-  if (!window.confirm(`从曲匣移出「${path}」？\n只会取消登记，磁盘上的文件不会被删除。`)) return;
+  if (!window.confirm(`从曲径移出「${path}」？\n只会取消登记，磁盘上的文件不会被删除。`)) return;
   try {
     await api.untag(path);
     if (isUnder(current.value, path)) {

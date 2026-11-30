@@ -1,5 +1,5 @@
 /**
- * 曲匣 TuneBox 桌面外壳的启动器（`pnpm desktop` / `pnpm desktop:dev` 都走这里）。
+ * 曲径 TuneHub 桌面外壳的启动器（`pnpm desktop` / `pnpm desktop:dev` 都走这里）。
  *
  * 直接用 `electron desktop/main.cjs` 有两个坑，都是「在别的 Electron 应用里起窗口」
  * 这个场景带来的，跟项目代码无关：

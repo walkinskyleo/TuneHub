@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import { useStorage } from '@vueuse/core';
 import type { AssetRow } from '../api';
+import { PREF, prefStorage } from '../storage';
 
 export interface PlayContext {
   title?: string | null;
@@ -34,9 +35,9 @@ export const usePlayerStore = defineStore('player', () => {
   const artist = ref<string | null>(null);
   const coverAssetId = ref<number | null>(null);
 
-  const mode = useStorage<PlayMode>('tunebox.player.mode', 'order');
-  const volume = useStorage<number>('tunebox.player.volume', 1);
-  const muted = useStorage<boolean>('tunebox.player.muted', false);
+  const mode = useStorage<PlayMode>(PREF.playerMode, 'order', prefStorage);
+  const volume = useStorage<number>(PREF.playerVolume, 1, prefStorage);
+  const muted = useStorage<boolean>(PREF.playerMuted, false, prefStorage);
 
   const visible = computed(() => !!current.value || queue.value.length > 0);
   const volPct = computed(() => `${Math.round(volume.value * 100)}%`);
