@@ -1,3 +1,39 @@
+export type TagTone = 'default' | 'accent' | 'info' | 'success' | 'warn' | 'danger';
+
+export interface TagCategory {
+  id: number;
+  name: string;
+  tone: TagTone;
+  sort: number;
+  /** 该分类下的标签数量 */
+  count: number;
+}
+
+export interface TagRef {
+  id: number;
+  name: string;
+  categoryId: number | null;
+}
+
+export interface Tag extends TagRef {
+  /** 使用该标签的作品数量 */
+  count: number;
+}
+
+export interface TagsData {
+  categories: TagCategory[];
+  tags: Tag[];
+}
+
+export interface RestoreTagsResult extends TagsData {
+  ok: true;
+  categoriesAdded: number;
+  categoriesAdopted: number;
+  tagsAdded: number;
+  tagsAdopted: number;
+  tagsMoved: number;
+}
+
 export interface WorkRow {
   id: number;
   artist: string | null;
@@ -12,6 +48,7 @@ export interface WorkRow {
   cover_asset_id: number | null;
   total_duration: number | null;
   updated_at: string;
+  tags: TagRef[];
 }
 
 /** 作品上允许用户手改的字段 */
@@ -43,6 +80,18 @@ export interface AssetRow {
   codec: string | null;
   channels: number | null;
   text_content: string | null;
+}
+
+export type WorkDetail = WorkRow & { assets: AssetRow[] };
+
+/** 单作品重扫的返回：同步等待队列排空，work 为扫描后的最新数据（目录消失时为 null）。 */
+export interface WorkScanResult {
+  ok: true;
+  work: WorkDetail | null;
+  removed: boolean;
+  errors: number;
+  durationMs: number;
+  scannedAt: string;
 }
 
 export type TextAsset = AssetRow & { work_title: string | null };
@@ -128,6 +177,8 @@ export interface FsList {
   roots: string[];
   /** 一个资料库都还没标记时的引导浏览（服务端放开路径限制） */
   bootstrap: boolean;
+  /** 当前目录就是一部作品（song 标记）时的作品 id，否则 null */
+  workId: number | null;
   entries: FsEntry[];
 }
 
@@ -298,7 +349,15 @@ export const api = {
     return fetch(`/api/works?${p.toString()}`).then((r) => j<{ total: number; items: WorkRow[] }>(r));
   },
   work(id: number) {
-    return fetch(`/api/works/${id}`).then((r) => j<WorkRow & { assets: AssetRow[] }>(r));
+    return fetch(`/api/works/${id}`).then((r) => j<WorkDetail>(r));
+  },
+  /** 只重扫当前作品目录及所有子目录，更新文件清单与音频属性 */
+  rescanWork(id: number) {
+    return fetch(`/api/works/${id}/scan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }).then((r) => j<WorkScanResult>(r));
   },
   /** 改作品：只传要改的字段；空字符串表示清空该字段 */
   updateWork(id: number, patch: WorkPatch) {
@@ -307,6 +366,61 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     }).then((r) => j<{ ok: true; work: WorkRow }>(r));
+  },
+  /** 全部标签定义（分类 + 标签 + 使用计数）。 */
+  tags() {
+    return fetch('/api/tags').then((r) => j<TagsData>(r));
+  },
+  createTagCategory(body: { name: string; tone?: TagTone }) {
+    return fetch('/api/tag-categories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ ok: true; item: TagCategory }>(r));
+  },
+  updateTagCategory(id: number, body: { name?: string; tone?: TagTone; sort?: number }) {
+    return fetch(`/api/tag-categories/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ ok: true; item: TagCategory }>(r));
+  },
+  deleteTagCategory(id: number) {
+    return fetch(`/api/tag-categories/${id}`, { method: 'DELETE' }).then((r) =>
+      j<{ ok: true; movedTags: number }>(r),
+    );
+  },
+  createTag(body: { name: string; categoryId?: number | null }) {
+    return fetch('/api/tags', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ ok: true; item: Tag }>(r));
+  },
+  updateTag(id: number, body: { name?: string; categoryId?: number | null }) {
+    return fetch(`/api/tags/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ ok: true; item: Tag }>(r));
+  },
+  deleteTag(id: number) {
+    return fetch(`/api/tags/${id}`, { method: 'DELETE' }).then((r) => j<{ ok: true }>(r));
+  },
+  restoreDefaultTags() {
+    return fetch('/api/tags/restore-defaults', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }).then((r) => j<RestoreTagsResult>(r));
+  },
+  /** 整体替换作品标签，返回最新标签。 */
+  setWorkTags(id: number, tagIds: number[]) {
+    return fetch(`/api/works/${id}/tags`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tagIds }),
+    }).then((r) => j<{ ok: true; tags: TagRef[] }>(r));
   },
   workOptions() {
     return fetch('/api/works/options').then((r) => j<WorkOptions>(r));

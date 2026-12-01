@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AppConfig, StartupConfig } from '../core/config.js';
 import { saveConfig } from '../core/config.js';
 import type { Store } from '../core/db.js';
-import { isScanRunning, scanAndIndexByTags, scanIncremental, scanProgress } from '../core/indexer.js';
+import { getIndexEngine } from '../core/engine.js';
 import type { Prewarmer } from '../core/prewarm.js';
 import { libraryRoots } from '../core/roots.js';
 
@@ -38,28 +38,53 @@ export function registerSystem(app: FastifyInstance, store: Store, cfg: AppConfi
     };
   });
 
-  /**
-   * 扫描进度。界面在扫描期间轮询它，把「卡在哪一步」显示在遮罩里。
-   * 只读、几十字节，单线程服务端上可以随便打（扫描本身在同步写库阶段仍会阻塞它）。
-   */
-  app.get('/api/scan/progress', async () => scanProgress());
+  /** 扫描进度：映射调度队列的进度，界面轮询它显示「卡在哪一步」。 */
+  app.get('/api/scan/progress', async () => {
+    const st = getIndexEngine()?.status();
+    const running = !!st?.queue?.running;
+    return {
+      phase: running ? ('write' as const) : ('done' as const),
+      done: st?.progress?.done ?? 0,
+      total: st?.progress?.total ?? 0,
+      elapsedMs: 0,
+      running,
+    };
+  });
 
-  app.post('/api/scan', async (req, reply) => {
+  /**
+   * 扫描：全量 = scope:all（重建），增量 = 重算被标记目录（文件级变化由 watcher 负责）。
+   * 现有界面（ScanDialog / 设置页 / 标记后自动刷新）仍调这两个接口，语义不变。
+   */
+  app.post('/api/scan', async (req) => {
     const body = (req.body || {}) as { mode?: unknown; reparseAudio?: unknown };
     const mode = body.mode === 'full' ? 'full' : 'incremental';
-    // 并发扫描只会互相拖死（同一个库、单线程），直接拒绝第二个
-    if (isScanRunning()) {
-      return reply.code(409).send({ error: '扫描正在进行，请等它结束' });
+    const reparseAudio = body.reparseAudio === true;
+    const startedAt = Date.now();
+
+    const engine = getIndexEngine();
+    if (engine) {
+      if (mode === 'full' || reparseAudio) engine.rebuild({ reparseAudio });
+      else engine.syncRoots();
+      await engine.drain();
     }
-    const opts = { reparseAudio: body.reparseAudio === true };
-    const roots = libraryRoots(store);
-    const levels = store.folderMap();
-    const res =
-      mode === 'full'
-        ? await scanAndIndexByTags(store, roots, levels, opts)
-        : await scanIncremental(store, roots, levels, opts);
-    // 扫描会带来新封面：顺手在后台把缩略图补上（预热自己是低优先级的，不会卡住这次响应）
     if (cfg.startup.prewarm !== false) prewarm?.start();
-    return res;
+
+    const stats = store.stats();
+    const audioWithMeta = (
+      store.db.prepare('SELECT COUNT(*) AS n FROM assets WHERE duration IS NOT NULL').get() as { n: number }
+    ).n;
+    const st = engine?.status();
+    return {
+      rootsScanned: libraryRoots(store),
+      files: stats.assets,
+      works: stats.works,
+      audioWithMeta,
+      textIndexed: stats.textAssets,
+      errors: st?.queue?.lastErrors.length ?? 0,
+      durationMs: Date.now() - startedAt,
+      scannedAt: new Date().toISOString(),
+      mode,
+      conflicts: st?.conflicts ?? 0,
+    };
   });
 }

@@ -1,16 +1,46 @@
 import type { FastifyInstance } from 'fastify';
-import { EDITABLE_WORK_FIELDS, type Store, type WorkPatch } from '../core/db.js';
+import { EDITABLE_WORK_FIELDS, type Store, type WorkPatch, type WorksSort } from '../core/db.js';
+import { getIndexEngine } from '../core/engine.js';
+import { statusForWork } from '../core/queue.js';
 
 const MAX_FIELD_LEN = 200;
 
 export function registerLibrary(app: FastifyInstance, store: Store) {
   app.get('/api/works', async (req) => {
-    const q = req.query as Record<string, string | undefined>;
-    const limit = Math.min(parseInt(q.limit || '500', 10) || 500, 2000);
-    const offset = parseInt(q.offset || '0', 10) || 0;
+    const q = req.query as Record<string, string | string[] | undefined>;
+    const limit = Math.min(parseInt(String(q.limit || '500'), 10) || 500, 2000);
+    const offset = parseInt(String(q.offset || '0'), 10) || 0;
+    const text = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+    const sortRaw = text(q.sort);
+    const sort: WorksSort =
+      sortRaw === 'name' || sortRaw === 'created' || sortRaw === 'assets' ? sortRaw : 'updated';
+    const rawTags = q.tag === undefined ? [] : Array.isArray(q.tag) ? q.tag : [q.tag];
+    const tags = [
+      ...new Set(
+        rawTags
+          .flatMap((v) => String(v).split(','))
+          .map((v) => Number(v))
+          .filter((v) => Number.isInteger(v) && v > 0),
+      ),
+    ];
     return {
-      total: store.countWorks({ q: q.q, artist: q.artist, status: q.status, platform: q.platform }),
-      items: store.listWorks({ q: q.q, artist: q.artist, status: q.status, platform: q.platform, limit, offset }),
+      total: store.countWorks({
+        q: text(q.q),
+        artist: text(q.artist),
+        status: text(q.status),
+        platform: text(q.platform),
+        tags,
+      }),
+      items: store.listWorks({
+        q: text(q.q),
+        artist: text(q.artist),
+        status: text(q.status),
+        platform: text(q.platform),
+        tags,
+        sort,
+        limit,
+        offset,
+      }),
     };
   });
 
@@ -21,6 +51,60 @@ export function registerLibrary(app: FastifyInstance, store: Store) {
     const w = store.getWork(Number((req.params as { id: string }).id));
     if (!w) return reply.code(404).send({ error: 'not found' });
     return w;
+  });
+
+  /**
+   * 只重扫当前作品目录（含所有未标记子目录）。
+   *
+   * 用 `tree` 而不是 `work`：tree 会走 enrich，重新读取新增/变化音频的元数据与文本；
+   * `work` 只换文件清单，会把资产属性写成 null。
+   * 同步等待队列排空后再返回，前端拿到的是扫描后的最新作品。
+   */
+  app.post('/api/works/:id/scan', async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id <= 0) return reply.code(400).send({ error: 'bad id' });
+
+    const work = store.getWork(id);
+    if (!work) return reply.code(404).send({ error: 'not found' });
+    const folderPath = work.folder_path ?? work.work_key;
+    if (!folderPath) return reply.code(400).send({ error: '作品没有目录' });
+
+    const engine = getIndexEngine();
+    if (!engine) return reply.code(503).send({ error: '索引引擎尚未启动' });
+
+    const startedAt = Date.now();
+    engine.enqueue([
+      { kind: 'tree', dir: folderPath, status: statusForWork(folderPath, store.folderMap()) },
+    ]);
+    await engine.drain();
+
+    const fresh = store.getWork(id);
+    return {
+      ok: true,
+      work: fresh,
+      removed: fresh === null,
+      errors: engine.status().queue?.lastErrors.length ?? 0,
+      durationMs: Date.now() - startedAt,
+      scannedAt: new Date().toISOString(),
+    };
+  });
+
+  /** 整体替换作品标签（前端每次勾选/取消都提交完整集合）。 */
+  app.put('/api/works/:id/tags', async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id <= 0) return reply.code(400).send({ error: 'bad id' });
+    const body = (req.body ?? {}) as { tagIds?: unknown };
+    if (!Array.isArray(body.tagIds) || body.tagIds.some((v) => !Number.isInteger(v) || (v as number) <= 0)) {
+      return reply.code(400).send({ error: 'tagIds 必须是正整数数组' });
+    }
+    try {
+      const tags = store.setWorkTags(id, body.tagIds as number[]);
+      if (!tags) return reply.code(404).send({ error: 'not found' });
+      return { ok: true, tags };
+    } catch (e) {
+      if (e instanceof Error && e.message === 'tag not found') return reply.code(400).send({ error: '标签不存在' });
+      throw e;
+    }
   });
 
   /**

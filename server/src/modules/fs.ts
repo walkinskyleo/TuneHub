@@ -72,7 +72,16 @@ export function registerFs(app: FastifyInstance, store: Store) {
 
     const parent = dirname(target);
     const parentAllowed = parent !== target && (bootstrap || anywhere || withinAnyRoot(parent, roots));
-    return { path: target, parent: parentAllowed ? parent : null, roots, bootstrap, anywhere, entries: items };
+    return {
+      path: target,
+      parent: parentAllowed ? parent : null,
+      roots,
+      bootstrap,
+      anywhere,
+      // 当前目录本身就是一部作品时（song 标记），给前端直接取详情用
+      workId: store.workIdByFolder(target),
+      entries: items,
+    };
   });
 
   /**

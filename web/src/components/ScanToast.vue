@@ -46,7 +46,7 @@ onBeforeUnmount(clearTimer);
   position: fixed;
   top: 76px;
   right: 28px;
-  z-index: 45;
+  z-index: var(--z-toast);
   display: flex;
   align-items: center;
   gap: 10px;

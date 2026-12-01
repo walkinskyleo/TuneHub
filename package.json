@@ -14,7 +14,8 @@
     "build:web": "pnpm --filter tunehub-web build",
     "typecheck": "pnpm --filter server typecheck && pnpm --filter tunehub-web typecheck",
     "start": "pnpm --filter server start",
-    "scan": "pnpm --filter server scan",
+    "diff": "pnpm --filter server diff",
+    "test": "pnpm --filter server test",
     "desktop": "node desktop/launch.mjs",
     "desktop:dev": "node desktop/launch.mjs --dev",
     "icons": "node desktop/launch.mjs desktop/build/make-icons.cjs"

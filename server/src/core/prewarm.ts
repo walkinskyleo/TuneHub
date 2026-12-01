@@ -1,5 +1,5 @@
 import type { Store } from './db.js';
-import { isScanRunning } from './indexer.js';
+import { isIndexing } from './engine.js';
 import { IMAGE_EXTS, type ThumbCache } from './thumbs.js';
 
 /**
@@ -132,7 +132,7 @@ export class Prewarmer {
     for (;;) {
       if (this.stopFlag) break;
       // 扫描写库时整个进程都很忙，等它结束再继续
-      if (isScanRunning()) {
+      if (isIndexing()) {
         await sleep(IDLE_POLL_MS * 2);
         continue;
       }

@@ -1,5 +1,5 @@
 <template>
-  <section class="page" :class="{ 'has-batch': selCount > 0 }">
+  <section class="page folders-page">
     <ScanToast :result="scanResult" @close="scanResult = null">
       {{ scanResult?.mode === 'full' ? '全量扫描完成' : '增量扫描完成' }}：作品
       <b>{{ scanResult?.works }}</b> · 文件 <b>{{ scanResult?.files }}</b>
@@ -11,194 +11,270 @@
       <span class="dim">（{{ scanResult?.durationMs }}ms）</span>
     </ScanToast>
 
-    <div class="pathrow">
-      <div class="pathbar">
-        <UiIconButton
-          label="上一级"
-          size="sm"
-          ghost
-          :disabled="!current || !list?.parent"
-          @click="list?.parent && go(list.parent)"
-        >
-          <IconUp />
-        </UiIconButton>
-        <nav class="crumbs">
-          <template v-for="(seg, i) in crumbs" :key="seg.path || 'local'">
-            <span class="cr" :class="{ last: i === crumbs.length - 1, home: !seg.path }" @click="go(seg.path)">
-              <IconHome v-if="!seg.path" class="cr-ico" />{{ seg.name }}
-            </span>
-            <span class="sl" v-if="i < crumbs.length - 1">/</span>
-          </template>
-        </nav>
-      </div>
-      <UiButton
-        class="scan-btn"
-        size="sm"
-        variant="primary"
-        :disabled="scanning"
-        title="增量 / 全量 / 重读元数据"
-        @click="scanOpen = true"
-      >
-        <IconScan /><span>扫描…</span>
-      </UiButton>
-    </div>
-
-    <div class="batch-bar" v-if="selCount > 0 && !atLocal" :style="batchStyle">
-      <span class="dim">已选 <b class="sel-n">{{ selCount }}</b> 项</span>
-      <UiButton size="sm" :disabled="scanning" @click="batchSet('category')">标为分类</UiButton>
-      <UiButton size="sm" :disabled="scanning" @click="batchSet('song')">标为歌曲</UiButton>
-      <UiButton size="sm" :disabled="scanning" @click="batchSet('sub')">标为素材</UiButton>
-      <UiButton size="sm" :disabled="scanning" @click="batchSet('unmarked')">取消标记</UiButton>
-      <UiButton size="sm" variant="ghost" @click="clearSel">清空选择</UiButton>
-    </div>
-
-    <div class="local" v-if="atLocal">
-      <div class="local-head">
-        <span class="local-tip">这里是「本地」：曲径看到的全部资料库目录。想再管一个文件夹，把它添进来即可。</span>
-        <UiButton size="sm" :disabled="scanning" @click="openPicker('root')">
-          <IconPick /><span>添加资料库目录…</span>
-        </UiButton>
-      </div>
-
-      <div class="list" v-if="roots.length">
-        <div v-for="r in roots" :key="r.path" class="row dir" :title="r.path" @click="go(r.path)">
-          <span class="ico is-dir"><IconFolder /></span>
-          <span class="name">{{ shortPath(r.path) }}</span>
-          <span class="rpath">{{ r.path }}</span>
-          <span class="acts" @click.stop>
-            <UiButton size="xs" @click="go(r.path)">打开</UiButton>
-            <UiButton size="xs" variant="ghost" title="从曲径里移出（不动磁盘上的文件）" @click="removeRoot(r.path)">
-              移出
-            </UiButton>
-          </span>
-        </div>
-      </div>
-
-      <UiEmpty v-else>
-        <template #icon><IconFolder class="ui-empty-ico" /></template>
-        <span>还没有资料库目录。点右上角「添加资料库目录…」，选一个装着作品的文件夹。</span>
-      </UiEmpty>
-
-      <!-- 标在资料库之外的标记：扫描走不到，标了也只显示一个 chip -->
-      <div class="warn" v-if="orphans.length">
-        <div class="warn-head">
-          <IconWarn />
-          <span>
-            有 <b>{{ orphans.length }}</b> 个标记不在任何资料库里，扫描不会走到它们。
-          </span>
-        </div>
-        <div class="warn-row" v-for="o in orphans" :key="o.path">
-          <span class="warn-lv" :class="'lv-' + o.level">{{ levelShort(o.level) }}</span>
-          <span class="warn-p" :title="o.path">{{ o.path }}</span>
-          <span class="acts" @click.stop>
-            <UiButton size="xs" variant="ghost" title="把这个目录设为资料库，它就会被扫描" @click="adoptOrphan(o.path)">
-              设为资料库
-            </UiButton>
-            <UiButton size="xs" variant="ghost" @click="unmark(o.path)">移出</UiButton>
-          </span>
-        </div>
-      </div>
-    </div>
-
-    <div class="toolbar" v-if="list && dirsInView.length">
-      <label class="allsel">
-        <UiCheckbox size="sm" :model-value="allSelected" aria-label="全选当前目录" @update:model-value="toggleAll" />
-        <span class="cnt">
-          {{ dirsInView.length }} 个文件夹<template v-if="fileCount"> · {{ fileCount }} 个文件</template>
-        </span>
-      </label>
-
-      <div class="levels" role="note" aria-label="层级图例">
-        <span class="lvchip lv-root" title="你添进来的文件夹，可以有多个"><i class="dot"></i>资料库</span>
-        <span class="lvchip lv-category" title="分组文件夹，如「已发布」"><i class="dot"></i>分类</span>
-        <span class="lvchip lv-song" title="一首歌一个文件夹"><i class="dot"></i>歌曲</span>
-        <span class="lvchip lv-sub" title="歌里的歌词、封面、分轨、工程"><i class="dot"></i>素材</span>
-      </div>
-
-      <div class="filter">
-        <UiSearchInput v-model="filter" size="sm" placeholder="筛选当前目录" />
-      </div>
-    </div>
-
-    <!-- 当前就在一个分类目录里：告诉用户还差多少「歌曲」标记 -->
-    <div class="notice" v-if="catHere && catCandidates.length">
-      <IconWarn />
-      <span>
-        这个分类下有 <b>{{ catCandidates.length }}</b> 个目录含音频，但还没标成「歌曲」——它们在音乐库里看不到。
-      </span>
-      <UiButton size="xs" :disabled="scanning" @click="markAllSongs">全部标为歌曲</UiButton>
-    </div>
-
-    <div class="list" v-if="list">
-      <div
-        v-for="e in visible"
-        :key="e.path"
-        class="row"
-        :class="{ sel: selected.has(e.path), dir: e.isDir }"
-        @click="e.isDir && go(e.path)"
-      >
-        <UiCheckbox
-          v-if="e.isDir"
-          size="sm"
-          :model-value="selected.has(e.path)"
-          @click.stop
-          @update:model-value="(v) => toggleSel(e.path, v)"
-        />
-        <span v-else class="cb-sp"></span>
-
-        <span class="ico" :class="{ 'is-dir': e.isDir }">
-          <component :is="e.isDir ? IconFolder : IconFile" />
-        </span>
-        <span class="name" :title="e.name">{{ e.name }}</span>
-        <span v-if="!e.isDir" class="size">{{ fmtSize(e.size) }}</span>
-
-        <template v-if="e.isDir">
-          <span class="lvl" :class="'lv-' + (e.level || 'unmarked')">
-            <i class="dot"></i>{{ levelShort(e.level) }}
-          </span>
-
-          <span
-            class="cat-st"
-            v-if="e.level === 'category' && catStats[e.path]"
-            :class="{ warn: catStats[e.path].works === 0 && catStats[e.path].songCandidates > 0 }"
-            :title="
-              catStats[e.path].songCandidates
-                ? '这个分类下有 ' + catStats[e.path].songCandidates + ' 个目录还没标成「歌曲」'
-                : '这个分类下已经都标好了'
-            "
-          >
-            {{ catStats[e.path].works }} 首<template v-if="catStats[e.path].songCandidates">
-              · {{ catStats[e.path].songCandidates }} 疑似</template
+    <div class="folders-split-shell">
+    <SplitterGroup class="folders-split" direction="horizontal">
+      <SplitterPanel :default-size="62" :min-size="38" class="folders-list-pane">
+        <div class="pathrow">
+          <div class="pathbar">
+            <UiIconButton
+              label="上一级"
+              size="sm"
+              ghost
+              :disabled="!current || !list?.parent"
+              @click="list?.parent && go(list.parent)"
             >
-          </span>
-
-          <span
-            class="sug"
-            v-if="e.level === 'unmarked' && suggestionMap[e.path]"
-            :title="suggestionMap[e.path].reason"
-            @click.stop="markPath(e.path, suggestionMap[e.path].kind === 'song' ? 'song' : 'category')"
+              <IconUp />
+            </UiIconButton>
+            <nav class="crumbs">
+              <template v-for="(seg, i) in crumbs" :key="seg.path || 'local'">
+                <span class="cr" :class="{ last: i === crumbs.length - 1, home: !seg.path }" @click="go(seg.path)">
+                  <IconHome v-if="!seg.path" class="cr-ico" />{{ seg.name }}
+                </span>
+                <span class="sl" v-if="i < crumbs.length - 1">/</span>
+              </template>
+            </nav>
+          </div>
+          <UiButton
+            class="scan-btn"
+            size="sm"
+            variant="primary"
+            :disabled="scanning"
+            title="增量 / 全量 / 重读元数据"
+            @click="scanOpen = true"
           >
-            疑似{{ suggestionMap[e.path].kind === 'song' ? '歌曲' : '分类' }}
-          </span>
+            <IconScan /><span>扫描…</span>
+          </UiButton>
+        </div>
 
-          <span class="acts" @click.stop>
-            <router-link v-if="e.workId" :to="`/work/${e.workId}`" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" title="查看作品">
-              <IconEye />
-            </router-link>
-            <template v-if="e.level === 'unmarked'">
-              <UiButton size="xs" variant="ghost" title="标为分类" @click="markPath(e.path, 'category')">分类</UiButton>
-              <UiButton size="xs" variant="ghost" title="标为歌曲" @click="markPath(e.path, 'song')">歌曲</UiButton>
-              <UiButton size="xs" variant="ghost" title="标为素材" @click="markPath(e.path, 'sub')">素材</UiButton>
-            </template>
-            <UiButton v-else size="xs" variant="ghost" @click="unmark(e.path)">取消标记</UiButton>
+        <div class="batch-bar" v-if="selCount > 0 && !atLocal && !locked">
+          <span class="dim">已选 <b class="sel-n">{{ selCount }}</b> 项</span>
+          <UiButton size="sm" :disabled="scanning" @click="batchSet('category')">标为分类</UiButton>
+          <UiButton size="sm" :disabled="scanning" @click="batchSet('song')">标为歌曲</UiButton>
+          <UiButton size="sm" :disabled="scanning" @click="batchSet('sub')">标为素材</UiButton>
+          <UiButton size="sm" :disabled="scanning" @click="batchSet('unmarked')">取消标记</UiButton>
+          <UiButton size="sm" variant="ghost" @click="clearSel">清空选择</UiButton>
+        </div>
+
+        <template v-if="virtualMode">
+          <div class="toolbar" v-if="dirsInView.length">
+        <label class="allsel">
+          <UiCheckbox
+            v-if="!locked"
+            size="sm"
+            :model-value="allSelected"
+            aria-label="全选当前目录"
+            @update:model-value="toggleAll"
+          />
+          <span class="cnt">
+            {{ dirsInView.length }} 个文件夹<template v-if="fileCount"> · {{ fileCount }} 个文件</template>
           </span>
-        </template>
+        </label>
+
+        <div class="levels" role="note" aria-label="层级图例">
+          <span class="lvchip lv-root" title="你添进来的文件夹，可以有多个"><i class="dot"></i>资料库</span>
+          <span class="lvchip lv-category" title="分组文件夹，如「已发布」"><i class="dot"></i>分类</span>
+          <span class="lvchip lv-song" title="一首歌一个文件夹"><i class="dot"></i>歌曲</span>
+          <span class="lvchip lv-sub" title="歌里的歌词、封面、分轨、工程"><i class="dot"></i>素材</span>
+        </div>
+
+        <div class="filter">
+          <UiSearchInput v-model="filter" size="sm" placeholder="筛选当前目录" />
+        </div>
       </div>
 
-      <UiEmpty v-if="!visible.length">
+      <div class="notice lock-notice" v-if="locked">
+        <IconLock />
+        <span>
+          这个文件夹属于作品「<b>{{ songLock ? shortPath(songLock.path) : '' }}</b>」，里面的内容不能再单独标记。
+        </span>
+      </div>
+
+      <div class="notice" v-if="songHere && !workHere">
+        <IconWarn />
+        <span>这个作品刚刚标记，索引还没生成——稍等片刻刷新，或点一次「扫描…」。</span>
+      </div>
+
+      <div class="notice" v-if="catHere && catCandidates.length">
+        <IconWarn />
+        <span>
+          这个分类下有 <b>{{ catCandidates.length }}</b> 个目录含音频，但还没标成「歌曲」——它们在音乐库里看不到。
+        </span>
+        <UiButton size="xs" :disabled="scanning" @click="markAllSongs">全部标为歌曲</UiButton>
+      </div>
+
+      <ScrollArea v-if="visible.length" ref="listSa" class="list-sa">
+        <div v-bind="wrapperProps" class="list">
+          <div
+            v-for="e in virtualEntries"
+            :key="e.path"
+            class="row"
+            :class="{ sel: selected.has(e.path), dir: e.isDir, active: detailFile?.file.path === e.path }"
+            @click="onRowClick(e)"
+          >
+            <UiCheckbox
+              v-if="e.isDir && !locked"
+              size="sm"
+              :model-value="selected.has(e.path)"
+              @click.stop
+              @update:model-value="(v) => toggleSel(e.path, v)"
+            />
+            <span v-else class="cb-sp"></span>
+
+            <span class="ico" :class="{ 'is-dir': e.isDir }">
+              <component :is="e.isDir ? IconFolder : IconFile" />
+            </span>
+            <span class="name" :title="e.name">{{ e.name }}</span>
+            <span v-if="!e.isDir" class="size">{{ fmtSize(e.size) }}</span>
+
+            <template v-if="e.isDir">
+              <span class="lvl" :class="'lv-' + (e.level || 'unmarked')">
+                <i class="dot"></i>{{ levelShort(e.level) }}
+              </span>
+
+              <span
+                class="cat-st"
+                v-if="e.level === 'category' && catStats[e.path]"
+                :class="{ warn: catStats[e.path].works === 0 && catStats[e.path].songCandidates > 0 }"
+                :title="
+                  catStats[e.path].songCandidates
+                    ? '这个分类下有 ' + catStats[e.path].songCandidates + ' 个目录还没标成「歌曲」'
+                    : '这个分类下已经都标好了'
+                "
+              >
+                {{ catStats[e.path].works }} 首<template v-if="catStats[e.path].songCandidates">
+                  · {{ catStats[e.path].songCandidates }} 疑似</template
+                >
+              </span>
+
+              <span
+                class="sug"
+                v-if="!locked && e.level === 'unmarked' && suggestionMap[e.path]"
+                :title="suggestionMap[e.path].reason"
+                @click.stop="markPath(e.path, suggestionMap[e.path].kind === 'song' ? 'song' : 'category')"
+              >
+                疑似{{ suggestionMap[e.path].kind === 'song' ? '歌曲' : '分类' }}
+              </span>
+            </template>
+
+            <span class="row-menu" @click.stop>
+              <UiDropdownMenu :items="entryMenu(e)" side="bottom" align="end">
+                <template #default="{ open }">
+                  <UiIconButton label="更多操作" size="sm" ghost :active="open">
+                    <IconDotsThreeVertical />
+                  </UiIconButton>
+                </template>
+              </UiDropdownMenu>
+            </span>
+          </div>
+        </div>
+      </ScrollArea>
+      <UiEmpty v-else class="list-empty">
         <template #icon><IconFolder class="ui-empty-ico" /></template>
         <span>{{ filter ? '没有匹配的文件夹' : '空目录' }}</span>
       </UiEmpty>
+    </template>
+
+    <ScrollArea v-else class="folder-sa">
+      <div class="folder-body">
+        <div class="local" v-if="atLocal">
+          <div class="local-head">
+            <span class="local-tip">这里是「本地」：曲径看到的全部资料库目录。想再管一个文件夹，把它添进来即可。</span>
+            <UiButton size="sm" :disabled="scanning" @click="openPicker('root')">
+              <IconPick /><span>添加资料库目录…</span>
+            </UiButton>
+          </div>
+
+          <div class="list" v-if="roots.length">
+            <div v-for="r in roots" :key="r.path" class="row dir" :title="r.path" @click="go(r.path)">
+              <span class="ico is-dir"><IconFolder /></span>
+              <span class="name">{{ shortPath(r.path) }}</span>
+              <span class="rpath">{{ r.path }}</span>
+              <span class="acts" @click.stop>
+                <UiButton size="xs" @click="go(r.path)">打开</UiButton>
+                <UiDropdownMenu :items="rootMenu(r.path)" side="bottom" align="end">
+                  <template #default="{ open }">
+                    <UiIconButton label="更多操作" size="sm" ghost :active="open">
+                      <IconDotsThreeVertical />
+                    </UiIconButton>
+                  </template>
+                </UiDropdownMenu>
+              </span>
+            </div>
+          </div>
+
+          <UiEmpty v-else>
+            <template #icon><IconFolder class="ui-empty-ico" /></template>
+            <span>还没有资料库目录。点右上角「添加资料库目录…」，选一个装着作品的文件夹。</span>
+          </UiEmpty>
+
+          <div class="warn" v-if="orphans.length">
+            <div class="warn-head">
+              <IconWarn />
+              <span>
+                有 <b>{{ orphans.length }}</b> 个标记不在任何资料库里，扫描不会走到它们。
+              </span>
+            </div>
+            <div class="warn-row" v-for="o in orphans" :key="o.path">
+              <span class="warn-lv" :class="'lv-' + o.level">{{ levelShort(o.level) }}</span>
+              <span class="warn-p" :title="o.path">{{ o.path }}</span>
+              <span class="row-menu" @click.stop>
+                <UiDropdownMenu :items="orphanMenu(o)" side="bottom" align="end">
+                  <template #default="{ open }">
+                    <UiIconButton label="更多操作" size="sm" ghost :active="open">
+                      <IconDotsThreeVertical />
+                    </UiIconButton>
+                  </template>
+                </UiDropdownMenu>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="notice lock-notice" v-if="locked && !workHere">
+          <IconLock />
+          <span>
+            这个文件夹属于作品「<b>{{ songLock ? shortPath(songLock.path) : '' }}</b>」，里面的内容不能再单独标记。
+          </span>
+        </div>
+
+      </div>
+    </ScrollArea>
+      </SplitterPanel>
+
+      <SplitterResizeHandle class="folders-split-handle" aria-label="调整左右栏宽度" />
+
+      <SplitterPanel :min-size="24" class="folders-detail-pane">
+        <ScrollArea v-if="detailWork" class="detail-sa">
+          <div class="detail-body">
+            <WorkDetailView :key="detailWork.workId" :work-id="detailWork.workId" embedded />
+
+            <div class="nested-works" v-if="nestedWorks.length">
+              <div class="nw-head">内部还有 {{ nestedWorks.length }} 个作品</div>
+              <div class="nw-row" v-for="m in nestedWorks" :key="m.path" @click="go(m.path)">
+                <IconFolder class="nw-ico" />
+                <span class="nw-name">{{ shortPath(m.path) }}</span>
+                <span class="nw-path">{{ underLabel(m.path) }}</span>
+              </div>
+            </div>
+          </div>
+        </ScrollArea>
+
+        <FileDetail
+          v-else-if="detailFile"
+          class="detail-file"
+          :file="detailFile.file"
+          :parent-path="parentPath(detailFile.file.path)"
+          @reveal="revealFolderPath(parentPath(detailFile.file.path))"
+          @copy="copyPath(detailFile.file.path)"
+        />
+
+        <UiEmpty v-else class="detail-empty">
+          <template #icon><IconMusicNotes class="ui-empty-ico" /></template>
+          <b>作品详情页</b>
+          <span>点击左侧作品目录查看作品详情，点击文件查看文件信息。</span>
+        </UiEmpty>
+      </SplitterPanel>
+    </SplitterGroup>
     </div>
 
     <PathPicker
@@ -213,37 +289,48 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch, watchEffect } from 'vue';
+import { useEventListener, useVirtualList } from '@vueuse/core';
+import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui';
 import IconFolder from '~icons/ph/folder';
 import IconFile from '~icons/ph/file';
 import IconUp from '~icons/ph/arrow-up-left';
 import IconHome from '~icons/ph/house';
-import IconEye from '~icons/ph/eye';
 import IconScan from '~icons/ph/arrows-clockwise';
 import IconWarn from '~icons/ph/warning-circle';
+import IconLock from '~icons/ph/lock-simple';
 import IconPick from '~icons/ph/folder-open';
+import IconMusicNotes from '~icons/ph/music-notes';
+import IconCopy from '~icons/ph/copy';
+import IconTrash from '~icons/ph/trash';
+import IconDotsThreeVertical from '~icons/ph/dots-three-vertical';
 import PathPicker from '../../components/PathPicker.vue';
 import ScanDialog from './ScanDialog.vue';
 import ScanToast from '../../components/ScanToast.vue';
+import WorkDetailView from '../../components/work/WorkDetailView.vue';
+import FileDetail from '../../components/file/FileDetail.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
+import UiDropdownMenu from '../../components/ui/UiDropdownMenu/UiDropdownMenu.vue';
 import UiEmpty from '../../components/ui/UiEmpty.vue';
 import UiIconButton from '../../components/ui/UiIconButton.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
+import ScrollArea from '../../components/ui/ScrollArea.vue';
+import type { DropdownMenuItem } from '../../components/ui/UiDropdownMenu/types';
 import {
   api,
   type FolderLevel,
+  type FsEntry,
   type FsList,
   type HierarchyInfo,
   type HierarchySuggestion,
   type ScanResult,
 } from '../../api';
+import { pushToast } from '../../stores/toast';
 import { fmtSize } from '../../utils';
-import { usePlayerStore } from '../../stores/player';
 import { useBlockingStore } from '../../stores/blocking';
 import { trackScanProgress } from '../../composables/scanProgress';
 
-const player = usePlayerStore();
 const blocking = useBlockingStore();
 
 const info = ref<HierarchyInfo | null>(null);
@@ -323,6 +410,28 @@ const visible = computed(() => {
   return kw ? items.filter((e) => e.name.toLowerCase().includes(kw)) : items;
 });
 
+/** 与 `.row` 的 height 保持一致；改行高时必须同时改这里，否则虚拟滚动会漂移 */
+const ROW_H = 46;
+const listSa = ref<InstanceType<typeof ScrollArea> | null>(null);
+const listView = computed(() => listSa.value?.view ?? null);
+const {
+  list: virtualRows,
+  wrapperProps,
+  containerProps,
+  scrollTo,
+} = useVirtualList(visible, { itemHeight: ROW_H, overscan: 8 });
+const virtualEntries = computed(() => virtualRows.value.map((r) => r.data));
+
+/** ScrollArea 内部那层才是真滚动视口；空态→有数据时容器会换，必须跟着 ref 走 */
+watchEffect(() => {
+  const el = listView.value;
+  if (el) containerProps.ref.value = el;
+});
+useEventListener(listView, 'scroll', () => containerProps.onScroll(), { passive: true });
+
+/** 切目录/改筛选回到顶部；同目录刷新（扫描/标记）保留滚动位置 */
+watch([current, filter], () => nextTick(() => scrollTo(0)));
+
 const selCount = computed(() => selected.size);
 
 const allSelected = computed(() => {
@@ -349,15 +458,59 @@ const orphans = computed(() => info.value?.orphans ?? []);
 
 const currentMark = computed(() => (info.value?.marks ?? []).find((m) => norm(m.path) === norm(current.value)));
 
+/**
+ * 当前目录若在某个「歌曲」标记之内（含本身），里面的内容就不能再标记：
+ * 一整个文件夹就是一部作品，作品内部的层级不再参与曲库组织。
+ */
+const songLock = computed(() => {
+  if (!current.value) return null;
+  return (info.value?.marks ?? []).find((m) => m.level === 'song' && isUnder(current.value, m.path)) ?? null;
+});
+
+const locked = computed(() => songLock.value !== null);
+
 /** 当前目录本身就是一个分类目录 */
 const catHere = computed(() => currentMark.value?.level === 'category');
+
+/** 当前目录本身就是一部作品（「歌曲」标记） */
+const songHere = computed(() => currentMark.value?.level === 'song');
+
+/** 作品 id：目录是 song 且索引已生成时，用它渲染作品详情模板 */
+const workHere = computed(() => (songHere.value ? (list.value?.workId ?? null) : null));
+
+/** 目录列表统一用虚拟滚动；右栏作品详情独立滚动 */
+const virtualMode = computed(() => !!list.value && !atLocal.value);
+
+type DetailSelection =
+  | { kind: 'work'; workId: number; path: string }
+  | { kind: 'file'; file: FsEntry; path: string }
+  | null;
+
+/** 右栏只响应明确的目录/文件点击，不随左栏扫描、标记、筛选变化 */
+const detail = ref<DetailSelection>(null);
+const detailWork = computed(() => (detail.value?.kind === 'work' ? detail.value : null));
+const detailFile = computed(() => (detail.value?.kind === 'file' ? detail.value : null));
+
+/** 当前作品目录内部嵌套的其他作品（song 套 song 的受支持用法） */
+const nestedWorks = computed(() => {
+  const base = detailWork.value;
+  if (!base) return [];
+  return (info.value?.marks ?? []).filter(
+    (m) => m.level === 'song' && isUnder(m.path, base.path) && norm(m.path) !== norm(base.path)
+  );
+});
+
+/** 相对右栏作品目录的路径片段，用于「内部作品」的排序/展示 */
+function underLabel(p: string): string {
+  const base = (detailWork.value?.path || '').replace(/[\\/]+$/, '');
+  const rel = base && p.startsWith(base) ? p.slice(base.length) : p;
+  return rel.replace(/^[\\/]+/, '');
+}
 
 /** 当前分类下「含音频但没标歌曲」的目录 */
 const catCandidates = computed(() =>
   catHere.value ? (info.value?.suggestions ?? []).filter((s) => s.kind === 'song' && isUnder(s.path, current.value)) : []
 );
-
-const batchStyle = computed(() => ({ bottom: player.current ? '96px' : '22px' }));
 
 async function loadInfo() {
   info.value = await api.hierarchy();
@@ -369,16 +522,28 @@ async function loadList(path: string) {
   current.value = list.value.path || path;
 }
 
-/** 空路径 = 回到「本地」视图 */
-async function go(path: string) {
+/** 空路径 = 回到「本地」视图；workIdHint 用于索引刚生成、list 还没带 workId 的情况 */
+async function go(path: string, workIdHint: number | null = null) {
   clearSel();
   filter.value = '';
   if (!path) {
     current.value = '';
     list.value = null;
+    detail.value = null;
     return;
   }
   await loadList(path);
+  const workId = list.value?.workId ?? workIdHint;
+  detail.value = workId != null && workId > 0 ? { kind: 'work', workId, path: current.value } : null;
+}
+
+/** 目录进入；文件只切换右栏详情，不导航 */
+function onRowClick(entry: FsEntry) {
+  if (entry.isDir) {
+    go(entry.path, entry.workId).catch((e) => pushToast(errText(e), 'error'));
+    return;
+  }
+  detail.value = { kind: 'file', file: entry, path: current.value };
 }
 
 function openPicker(mode: 'root' | 'browse') {
@@ -404,11 +569,126 @@ async function removeRoot(path: string) {
     if (isUnder(current.value, path)) {
       current.value = '';
       list.value = null;
+      detail.value = null;
     }
     await afterChange();
   } catch (e) {
     window.alert('移出失败：' + (e as Error).message);
   }
+}
+
+/** 文件所在目录；Windows 根盘符保留反斜杠 */
+function parentPath(p: string): string {
+  const trimmed = p.replace(/[\\/]+$/, '');
+  const i = Math.max(trimmed.lastIndexOf('\\'), trimmed.lastIndexOf('/'));
+  if (i <= 0) return trimmed;
+  const parent = trimmed.slice(0, i);
+  return /^[a-zA-Z]:$/.test(parent) ? parent + '\\' : parent;
+}
+
+function errText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+async function revealFolderPath(path: string) {
+  try {
+    await api.revealFolder(path);
+    pushToast('已在资源管理器中打开文件夹', 'success');
+  } catch (e) {
+    pushToast(errText(e), 'error');
+  }
+}
+
+/** 文件交给系统时打开所在目录；目录则直接打开自身 */
+async function revealEntry(entry: FsEntry) {
+  await revealFolderPath(entry.isDir ? entry.path : parentPath(entry.path));
+}
+
+async function copyPath(path: string) {
+  try {
+    await navigator.clipboard.writeText(path);
+    pushToast('路径已复制', 'success');
+  } catch {
+    // 非安全上下文 / 浏览器拒绝时退回可手动复制的输入框
+    window.prompt('复制路径', path);
+  }
+}
+
+/** 主列表每一行的操作；没有后端能力的项保留为禁用占位 */
+function entryMenu(entry: FsEntry): DropdownMenuItem[] {
+  const items: DropdownMenuItem[] = [
+    {
+      label: '打开本地文件夹',
+      icon: IconPick,
+      description: entry.isDir ? undefined : '文件所在目录',
+      onSelect: () => revealEntry(entry),
+    },
+    { label: '复制路径', icon: IconCopy, onSelect: () => copyPath(entry.path) },
+  ];
+
+  if (entry.isDir) {
+    items.push({ type: 'separator' });
+    if (!locked.value && entry.level === 'unmarked') {
+      items.push(
+        { label: '标为分类', onSelect: () => markPath(entry.path, 'category') },
+        { label: '标为歌曲', onSelect: () => markPath(entry.path, 'song') },
+        { label: '标为素材', onSelect: () => markPath(entry.path, 'sub') },
+      );
+    } else if (entry.level && entry.level !== 'unmarked') {
+      items.push({ label: '取消标记', onSelect: () => unmark(entry.path) });
+    }
+  }
+
+  items.push({ type: 'separator' });
+  items.push({
+    label: '删除',
+    icon: IconTrash,
+    disabled: true,
+    description: '预留，后续接入',
+  });
+  return items;
+}
+
+/** 「本地」资料库根目录的操作 */
+function rootMenu(path: string): DropdownMenuItem[] {
+  return [
+    { label: '打开本地文件夹', icon: IconPick, onSelect: () => revealFolderPath(path) },
+    { label: '复制路径', icon: IconCopy, onSelect: () => copyPath(path) },
+    { type: 'separator' },
+    {
+      label: '移出资料库',
+      description: '只取消登记，不动磁盘文件',
+      onSelect: () => removeRoot(path),
+    },
+    {
+      label: '删除',
+      icon: IconTrash,
+      disabled: true,
+      description: '预留，后续接入',
+    },
+  ];
+}
+
+/** 资料库之外的标记行 */
+function orphanMenu(o: { path: string }): DropdownMenuItem[] {
+  return [
+    { label: '打开本地文件夹', icon: IconPick, onSelect: () => revealFolderPath(o.path) },
+    { label: '复制路径', icon: IconCopy, onSelect: () => copyPath(o.path) },
+    { type: 'separator' },
+    {
+      label: '设为资料库',
+      description: '加入后扫描会走到它',
+      onSelect: () => adoptOrphan(o.path),
+    },
+    { label: '移出标记', onSelect: () => unmark(o.path) },
+    { type: 'separator' },
+    {
+      label: '删除',
+      icon: IconTrash,
+      disabled: true,
+      description: '预留，后续接入',
+    },
+  ];
 }
 
 async function runScan(mode: 'incremental' | 'full', reparse: boolean) {
@@ -453,6 +733,7 @@ async function afterChange() {
 }
 
 async function markPath(path: string, level: FolderLevel) {
+  if (locked.value) return;
   await api.tag([{ path, level }]);
   await afterChange();
 }
@@ -476,7 +757,7 @@ async function unmark(path: string) {
 }
 
 async function batchSet(level: FolderLevel) {
-  if (!selected.size) return;
+  if (!selected.size || locked.value) return;
   const items = [...selected].map((path) => ({ path, level }));
   await api.tag(items);
   clearSel();
@@ -530,6 +811,126 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+/* ---------- 页面骨架：顶栏固定，列表自己滚 ---------- */
+/* 页面根撑满 content-inner，路径栏留在滚动区外；只有列表/页面体在内部滚。 */
+.folders-page {
+  height: 100%;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.folders-split-shell {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0;
+}
+.folders-list-pane {
+  padding: var(--pad-t) var(--pad-x) var(--pad-b);
+}
+.folders-list-pane > .pathrow {
+  flex: none;
+  margin: 0 0 10px;
+}
+.folders-split {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.folders-split-handle {
+  position: relative;
+  flex: none;
+  width: 9px;
+  cursor: col-resize;
+  outline: none;
+}
+.folders-split-handle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: var(--border);
+  transition: background 0.15s ease;
+}
+.folders-split-handle:hover::before,
+.folders-split-handle:focus-visible::before {
+  background: var(--accent);
+}
+.folders-list-pane,
+.folders-detail-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.folders-list-pane > .toolbar {
+  flex: none;
+  margin: 4px 0 10px;
+}
+.folders-list-pane > .notice {
+  flex: none;
+  margin: 0 0 10px;
+}
+.folders-detail-pane {
+  padding: var(--pad-t) var(--pad-x) var(--pad-b) var(--sp-3);
+}
+.folder-sa {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.folder-body {
+  padding: 0 0 var(--pad-b);
+}
+/* 列表的外框放在滚动区上，wrapper 只负责撑高度；
+   否则虚拟滚动的 marginTop 会把边框一起推走。 */
+.list-sa {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.detail-sa {
+  flex: 1 1 0;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.detail-sa :deep(.sarea-view) {
+  padding: 0;
+}
+.detail-file {
+  flex: 1 1 0;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.detail-body {
+  padding: var(--sp-4) var(--sp-4) var(--pad-b);
+}
+.detail-empty {
+  flex: 1;
+  margin: 0;
+}
+.list-sa :deep(.sarea-view) {
+  padding: 0;
+}
+.list-sa .list {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+.list-empty {
+  flex: 1;
+  margin: 0;
+}
 /* ---------- 顶部一行 ---------- */
 /* 标题行已去掉（页面顶部直接从路径栏开始） */
 /* ---------- 「本地」：资料库目录清单 ---------- */
@@ -699,10 +1100,15 @@ onMounted(async () => {
 .row.dir {
   cursor: pointer;
 }
-.row.dir:hover {
+.row:not(.dir) {
+  cursor: pointer;
+}
+.row.dir:hover,
+.row:not(.dir):hover {
   background: var(--surface-2);
 }
-.row.sel {
+.row.sel,
+.row.active {
   background: var(--accent-weak);
 }
 .ico {
@@ -799,6 +1205,60 @@ onMounted(async () => {
   margin-left: auto;
   flex: none;
 }
+/* 作品内部：被「歌曲」标记罩住的目录，内容不再参与标记 */
+.lock-notice {
+  background: color-mix(in srgb, #10b981 10%, transparent);
+  border-color: color-mix(in srgb, #10b981 32%, transparent);
+}
+.lock-notice svg {
+  color: #10b981;
+}
+/* 作品详情模板下方：内部嵌套作品的入口 */
+.nested-works {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.nw-head {
+  padding: 9px 14px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+.nw-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.nw-row:last-child {
+  border-bottom: 0;
+}
+.nw-row:hover {
+  background: var(--surface-2);
+}
+.nw-ico {
+  flex: none;
+  color: color-mix(in srgb, var(--accent) 75%, var(--text-3));
+}
+.nw-name {
+  flex: none;
+  font-size: var(--fs-md);
+}
+.nw-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
 /* 「本地」里的无效标记提示 */
 .warn {
   margin-top: 16px;
@@ -848,6 +1308,19 @@ onMounted(async () => {
   align-items: center;
   gap: 2px;
 }
+.row-menu {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-left: 2px;
+}
+.row-menu :deep(.ui-icon-btn) {
+  color: var(--text-3);
+}
+.row-menu :deep(.ui-icon-btn:hover:not(:disabled)),
+.row-menu :deep(.ui-icon-btn--active) {
+  color: var(--text);
+}
 .cb-sp {
   flex: none;
   width: 16px;
@@ -858,7 +1331,7 @@ onMounted(async () => {
   position: fixed;
   left: calc(50% + 110px);
   transform: translateX(-50%);
-  z-index: 40;
+  z-index: var(--z-popover);
   max-width: min(860px, calc(100vw - 40px));
   display: flex;
   align-items: center;
@@ -901,7 +1374,15 @@ onMounted(async () => {
     left: 50%;
   }
 }
-.page.has-batch {
-  padding-bottom: 84px;
+.folders-list-pane > .batch-bar {
+  position: static;
+  left: auto;
+  transform: none;
+  z-index: auto;
+  max-width: none;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  box-shadow: none;
 }
 </style>

@@ -29,9 +29,38 @@ function detach(cmd: string, args: string[], opts: SpawnOpts = {}) {
     windowsVerbatimArguments: opts.verbatim ?? false,
     env: opts.env ?? process.env,
   });
-  // 程序本身起不来只会触发 error 事件；打开失败由调用方判断
+  // 程序本身起不来只会触发 error 事件
   child.on('error', () => {});
   child.unref();
+}
+
+/** 进程被 Windows 拒绝初始化（低完整性/受限令牌下启动 explorer.exe 的典型结果） */
+const STATUS_DLL_INIT_FAILED = 3221225794;
+const LOW_INTEGRITY_HINT =
+  '应用当前以受限权限运行（常见于从 VS Code 的扩展/受限终端启动），Windows 不允许它调起资源管理器；请从普通终端重新启动 TuneHub 后再试。';
+
+/**
+ * 启动 explorer.exe 并等一小会儿拿退出码。
+ * 返回 null 表示进程还活着（窗口已打开）；0/1 都是「已把窗口交给系统」的正常退出。
+ */
+function explorerOpen(args: string[], timeoutMs = 1500): Promise<number | null> {
+  return new Promise((resolve) => {
+    const child = spawn('explorer.exe', args, { stdio: 'ignore', windowsHide: false });
+    let done = false;
+    const finish = (code: number | null) => {
+      if (done) return;
+      done = true;
+      resolve(code);
+    };
+    child.on('error', () => finish(-1));
+    child.on('close', (code) => finish(code ?? -1));
+    setTimeout(() => finish(null), timeoutMs);
+    child.unref();
+  });
+}
+
+function explorerFailed(code: number | null) {
+  return code === -1 || code === STATUS_DLL_INIT_FAILED;
 }
 
 /** PowerShell 的 -EncodedCommand 用 UTF-16LE base64，中文脚本不用转义 */
@@ -175,8 +204,15 @@ function focusExplorer(name: string) {
 /** 用系统默认程序打开文件（等同在资源管理器里双击） */
 export async function openFile(file: string): Promise<{ picker: boolean }> {
   if (process.platform === 'win32') {
-    const { code, out } = await runPowerShell(PS_OPEN, { TB_PATH: file });
-    return { picker: code === 3 || out.includes('PICKER') };
+    try {
+      const { code, out } = await runPowerShell(PS_OPEN, { TB_PATH: file });
+      return { picker: code === 3 || out.includes('PICKER') };
+    } catch (e) {
+      // 低完整性进程里 ShellExecute 会被系统拒绝，换成能看懂的提示
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/拒绝访问|Access is denied/i.test(msg)) throw new Error(LOW_INTEGRITY_HINT);
+      throw e;
+    }
   }
   await runSimple(process.platform === 'darwin' ? 'open' : 'xdg-open', [file]);
   return { picker: false };
@@ -185,7 +221,8 @@ export async function openFile(file: string): Promise<{ picker: boolean }> {
 /** 在资源管理器 / Finder 里定位文件（选中它） */
 export async function revealFile(file: string) {
   if (process.platform === 'win32') {
-    detach('cmd.exe', ['/d', '/s', '/c', `explorer.exe /select,"${file}"`], { verbatim: true });
+    const code = await explorerOpen([`/select,"${file}"`]);
+    if (explorerFailed(code)) throw new Error(LOW_INTEGRITY_HINT);
     focusExplorer(basename(dirname(file)));
     return;
   }
@@ -199,7 +236,8 @@ export async function revealFile(file: string) {
 /** 打开目录本身 */
 export async function openFolder(dir: string) {
   if (process.platform === 'win32') {
-    detach('cmd.exe', ['/d', '/s', '/c', `explorer.exe "${dir}"`], { verbatim: true });
+    const code = await explorerOpen([dir]);
+    if (explorerFailed(code)) throw new Error(LOW_INTEGRITY_HINT);
     focusExplorer(basename(dir));
     return;
   }

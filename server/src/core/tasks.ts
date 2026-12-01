@@ -1,9 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import type { AppConfig } from './config.js';
 import type { Store } from './db.js';
-import { collectByTags } from './hierarchy.js';
-import { scanIncremental } from './indexer.js';
-import type { ScanResult } from './indexer.js';
+import { discoverWorkDirs } from './extract.js';
 
 export type TaskSeverity = 'ok' | 'info' | 'warn' | 'error';
 
@@ -37,21 +35,6 @@ export interface TaskDef {
 export interface StartupReport {
   ranAt: string;
   results: TaskResult[];
-  scan?: Pick<ScanResult, 'mode' | 'works' | 'changed' | 'reused' | 'removed' | 'durationMs'>;
-}
-
-/** 与库内数据比对签名：路径集合一致、且每个文件大小与修改时间一致才算「未变化」。 */
-function sameSig(
-  assets: { path: string; size: number; mtime: number }[],
-  files: { path: string; size: number; mtime: number }[],
-): boolean {
-  if (assets.length !== files.length) return false;
-  const byPath = new Map(assets.map((a) => [a.path, a]));
-  for (const f of files) {
-    const a = byPath.get(f.path);
-    if (!a || a.size !== f.size || a.mtime !== Math.round(f.mtime)) return false;
-  }
-  return true;
 }
 
 function isDir(p: string): boolean {
@@ -65,52 +48,36 @@ function isDir(p: string): boolean {
 const TASKS: TaskDef[] = [
   {
     id: 'detect-changes',
-    name: '检测新增 / 变更 / 消失',
+    name: '检测新增 / 消失',
     description:
-      '对比磁盘与数据库：新增了哪些歌曲目录、哪些作品的文件改动过、哪些作品目录已经不见了，以及还有多少未标记目录。',
+      '对比磁盘上的作品目录与数据库：新增了哪些被标记的作品目录、哪些作品目录已经不见了，以及还有多少嵌套标记。',
     phase: 'startup',
     async run({ store, roots }) {
-      const res = await collectByTags(roots, store.folderMap());
-      const alive = new Set<string>();
-      const added: string[] = [];
-      const changed: string[] = [];
-      let unchanged = 0;
-
-      for (const g of res.works) {
-        alive.add(g.folderPath);
-        const id = store.workIdByFolder(g.folderPath);
-        if (id == null) {
-          added.push(g.folderPath);
-          continue;
-        }
-        const row = store.getWork(id);
-        if (row && sameSig(row.assets, g.files)) unchanged++;
-        else changed.push(g.folderPath);
-      }
-
+      const disc = await discoverWorkDirs(roots, store.folderMap(), store.extTypeMap());
+      const alive = new Set(disc.works.map((w) => w.dir));
+      const added = [...alive].filter((dir) => store.workIdByFolder(dir) == null);
       const missing: string[] = [];
       for (const w of store.listWorkFolders()) {
-        if (!w.folder_path || !alive.has(w.folder_path)) missing.push(w.folder_path ?? `work#${w.id}`);
+        if (w.folder_path && !alive.has(w.folder_path)) missing.push(w.folder_path);
       }
 
-      const dirty = added.length + changed.length + missing.length;
-      const severity: TaskSeverity = dirty > 0 ? 'warn' : res.suggestions.length > 0 ? 'info' : 'ok';
+      const dirty = added.length + missing.length;
+      const severity: TaskSeverity = disc.errors.length > 0 || dirty > 0 ? 'warn' : 'ok';
 
       return {
         ok: true,
         severity,
-        summary: `新增 ${added.length} · 变更 ${changed.length} · 消失 ${missing.length} · 未标记 ${res.suggestions.length}`,
+        summary: `新增 ${added.length} · 消失 ${missing.length} · 嵌套标记 ${disc.conflicts.length} · 读取错误 ${disc.errors.length}`,
         details: {
           dirty,
           added: added.slice(0, 50),
-          changed: changed.slice(0, 50),
           missing: missing.slice(0, 50),
-          unmarked: res.suggestions.length,
-          unchanged,
-          worksOnDisk: res.works.length,
+          nested: disc.conflicts.length,
+          unmarked: 0,
+          worksOnDisk: disc.works.length,
           worksInDb: store.stats().works,
-          files: res.stats.files,
-          dirs: res.stats.dirs,
+          dirs: disc.dirs,
+          errors: disc.errors.slice(0, 20),
         },
       };
     },
@@ -220,10 +187,7 @@ export function recordRun(store: Store, r: TaskResult) {
   store.setMeta('task_last_runs', JSON.stringify(map));
 }
 
-/**
- * 启动检测流程：按顺序跑所有 phase='startup' 的任务；
- * 若「检测新增/变更」发现脏数据且 cfg.startup.autoScan 未关闭，则自动跑一次增量扫描。
- */
+/** 启动检测：按顺序跑所有 phase='startup' 的任务。索引对账由 engine 在它之前完成。 */
 export async function runStartup(ctx: TaskCtx): Promise<StartupReport> {
   const ranAt = new Date().toISOString();
   const disabled = new Set(ctx.cfg.startup?.disabledTasks ?? []);
@@ -238,26 +202,7 @@ export async function runStartup(ctx: TaskCtx): Promise<StartupReport> {
     }
   }
 
-  let scan: StartupReport['scan'];
-  const det = results.find((r) => r.id === 'detect-changes');
-  const dirty = det ? Number((det.details as { dirty?: number }).dirty ?? 0) : 0;
-  if (dirty > 0 && ctx.cfg.startup?.autoScan !== false) {
-    try {
-      const s = await scanIncremental(ctx.store, ctx.roots, ctx.store.folderMap());
-      scan = {
-        mode: s.mode,
-        works: s.works,
-        changed: s.changed ?? 0,
-        reused: s.reused ?? 0,
-        removed: s.removed ?? 0,
-        durationMs: s.durationMs,
-      };
-    } catch {
-      /* 自动扫描失败不影响启动 */
-    }
-  }
-
-  const report: StartupReport = { ranAt, results, scan };
+  const report: StartupReport = { ranAt, results };
   ctx.store.setMeta('startup_report', JSON.stringify(report));
   return report;
 }

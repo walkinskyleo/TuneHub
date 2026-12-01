@@ -23,12 +23,6 @@ interface Suggestion {
 
 export function registerHierarchy(app: FastifyInstance, store: Store) {
   app.get('/api/hierarchy', async () => {
-    let suggestions: Suggestion[] = [];
-    try {
-      suggestions = JSON.parse(store.getMeta('last_scan_suggestions') || '[]') as Suggestion[];
-    } catch {
-      suggestions = [];
-    }
     const roots = libraryRoots(store);
     const marks = store.listFolders();
 
@@ -37,26 +31,25 @@ export function registerHierarchy(app: FastifyInstance, store: Store) {
       .filter((m) => !withinAnyRoot(m.path, roots))
       .map((m) => ({ path: m.path, name: baseName(m.path), level: m.level }));
 
-    // 每个分类目录下面已经有多少作品、还有多少「含音频却没标歌曲」的目录
+    // 每个分类目录下面已经有多少作品（「疑似歌曲」提示随旧内核一起移除）
     const works = store.listWorks({ limit: 2000 });
     const categories = marks
       .filter((m) => m.level === 'category')
       .map((m) => {
-        const songCandidates = suggestions.filter((s) => s.kind === 'song' && s.path && isWithin(s.path, m.path)).length;
         const worksIn = works.filter((w) => w.folder_path && isWithin(w.folder_path, m.path)).length;
-        return { path: m.path, name: stripOrder(baseName(m.path)), works: worksIn, songCandidates };
+        return { path: m.path, name: stripOrder(baseName(m.path)), works: worksIn, songCandidates: 0 };
       });
 
     return {
       roots: roots.map((path) => ({ path, level: 'root' as FolderLevel })),
       marks,
-      suggestions,
+      suggestions: [] as Suggestion[],
       orphans,
       categories,
     };
   });
 
-  app.post('/api/fs/tag', async (req) => {
+  app.post('/api/fs/tag', async (req, reply) => {
     const body = (req.body || {}) as {
       path?: string;
       level?: string;
@@ -66,6 +59,19 @@ export function registerHierarchy(app: FastifyInstance, store: Store) {
     const items =
       body.items ??
       (body.path && body.level ? [{ path: body.path, level: body.level, label: body.label ?? null }] : []);
+
+    // 作品内部不能再标记：一个目录一旦是「歌曲」，它下面的一切都属于这部作品
+    const songs = store.listFolders().filter((m) => m.level === 'song');
+    for (const it of items) {
+      if (!it.path || !LEVELS.includes(it.level as FolderLevel) || it.level === 'unmarked') continue;
+      const owner = songs.find((s) => isWithin(it.path, s.path) && !isWithin(s.path, it.path));
+      if (owner) {
+        return reply.code(400).send({
+          error: `「${baseName(it.path)}」属于作品「${baseName(owner.path)}」的内部，不能再单独标记`,
+        });
+      }
+    }
+
     let updated = 0;
     for (const it of items) {
       if (!it.path || !LEVELS.includes(it.level as FolderLevel)) continue;

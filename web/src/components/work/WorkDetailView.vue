@@ -1,11 +1,11 @@
 <template>
-  <section v-if="error" class="page">
+  <section v-if="error" class="page" :class="{ 'is-embedded': embedded }">
     <p class="err">{{ error }}</p>
   </section>
-  <section v-else-if="loading || !work" class="page">
+  <section v-else-if="loading || !work" class="page" :class="{ 'is-embedded': embedded }">
     <p class="dim">加载中…</p>
   </section>
-  <section class="page" v-else>
+  <section class="page" :class="{ 'is-embedded': embedded }" v-else>
     <div class="work-head">
       <div class="wh-info">
         <h1>{{ work.title }}</h1>
@@ -24,11 +24,22 @@
       </div>
       <div class="wh-actions">
         <button class="ui-btn ui-btn--ghost" @click="toggleEdit">{{ editing ? '取消' : '编辑' }}</button>
+        <button
+          class="ui-btn ui-btn--ghost"
+          :disabled="scanning || editing"
+          :title="editing ? '先保存或取消编辑' : '只扫描当前作品目录及所有子目录，更新文件清单与音频属性'"
+          @click="rescanWork"
+        >
+          <IconArrowsClockwise class="scan-ico" :class="{ 'scan-ico--spin': scanning }" />
+          {{ scanning ? '重扫中…' : '重扫本作品' }}
+        </button>
         <button class="ui-btn ui-btn--primary" @click="playAll" :disabled="!playableAssets.length">▶ 播放全部</button>
       </div>
     </div>
 
     <p class="saved" v-if="savedTip">{{ savedTip }}</p>
+
+    <WorkTagEditor v-if="work" :work-id="work.id" :tags="work.tags" @updated="onTagsUpdated" />
 
     <form v-if="editing" class="editor" @submit.prevent="save">
       <label class="fld">
@@ -116,57 +127,38 @@
       </div>
     </div>
 
-    <DialogRoot v-model:open="imgOpen">
-      <DialogPortal>
-        <DialogOverlay class="ui-dialog-overlay" />
-        <DialogContent
-          class="ui-dialog-content"
-          @keydown.left.prevent="prevImage"
-          @keydown.right.prevent="nextImage"
-        >
-          <DialogTitle class="ui-lightbox-title">{{ currentImage ? fileName(currentImage) : '' }}</DialogTitle>
-          <img
-            v-if="currentImage"
-            class="ui-lightbox-img"
-            :src="api.thumbUrl(currentImage.id, 1280)"
-            :alt="fileName(currentImage)"
-          />
-          <div class="ui-lightbox-bar">
-            <span class="ui-lightbox-name" :title="currentImage?.path">{{ currentImage ? fileName(currentImage) : '' }}</span>
-            <span class="ui-lightbox-sub">
-              {{ currentImage ? fmtSize(currentImage.size) + ' · ' + extLabel(currentImage) : '' }}
-            </span>
-            <span class="ui-lightbox-count">{{ imgIndex + 1 }} / {{ images.length }}</span>
-            <button class="ui-lightbox-btn" v-if="currentImage" @click="reveal(currentImage)">在文件夹中显示</button>
-            <button class="ui-lightbox-btn" v-if="currentImage" @click="openInApp(currentImage)">默认程序打开</button>
-            <button class="ui-lightbox-btn" @click="prevImage">上一张</button>
-            <button class="ui-lightbox-btn" @click="nextImage">下一张</button>
-            <DialogClose class="ui-lightbox-btn">关闭</DialogClose>
-          </div>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
+    <UiImagePreview v-model:open="imgOpen" v-model:index="imgIndex" :items="previewItems">
+      <template #actions="{ item }">
+        <button class="ipp-btn" @click="reveal(item.asset)">在文件夹中显示</button>
+        <button class="ipp-btn" @click="openInApp(item.asset)">默认程序打开</button>
+      </template>
+    </UiImagePreview>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
-import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
-import { api, type AssetRow, type WorkOptions, type WorkPatch, type WorkRow } from '../../api';
+import { api, type AssetRow, type TagRef, type WorkOptions, type WorkPatch, type WorkRow } from '../../api';
 import { usePlayerStore } from '../../stores/player';
 import { pushToast } from '../../stores/toast';
-import UiInput from '../../components/ui/UiInput.vue';
+import UiInput from '../ui/UiInput.vue';
+import WorkTagEditor from './WorkTagEditor.vue';
+import UiImagePreview from '../ui/UiImagePreview.vue';
+import type { ImagePreviewItem } from '../ui/image-preview';
 import IconArrowSquareOut from '~icons/ph/arrow-square-out';
+import IconArrowsClockwise from '~icons/ph/arrows-clockwise';
 import IconFolder from '~icons/ph/folder';
 import { fileName, fmtDuration, fmtSize, roleLabel } from '../../utils';
 
 const player = usePlayerStore();
 
-const route = useRoute();
+const props = defineProps<{ workId: number; embedded?: boolean }>();
+
 const work = ref<(WorkRow & { assets: AssetRow[] }) | null>(null);
 const loading = ref(false);
+const scanning = ref(false);
 const error = ref('');
+const currentId = computed(() => props.workId);
 
 /* ---------- 文件在系统里的动作：默认程序打开 / 资源管理器定位 ---------- */
 function errText(e: unknown) {
@@ -223,6 +215,30 @@ async function revealFolder() {
   }
 }
 
+/** 只重扫当前作品目录及下属文件；接口会等队列排空，返回扫描后的完整作品。 */
+async function rescanWork() {
+  if (scanning.value || editing.value || !Number.isFinite(currentId.value)) return;
+  scanning.value = true;
+  try {
+    const res = await api.rescanWork(currentId.value);
+    if (!res.work) {
+      pushToast('作品目录已不存在，已从索引移除', 'error');
+      work.value = null;
+      error.value = '作品目录已不存在';
+      return;
+    }
+    work.value = res.work;
+    fillForm();
+    const n = res.work.asset_count;
+    if (res.errors) pushToast(`重扫完成：${n} 个文件，${res.errors} 个读取错误`, 'error');
+    else pushToast(`已重扫本作品：${n} 个文件`, 'success');
+  } catch (e) {
+    pushToast(errText(e), 'error');
+  } finally {
+    scanning.value = false;
+  }
+}
+
 /* ---------- 编辑：艺人 / 分类 / 平台 / 标题 ---------- */
 const editing = ref(false);
 const saving = ref(false);
@@ -230,6 +246,10 @@ const saveError = ref('');
 const savedTip = ref('');
 const options = ref<WorkOptions>({ artists: [], statuses: [], platforms: [] });
 const form = reactive({ title: '', artist: '', status: '', platform: '' });
+
+function onTagsUpdated(tags: TagRef[]) {
+  if (work.value) work.value = { ...work.value, tags };
+}
 
 function fillForm() {
   const w = work.value;
@@ -280,7 +300,7 @@ async function loadWork() {
   error.value = '';
   editing.value = false;
   try {
-    work.value = await api.work(Number(route.params.id));
+    work.value = await api.work(currentId.value);
     fillForm();
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
@@ -312,7 +332,6 @@ function isImageRole(role: string) {
 
 const images = computed<AssetRow[]>(() => work.value?.assets.filter((a) => isImageRole(a.role)) ?? []);
 const imgIndex = ref(-1);
-const currentImage = computed(() => (imgIndex.value >= 0 ? (images.value[imgIndex.value] ?? null) : null));
 const imgOpen = computed({
   get: () => imgIndex.value >= 0,
   set: (v: boolean) => {
@@ -320,17 +339,20 @@ const imgOpen = computed({
   },
 });
 
+type PreviewItem = ImagePreviewItem & { asset: AssetRow };
+const previewItems = computed<PreviewItem[]>(() =>
+  images.value.map((a) => ({
+    src: api.thumbUrl(a.id, 1280),
+    alt: fileName(a),
+    caption: fileName(a),
+    sub: `${fmtSize(a.size)} · ${extLabel(a)}`,
+    asset: a,
+  })),
+);
+
 function openImage(a: AssetRow) {
   const i = images.value.findIndex((x) => x.id === a.id);
   imgIndex.value = i < 0 ? 0 : i;
-}
-function nextImage() {
-  if (!images.value.length) return;
-  imgIndex.value = (imgIndex.value + 1) % images.value.length;
-}
-function prevImage() {
-  if (!images.value.length) return;
-  imgIndex.value = (imgIndex.value - 1 + images.value.length) % images.value.length;
 }
 
 function ctx() {
@@ -364,20 +386,27 @@ onMounted(async () => {
   api.workOptions().then((o) => (options.value = o)).catch(() => {});
 });
 
-// 从作品列表点另一个作品时，同一个组件实例不会重新挂载 → 必须自己跟着路由参数重新取数
-watch(
-  () => route.params.id,
-  (id, old) => {
-    if (id && id !== old) void loadWork();
-  },
-);
+// 同一个组件实例换作品（上一个/下一个、或列表里点另一首）不会重新挂载 → 跟着 id 重新取数
+watch(currentId, (id) => {
+  if (Number.isFinite(id)) void loadWork();
+});
 </script>
 
 <style scoped>
-.work-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.wh-info { flex: 1; min-width: 0; }
+/* 被文件夹页内嵌时，外层已经提供页面留白，这里不再重复 */
+.page.is-embedded { padding: 0; gap: 0; }
+.work-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.wh-info { flex: 1 1 320px; min-width: 0; }
 .wh-info h1 { margin: 0 0 4px; }
-.wh-actions { display: flex; gap: 8px; align-items: center; }
+.wh-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.scan-ico { width: 14px; height: 14px; }
+.scan-ico--spin { animation: scan-spin 0.9s linear infinite; }
+@keyframes scan-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-ico--spin { animation: none; }
+}
 
 /* ---------- 编辑面板 ---------- */
 .saved { margin: 8px 0 0; color: var(--success, #2fa36b); font-size: var(--fs-xs); }

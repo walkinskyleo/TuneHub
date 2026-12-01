@@ -84,6 +84,9 @@ pnpm start
 # 开发（主力）：桌面窗口 + 前后端热更新
 # 缺什么起什么：vite（HMR）+ tsx watch 后端都由外壳自己拉起，关窗时一起退出
 # 窗口内 F12 / Ctrl+Shift+I 开 DevTools，Ctrl+R 重载
+# 必须从普通终端（PowerShell / Windows Terminal / 快捷方式）启动：
+# 从 VS Code 扩展或受限终端启动时整条进程链是「低完整性」，
+# Windows 会禁止应用调起资源管理器，「在本地文件夹打开」会失败（explorer.exe 退出码 0xC0000142）。
 pnpm desktop:dev
 
 # 开发（备选）：只要浏览器里调界面
@@ -208,7 +211,9 @@ pnpm typecheck
 | `UiIconButton` | 纯图标按钮，必传 `label`（同时给 `aria-label` 与 `title`） |
 | `UiInput` / `UiTextarea` | 受控输入，`size`: xs / sm / md |
 | `UiSearchInput` | 内置放大镜与清除按钮 |
-| `UiSelect` | 封装 Reka Select（含弹层），`options: {value,label}[]` |
+| `UiSelect` | 封装 Reka Select（含弹层），`options: {value,label,description?,icon?,disabled?}[]`；选中勾选、空态、`default`/`item` 插槽 |
+| `UiDropdownMenu` | 下拉菜单（支持任意层级子菜单），`items: {label,description?,icon?,disabled?,type?:'label'\|'separator',children?}[]`；`@select`、`default`/`item` 插槽 |
+| `UiTagMenu` | 首页标签筛选：按分类分组的 Navigation Menu，`v-model` 为标签 id 数组（多选取交集），`categories`/`tags` 来自 `api.tags()`；鼠标移出面板自动收起 |
 | `UiCheckbox` | 支持 `'indeterminate'`（全选半选态） |
 | `UiSwitch` | 开关 |
 | `UiBadge` | `tone`: default / accent / success / warn / danger / info；`pill` · `plain` |
@@ -216,6 +221,7 @@ pnpm typecheck
 | `UiTooltip` | 包住触发器即可 |
 | `UiHint` / `UiEmpty` / `UiField` / `UiCard` / `UiPanel` | 提示文案 / 空态 / 表单行 / 容器 |
 | `UiBlocking` | 全屏等待遮罩，数据来自 `stores/blocking.ts`，见「设计规范 › 七」 |
+| `UiToaster` / `UiToast` | 全局轻提示，数据来自 `stores/toast.ts`；挂在 `App.vue` 根部，右下角自动消失 |
 
 图标统一用 Phosphor：`import IconXxx from '~icons/ph/xxx'`（`unplugin-icons` + `@iconify-json/ph`，构建时按需打包，不整包引入）。
 
@@ -333,8 +339,14 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 
 | 端点 | 说明 |
 | --- | --- |
-| `GET /api/works` · `GET /api/works/:id` | 作品列表（筛选/分页） · 详情 + 资产 |
+| `GET /api/works` · `GET /api/works/:id` | 作品列表（`?q/artist/status/platform/tag=1,2` 筛选、`sort=updated\|name\|created\|assets` 排序、分页；多个 tag 取交集） · 详情 + 资产 + 标签 |
 | `GET /api/works/options` · `PATCH /api/works/:id` | 编辑候选值（库里已出现过的艺人/分类/平台） · 改标题/艺人/分类/平台（空串＝清空；改过的字段重扫不覆盖） |
+| `POST /api/works/:id/scan` | 只重扫该作品目录及全部子目录（含深层嵌套作品），补齐新增/变更文件与元数据；返回最新作品、错误数和耗时 |
+| `PUT /api/works/:id/tags` | 整体替换作品标签（`{ tagIds: number[] }`，数组顺序即作品内标签顺序） |
+| `GET /api/tags` | 标签体系：分类（带计数）、标签（带使用次数）与未分类 |
+| `POST/PATCH/DELETE /api/tag-categories` | 分类增删改（改名 / 换色 / 排序）；删除分类时其标签自动移到未分类 |
+| `POST/PATCH/DELETE /api/tags` | 标签增删改（同分类内重名拒绝，可跨分类移动） |
+| `POST /api/tags/restore-defaults` | 非破坏恢复默认 7 分类 + 种子标签：只补缺，不删自定义、不覆盖改名/换色 |
 | `GET /api/search?q=` | 全局搜索（作品 + 文本命中） |
 | `GET /api/text` · `POST /api/text/compare` | 文本列表（`?q=` 匹配路径/标题/作品名/**正文**） · 多文件对比 |
 | `GET /api/hierarchy` | 资料库 + 全部标记 + 未标记建议 + `orphans`（标在资料库外的标记）+ `categories`（每个分类下已有几首作品、还差几个疑似歌曲） |
@@ -353,7 +365,7 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 
 ## 路线图
 
-- **P0（已实现）**：文件夹四层标记、按标记扫描、增量扫描、文件夹浏览/标注/批量标记、启动检测任务、文本工作台（虚拟滚动 + 并排对比）、音频播放、作品属性可编辑（标题/艺人/分类/平台）、深浅色、类型检查（`pnpm typecheck`）。
+- **P0（已实现）**：文件夹四层标记、按标记扫描、增量扫描、文件夹浏览/标注/批量标记、启动检测任务、文本工作台（虚拟滚动 + 并排对比）、音频播放、作品属性可编辑（标题/艺人/分类/平台）、作品标签体系（分类/标签可编辑、打标、筛选、恢复默认）、深浅色、类型检查（`pnpm typecheck`）。
 - **P1**：先做剩下的数据安全止血（越界打标被拒、扫描互斥、打标不再连带扫描等，见 `设计方案.md` §六 P0-2/P0-3/P0-6/P0-7），再补文本可编辑写回、版本真相源、发布台账、筛选器、桌面化（Electron：托盘常驻 + 开机自启）。
 - **P2**：文件监听（`fs.watch` 递归 + 去抖，见下文）、FTS5 全文检索、授权 / 版权台账 + 到期提醒、LRC 时间轴。
 - **P3**：按名称规则的自动标记、创作看板、AI 助手（建议稿见 `设计方案-AI接入.md`）。

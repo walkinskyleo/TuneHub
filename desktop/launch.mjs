@@ -51,25 +51,55 @@ if (userArgs[0] && /\.(cjs|mjs|js)$/i.test(userArgs[0])) {
 const args = [entry, ...userArgs];
 
 const env = { ...process.env };
-// 父进程是「Electron 以 Node 模式运行」时，说明我们被嵌在别的 Electron 应用里。
-const nested = Boolean(env.ELECTRON_RUN_AS_NODE);
+// 判断是否「被 Electron 宿主包着」：
+// - ELECTRON_RUN_AS_NODE：DSH、不少 IDE / AI 终端会带；
+// - TERM_PROGRAM=vscode：VS Code 集成终端带这个，但通常**不带** ELECTRON_RUN_AS_NODE，
+//   只靠上面那条会漏判，于是嵌套沙箱崩溃后静默退出（表现就是「窗口没出现、终端也没报错」）。
+const nested = Boolean(env.ELECTRON_RUN_AS_NODE) || env.TERM_PROGRAM === 'vscode';
 delete env.ELECTRON_RUN_AS_NODE;
 
-if (nested && !args.some((a) => a.startsWith('--no-sandbox'))) {
-  args.push('--no-sandbox');
-  console.log('[launch] 检测到嵌套在 Electron 宿主中，本次启动补上 --no-sandbox。');
+/** 0x80000003 STATUS_BREAKPOINT：Chromium 沙箱在宿主 job object 里初始化失败的退出码。
+ *  Node 在 Windows 上两种口径都可能报：有符号 -2147483645、无符号 2147483651。 */
+const sandboxCrash = (code) => code === -2147483645 || code === 2147483651;
+
+function launch(noSandbox) {
+  const runArgs = [...args];
+  if (noSandbox && !runArgs.includes('--no-sandbox')) runArgs.push('--no-sandbox');
+  return spawn(electronBin, runArgs, { cwd: root, stdio: 'inherit', env });
 }
 
-const child = spawn(electronBin, args, { cwd: root, stdio: 'inherit', env });
+function onError(err) {
+  console.error(`[launch] 启动 Electron 失败：${err.message}`);
+  process.exit(1);
+}
 
-child.on('exit', (code, signal) => {
+let startedAt = Date.now();
+let retried = nested;
+let child;
+
+function onExit(code, signal) {
   if (signal) {
     process.kill(process.pid, signal);
     return;
   }
+  // 没预判到嵌套、或者宿主环境判断失误时：Electron 会在执行 JS 之前就以
+  // 0x80000003 秒退。这里兜底重试一次 --no-sandbox，而不是静默失败。
+  if (!retried && sandboxCrash(code) && Date.now() - startedAt < 60_000) {
+    retried = true;
+    console.warn('[launch] Electron 没能启动（嵌套沙箱 0x80000003），改用 --no-sandbox 重试一次…');
+    startedAt = Date.now();
+    child = launch(true);
+    child.on('exit', onExit);
+    child.on('error', onError);
+    return;
+  }
+  if (code === 0 && Date.now() - startedAt < 5000) {
+    console.warn('[launch] Electron 刚启动就退出了：很可能已经有一个「曲径 TuneHub」窗口在运行（单实例锁）。');
+  }
   process.exit(code ?? 0);
-});
-child.on('error', (err) => {
-  console.error(`[launch] 启动 Electron 失败：${err.message}`);
-  process.exit(1);
-});
+}
+
+if (nested) console.log('[launch] 检测到嵌套在 Electron 宿主中，本次启动补上 --no-sandbox。');
+child = launch(nested);
+child.on('exit', onExit);
+child.on('error', onError);

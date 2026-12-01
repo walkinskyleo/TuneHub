@@ -5,6 +5,7 @@
         <UiTabsList aria-label="设置分区">
           <UiTabsTrigger value="general">常规</UiTabsTrigger>
           <UiTabsTrigger value="filetypes">文件类型</UiTabsTrigger>
+          <UiTabsTrigger value="tags">标签</UiTabsTrigger>
           <UiTabsTrigger value="appearance">外观</UiTabsTrigger>
           <UiTabsTrigger value="about">关于</UiTabsTrigger>
         </UiTabsList>
@@ -20,10 +21,17 @@
         </div>
 
         <div class="asset-group">
-          <h3>进程参数 <span class="count">这两项写在 config.json，改端口需重启服务</span></h3>
+          <h3>端口 <span class="count">改端口需改 config.json / vite.config.ts 并重启</span></h3>
           <dl class="kv">
-            <dt>端口</dt>
-            <dd class="mono">{{ config?.port ?? '—' }}</dd>
+            <dt>服务端端口</dt>
+            <dd class="mono">{{ config?.port ?? '—' }} <span class="dim">API 与数据接口</span></dd>
+            <dt>前端端口</dt>
+            <dd class="mono">
+              {{ frontPort }}
+              <span class="dim">{{ isDev ? 'Vite 开发服务器（改 vite.config.ts）' : '由服务端托管，与服务端同端口' }}</span>
+            </dd>
+            <dt>访问地址</dt>
+            <dd class="mono">{{ pageOrigin }}</dd>
             <dt>数据库</dt>
             <dd class="mono">{{ config?.dbPath ?? '—' }}</dd>
           </dl>
@@ -37,6 +45,10 @@
 
       <TabsContent value="filetypes">
         <FileTypesPanel />
+      </TabsContent>
+
+      <TabsContent value="tags">
+        <TagsPanel />
       </TabsContent>
 
       <TabsContent value="appearance">
@@ -57,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { TabsContent, TabsRoot } from 'reka-ui';
 import { api, type AppConfig, type ScanResult, type Stats } from '../../api';
 import ScanToast from '../../components/ScanToast.vue';
@@ -67,17 +79,23 @@ import UiTabsTrigger from '../../components/ui/UiTabsTrigger.vue';
 import AppearancePanel from './AppearancePanel.vue';
 import AboutPanel from './AboutPanel.vue';
 import FileTypesPanel from './FileTypesPanel.vue';
+import TagsPanel from './TagsPanel.vue';
 import { useBlockingStore } from '../../stores/blocking';
 import { trackScanProgress } from '../../composables/scanProgress';
 
 const blocking = useBlockingStore();
 
-const tab = ref<'general' | 'filetypes' | 'appearance' | 'about'>('general');
+const tab = ref<'general' | 'filetypes' | 'tags' | 'appearance' | 'about'>('general');
 const config = ref<AppConfig | null>(null);
 const roots = ref<string[]>([]);
 const scanning = ref(false);
 const scanResult = ref<ScanResult | null>(null);
 const stats = ref<Stats>({ works: 0, assets: 0, artists: 0, textAssets: 0, lastScan: null });
+
+// 端口展示：开发时前端由 Vite 服务器提供（页面自身所在端口），生产时由 Fastify 静态托管。
+const isDev = import.meta.env.DEV;
+const pageOrigin = window.location.origin;
+const frontPort = computed(() => (isDev ? window.location.port || '80' : String(config.value?.port ?? window.location.port)));
 
 onMounted(async () => {
   config.value = await api.config();
@@ -116,7 +134,7 @@ async function scan() {
 .tabs-bar {
   position: sticky;
   top: 0;
-  z-index: 6;
+  z-index: var(--z-raised);
   margin: 0 calc(-1 * var(--pad-x)) 16px;
   padding: 18px var(--pad-x) 12px;
   background: var(--bg);
@@ -143,7 +161,7 @@ async function scan() {
 }
 .kv {
   display: grid;
-  grid-template-columns: 72px 1fr;
+  grid-template-columns: 88px 1fr;
   gap: 6px 12px;
   margin: 0;
   font-size: var(--fs-sm);

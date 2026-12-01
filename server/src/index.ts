@@ -9,14 +9,17 @@ import { Prewarmer } from './core/prewarm.js';
 import { libraryRoots } from './core/roots.js';
 import { runStartup } from './core/tasks.js';
 import { ThumbCache } from './core/thumbs.js';
+import { startIndexEngine } from './core/engine.js';
 import { registerAssets } from './modules/assets.js';
+import { registerFileTypes } from './modules/filetypes.js';
+import { registerIndex } from './modules/index.js';
 import { registerLibrary } from './modules/library.js';
 import { registerMedia } from './modules/media.js';
 import { registerSearch } from './modules/search.js';
 import { registerFs } from './modules/fs.js';
-import { registerFileTypes } from './modules/filetypes.js';
 import { registerHierarchy } from './modules/hierarchy.js';
 import { registerSystem } from './modules/system.js';
+import { registerTags } from './modules/tags.js';
 import { registerTasks } from './modules/tasks.js';
 import { registerText } from './modules/text.js';
 
@@ -69,11 +72,13 @@ registerTasks(app, store, cfg, prewarm);
 registerHierarchy(app, store);
 registerFs(app, store);
 registerLibrary(app, store);
+registerTags(app, store);
 registerSearch(app, store);
 registerText(app, store);
 registerAssets(app, store);
 registerMedia(app, store, thumbs);
 registerFileTypes(app, store);
+registerIndex(app, store);
 
 await app.listen({ port: cfg.port, host: '127.0.0.1' });
 const roots = libraryRoots(store);
@@ -82,19 +87,19 @@ console.log(`   曲径通幽，好歌归家`);
 console.log(`   资料库: ${roots.length ? roots.join(' | ') : '（未设置，去「文件夹」页标记根目录）'}`);
 console.log(`   数据库:   ${resolveDbPath(cfg.dbPath)}`);
 
+// 索引引擎：唯一写者。先完成首次对账，再跑启动检测（否则会把「还没写完」误报成新增/消失）。
+const engine = startIndexEngine(store);
+console.log(`   索引引擎: new（GET /api/index/status 查看进度与冲突）`);
+
 // 启动检测流程：端口起来之后执行，失败也不影响服务可用。
 try {
+  await engine.ready();
   const report = await runStartup({ store, cfg, roots });
   const attention = report.results.filter((r) => r.severity === 'warn' || r.severity === 'error');
   console.log(`   启动检测: ${report.results.length} 项任务，${attention.length} 项需关注`);
   for (const r of report.results) {
     const mark = r.severity === 'error' ? '✗' : r.severity === 'warn' ? '!' : '·';
     console.log(`     ${mark} ${r.name} — ${r.summary}`);
-  }
-  if (report.scan) {
-    console.log(
-      `   自动增量扫描: 作品 ${report.scan.works} · 变更 ${report.scan.changed} · 移除 ${report.scan.removed} · 复用 ${report.scan.reused} · ${report.scan.durationMs}ms`,
-    );
   }
 } catch (e) {
   console.error('   启动检测失败:', (e as Error).message);

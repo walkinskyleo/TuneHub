@@ -10,9 +10,11 @@
     </div>
 
     <div class="toolbar">
-      <UiSearchInput v-model="q" size="sm" placeholder="搜索作品名 / 音乐人…" @update:model-value="loadDebounced" />
-      <UiSelect v-model="artist" :options="artistOptions" aria-label="音乐人" @update:model-value="load" />
-      <TabsRoot v-model="status" @update:model-value="load">
+      <UiSearchInput v-model="q" size="sm" placeholder="搜索作品名 / 音乐人…" @update:model-value="onSearchInput" />
+      <UiSelect v-model="artist" :options="artistOptions" aria-label="音乐人" @update:model-value="onFilterChange" />
+      <UiTagMenu v-model="tag" :categories="tagCategories" :tags="tags" @update:model-value="onFilterChange" />
+      <UiSelect v-model="sort" :options="sortOptions" aria-label="排序" @update:model-value="onFilterChange" />
+      <TabsRoot v-model="status" @update:model-value="onFilterChange">
         <UiTabsList aria-label="分类筛选">
           <UiTabsTrigger value="all">全部</UiTabsTrigger>
           <UiTabsTrigger v-for="s in statuses" :key="s" :value="s">{{ s }}</UiTabsTrigger>
@@ -53,6 +55,10 @@
                 <div class="title">{{ w.title }}</div>
                 <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未分类' }}</div>
                 <div class="sub">{{ w.asset_count }} 个资产</div>
+                <div v-if="w.tags.length" class="tagrow">
+                  <span v-for="t in w.tags.slice(0, 3)" :key="t.id" class="card-tag">{{ t.name }}</span>
+                  <span v-if="w.tags.length > 3" class="card-tag card-tag--more">+{{ w.tags.length - 3 }}</span>
+                </div>
               </div>
             </router-link>
           </div>
@@ -68,6 +74,10 @@
           <div class="wmain">
             <div class="wtitle">{{ item.data.title }}</div>
             <div class="wsub">{{ item.data.artist || '未署艺人' }} · {{ item.data.status || '未分类' }}</div>
+            <div v-if="item.data.tags.length" class="tagrow">
+              <span v-for="t in item.data.tags.slice(0, 3)" :key="t.id" class="card-tag">{{ t.name }}</span>
+              <span v-if="item.data.tags.length > 3" class="card-tag card-tag--more">+{{ item.data.tags.length - 3 }}</span>
+            </div>
           </div>
           <div class="wcount">{{ item.data.asset_count }} 个资产</div>
           <div class="wdur">{{ fmtDuration(item.data.total_duration) }}</div>
@@ -78,19 +88,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watchEffect } from 'vue';
+import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 import { TabsRoot, ToggleGroupItem, ToggleGroupRoot, type AcceptableValue } from 'reka-ui';
 import { useDebounceFn, useEventListener, useResizeObserver, useVirtualList } from '@vueuse/core';
+import { useRoute } from 'vue-router';
 import IconMusic from '~icons/ph/music-notes';
 import IconGrid from '~icons/ph/squares-four';
 import IconList from '~icons/ph/list-dashes';
-import { api, type Stats, type WorkRow } from '../../api';
+import { api, type Stats, type Tag, type TagCategory, type WorkRow } from '../../api';
 import { PREF, readPref, writePref } from '../../storage';
 import { fmtDuration } from '../../utils';
+import { libraryNav } from './nav';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiEmpty from '../../components/ui/UiEmpty.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
+import UiTagMenu from '../../components/ui/UiTagMenu.vue';
 import UiTabsList from '../../components/ui/UiTabsList.vue';
 import UiTabsTrigger from '../../components/ui/UiTabsTrigger.vue';
 
@@ -107,23 +120,35 @@ function readView(): 'grid' | 'list' {
  */
 const MIN_CARD_W = 190;
 const GAP = 18;
-const INFO_H = 88;
+const INFO_H = 106;
 /** 列表行同样固定高度，间距为 0 */
-const ROW_H = 64;
+const ROW_H = 80;
 
 const statuses = ref<string[]>([]);
 const view = ref<'grid' | 'list'>(readView());
+const route = useRoute();
 function setView(v: AcceptableValue) {
   if (v === 'grid' || v === 'list') {
     view.value = v;
     writePref(VIEW_KEY, v);
+    resetScroll();
   }
 }
 const q = ref('');
 const artist = ref('all');
 const status = ref('all');
+const tag = ref<string[]>([]);
+const sort = ref('updated');
+const sortOptions = [
+  { value: 'updated', label: '最近更新' },
+  { value: 'name', label: '名称' },
+  { value: 'created', label: '创建时间' },
+  { value: 'assets', label: '资产数量' },
+];
 const works = ref<WorkRow[]>([]);
 const artists = ref<{ name: string; count: number }[]>([]);
+const tags = ref<Tag[]>([]);
+const tagCategories = ref<TagCategory[]>([]);
 const stats = ref<Stats>({ works: 0, assets: 0, artists: 0, textAssets: 0, lastScan: null });
 
 const artistOptions = computed(() => [
@@ -131,17 +156,28 @@ const artistOptions = computed(() => [
   ...artists.value.map((a) => ({ value: a.name, label: `${a.name} (${a.count})` })),
 ]);
 
+
+
 function artistQuery() {
   return artist.value === 'all' ? '' : artist.value;
 }
 function statusQuery() {
   return status.value === 'all' ? '' : status.value;
 }
+function tagQuery() {
+  return tag.value.join(',');
+}
 
 /* ---------- 虚拟滚动：宿主 = ScrollArea 的滚动视口，尺寸全交给布局 ---------- */
 
 const sa = ref<InstanceType<typeof ScrollArea> | null>(null);
 const scrollView = computed(() => sa.value?.view ?? null);
+
+/** 只有用户主动换筛选/换视图时才回顶部；从详情返回首页必须保留原位置 */
+function resetScroll() {
+  const el = scrollView.value;
+  if (el) el.scrollTop = 0;
+}
 /** 滚动视口宽度，用来算「一行放得下几张卡」和格子实际宽度 */
 const width = ref(0);
 
@@ -226,28 +262,62 @@ useEventListener(
   { passive: true },
 );
 
-// 换视图 / 换筛选条件都回到顶部
-watchEffect(() => {
-  void works.value;
-  void view.value;
-  const el = scrollView.value;
-  if (el) el.scrollTop = 0;
-});
-
 /** 请求序号：只认最后一次发出的请求，避免慢请求盖掉新结果（打字/切筛选时常见） */
 let loadSeq = 0;
 async function load() {
   const seq = ++loadSeq;
-  const items = (await api.works({ q: q.value, artist: artistQuery(), status: statusQuery() })).items;
-  if (seq === loadSeq) works.value = items;
+  const items = (
+    await api.works({
+      q: q.value,
+      artist: artistQuery(),
+      status: statusQuery(),
+      tag: tagQuery() || undefined,
+      sort: sort.value,
+    })
+  ).items;
+  if (seq !== loadSeq) return;
+  works.value = items;
+  // 详情页「上一个 / 下一个」按屏幕上的顺序走
+  libraryNav.ids = items.map((w) => w.id);
 }
 /** 搜索框逐字输入：250ms 静默后才查，别让每个按键都打一次库 */
 const loadDebounced = useDebounceFn(load, 250);
 
+function onSearchInput() {
+  resetScroll();
+  loadDebounced();
+}
+function onFilterChange() {
+  resetScroll();
+  void load();
+}
+
+/**
+ * 详情层关闭（路由回到 /）时静默刷新一次：期间可能改过标题。
+ * 不碰滚动位置——这正是「从详情返回留在原处」的关键。
+ */
+const lastPath = ref(route.path);
+watch(
+  () => route.path,
+  (p) => {
+    const prev = lastPath.value;
+    lastPath.value = p;
+    if (p === '/' && prev !== '/') {
+      void load();
+      void api.tags().then((t) => {
+        tags.value = t.tags;
+        tagCategories.value = t.categories;
+      });
+    }
+  },
+);
+
 onMounted(async () => {
-  const [a, s, opts] = await Promise.all([api.artists(), api.stats(), api.workOptions()]);
+  const [a, s, opts, t] = await Promise.all([api.artists(), api.stats(), api.workOptions(), api.tags()]);
   artists.value = a;
   stats.value = s;
+  tags.value = t.tags;
+  tagCategories.value = t.categories;
   // 状态不再是内置枚举：标签只列「库里已经出现过的值」，由用户自己命名
   statuses.value = opts.statuses;
   await load();
@@ -348,8 +418,33 @@ onMounted(async () => {
   gap: 0;
 }
 .wlist .wrow {
-  height: 64px;
+  height: 80px;
   box-sizing: border-box;
   margin: 0;
+}
+.tagrow {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin-top: 2px;
+  overflow: hidden;
+}
+.card-tag {
+  max-width: 120px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-radius: var(--r-full);
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-tag--more {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--text-3);
 }
 </style>
