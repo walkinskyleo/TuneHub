@@ -1,5 +1,5 @@
 <template>
-  <div class="ft">
+  <div class="ft" :aria-busy="loading">
     <div class="ft-bar">
       <div class="stats">
         <UiBadge pill>{{ list.items.length }} 种类型</UiBadge>
@@ -12,7 +12,7 @@
       </div>
     </div>
 
-    <div v-if="list.unknown.length" class="unknown">
+    <div v-if="!loading && list.unknown.length" class="unknown">
       <div class="uh">
         <IconWarn />
         库里有 {{ list.unknown.length }} 个字典中不存在的扩展名，收录后即可参与分类与统计
@@ -21,11 +21,11 @@
         <li v-for="u in list.unknown" :key="u.ext">
           <code>{{ u.ext }}</code>
           <span class="ui-dim">{{ u.fileCount }} 个 · {{ fmtSize(u.bytes) }}</span>
-          <UiButton size="xs" @click="adopt(u.ext)">收录</UiButton>
+          <UiButton size="xs" @click="openAdopt(u.ext)">收录</UiButton>
         </li>
       </ul>
       <div>
-        <UiButton size="xs" variant="primary" @click="adoptAll">全部收录为「其他」</UiButton>
+        <UiButton size="xs" variant="primary" @click="openAdoptAll">全部收录…</UiButton>
       </div>
     </div>
 
@@ -58,34 +58,18 @@
                   @change="onLabel(t, $event)"
                 />
               </td>
-              <td>
-                <UiSelect
-                  :model-value="t.role"
-                  :options="roleOptions"
-                  size="xs"
-                  aria-label="角色"
-                  @update:model-value="(v) => onRole(t, v)"
-                />
+              <td class="role">{{ roleLabel(t.role) }}</td>
+              <td class="center">
+                <span class="ro-flag" :class="{ on: t.playable === 1 }">{{ t.playable === 1 ? '是' : '—' }}</span>
               </td>
               <td class="center">
-                <UiCheckbox
-                  size="sm"
-                  :model-value="t.playable === 1"
-                  @update:model-value="(v) => setFlag(t, 'playable', v)"
-                />
-              </td>
-              <td class="center">
-                <UiCheckbox
-                  size="sm"
-                  :model-value="t.editable === 1"
-                  @update:model-value="(v) => setFlag(t, 'editable', v)"
-                />
+                <span class="ro-flag" :class="{ on: t.editable === 1 }">{{ t.editable === 1 ? '是' : '—' }}</span>
               </td>
               <td class="center">
                 <UiCheckbox
                   size="sm"
                   :model-value="t.enabled === 0"
-                  @update:model-value="(v) => setFlag(t, 'ignore', v)"
+                  @update:model-value="(v) => setIgnore(t, v)"
                 />
               </td>
               <td class="num">{{ t.fileCount }}</td>
@@ -104,25 +88,15 @@
             <tr v-if="expanded === t.ext" class="more">
               <td colspan="10">
                 <div class="more-in">
-                  <label>
+                  <span>
                     <span class="ui-dim">MIME</span>
-                    <input
-                      class="ui-input ui-input--xs cell-input wide"
-                      :value="t.mime ?? ''"
-                      placeholder="audio/wav"
-                      @change="onMime(t, $event)"
-                    />
-                  </label>
-                  <label>
+                    <code class="ro-value">{{ t.mime || '—' }}</code>
+                  </span>
+                  <span>
                     <span class="ui-dim">图标名</span>
-                    <input
-                      class="ui-input ui-input--xs cell-input wide"
-                      :value="t.icon ?? ''"
-                      placeholder="file-audio"
-                      @change="onIcon(t, $event)"
-                    />
-                  </label>
-                  <span class="ui-dim">图标名为 Phosphor 图标名，可留空；目前仅登记，界面展示暂未使用。</span>
+                    <code class="ro-value">{{ t.icon || '—' }}</code>
+                  </span>
+                  <span class="ui-dim">MIME 与图标名由系统字典维护；图标名为 Phosphor 名称，仅登记，界面展示暂未使用。</span>
                 </div>
               </td>
             </tr>
@@ -132,45 +106,34 @@
     </ScrollArea>
 
     <UiHint>
-      「忽略」= 扫描时跳过该扩展名（内置的缓存/预设类默认忽略）。把带文件的音频类型设为忽略会二次确认；改动即时保存，重新扫描后生效。
-      「可播放」已接入：歌曲页的 ▶ 与此处联动；「可编辑 / 图标」为预留字段。
+      只有「中文名」和「忽略」可以改；扩展名、角色、可播放、可编辑、MIME、图标名由系统字典维护，避免改坏分类或媒体类型。
+      新扩展名在「未登记」里收录时选择角色并补中文名，收录后角色锁定；「忽略」= 扫描时跳过该扩展名（内置的缓存/预设类默认忽略）。把带文件的音频类型设为忽略会二次确认；改动即时保存，重新扫描后生效。
     </UiHint>
+
+    <AdoptExtDialog v-model:open="adoptOpen" :exts="adoptExts" @adopted="onAdopted" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import IconWarn from '~icons/ph/warning-circle';
-import { api, type AssetRole, type ExtType, type ExtTypeList, type ExtTypePatch } from '../../api';
+import { api, type ExtType, type ExtTypeList, type ExtTypePatch } from '../../api';
 import { fmtSize, roleLabel } from '../../utils';
+import AdoptExtDialog from './AdoptExtDialog.vue';
 import UiBadge from '../../components/ui/UiBadge.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
 import UiHint from '../../components/ui/UiHint.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
-import UiSelect from '../../components/ui/UiSelect.vue';
-
-const ROLES: AssetRole[] = [
-  'audio',
-  'lyric',
-  'note',
-  'cover',
-  'auth',
-  'document',
-  'project',
-  'video',
-  'image',
-  'archive',
-  'other',
-];
-
-const roleOptions = ROLES.map((r) => ({ value: r, label: roleLabel(r) }));
 
 const list = ref<ExtTypeList>({ items: [], unknown: [] });
+const loading = ref(true);
 const q = ref('');
 const err = ref('');
 const expanded = ref<string | null>(null);
+const adoptOpen = ref(false);
+const adoptExts = ref<string[]>([]);
 
 const totalFiles = computed(() => list.value.items.reduce((s, t) => s + t.fileCount, 0));
 const totalBytes = computed(() => list.value.items.reduce((s, t) => s + t.bytes, 0));
@@ -192,15 +155,20 @@ const filtered = computed(() => {
   );
 });
 
-async function load() {
+async function load(showLoading = true) {
+  if (showLoading) loading.value = true;
   err.value = '';
   try {
     list.value = await api.extTypes();
   } catch (e) {
     err.value = (e as Error).message;
+  } finally {
+    loading.value = false;
   }
 }
-onMounted(load);
+onMounted(() => {
+  void load();
+});
 
 async function save(t: ExtType, patch: ExtTypePatch) {
   try {
@@ -217,55 +185,33 @@ function onLabel(t: ExtType, ev: Event) {
   void save(t, { label: v || null });
 }
 
-function onRole(t: ExtType, v: unknown) {
-  if (typeof v === 'string' && v) void save(t, { role: v as AssetRole });
-}
-
-function onMime(t: ExtType, ev: Event) {
-  const v = (ev.target as HTMLInputElement).value.trim();
-  void save(t, { mime: v || null });
-}
-
-function onIcon(t: ExtType, ev: Event) {
-  const v = (ev.target as HTMLInputElement).value.trim();
-  void save(t, { icon: v || null });
-}
-
-async function setFlag(t: ExtType, key: 'playable' | 'editable' | 'ignore', v: unknown) {
+async function setIgnore(t: ExtType, v: unknown) {
   const on = v === true;
-  if (key === 'ignore') {
-    if (on && t.role === 'audio' && t.fileCount > 0) {
-      const ok = window.confirm(`「${t.ext}」有 ${t.fileCount} 个音频文件，设为忽略后重新扫描将不再收录它们。继续？`);
-      if (!ok) return;
-    }
-    await save(t, { enabled: !on });
-    return;
+  if (on && t.role === 'audio' && t.fileCount > 0) {
+    const ok = window.confirm(`「${t.ext}」有 ${t.fileCount} 个音频文件，设为忽略后重新扫描将不再收录它们。继续？`);
+    if (!ok) return;
   }
-  await save(t, { [key]: on } as ExtTypePatch);
+  await save(t, { enabled: !on });
 }
 
-async function adopt(ext: string) {
-  try {
-    const r = await api.adoptExts([ext]);
-    if (r.updated) await load();
-  } catch (e) {
-    err.value = (e as Error).message;
-  }
+function openAdopt(ext: string) {
+  adoptExts.value = [ext];
+  adoptOpen.value = true;
 }
 
-async function adoptAll() {
-  try {
-    const r = await api.adoptExts(list.value.unknown.map((u) => u.ext));
-    if (r.updated) await load();
-  } catch (e) {
-    err.value = (e as Error).message;
-  }
+function openAdoptAll() {
+  adoptExts.value = list.value.unknown.map((u) => u.ext);
+  adoptOpen.value = true;
+}
+
+async function onAdopted(r: { ok: boolean; updated: number }) {
+  if (r.updated) await load(false);
 }
 
 async function reset(t: ExtType) {
   try {
     await api.deleteExtType(t.ext);
-    await load();
+    await load(false);
   } catch (e) {
     err.value = (e as Error).message;
   }
@@ -275,7 +221,7 @@ async function remove(t: ExtType) {
   if (!window.confirm(`从字典删除「${t.ext}」？删除后它会重新回到「未登记」。`)) return;
   try {
     await api.deleteExtType(t.ext);
-    await load();
+    await load(false);
   } catch (e) {
     err.value = (e as Error).message;
   }
@@ -284,9 +230,11 @@ async function remove(t: ExtType) {
 
 <style scoped>
 .ft {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+  min-height: 320px;
 }
 .ft-bar {
   display: flex;
@@ -349,8 +297,22 @@ async function remove(t: ExtType) {
 .cell-input {
   width: 130px;
 }
-.cell-input.wide {
-  width: 180px;
+.role {
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.ro-flag {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.ro-flag.on {
+  color: var(--text-2);
+}
+.ro-value {
+  margin-left: 6px;
+  color: var(--text-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--fs-xs);
 }
 .acts {
   display: flex;

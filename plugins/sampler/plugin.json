@@ -1,0 +1,9 @@
+{
+  "id": "sampler",
+  "name": "录音采样",
+  "version": "0.1.0",
+  "description": "录音或从音频库选材，在波形上拖选片段，裁剪导出 WAV。",
+  "icon": "ph:microphone",
+  "nav": { "label": "采样" },
+  "ui": "ui/dist"
+}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onActivated, onMounted, ref } from 'vue';
 import IconArrowDown from '~icons/ph/arrow-down';
 import IconArrowUp from '~icons/ph/arrow-up';
 import IconPlus from '~icons/ph/plus';
@@ -15,7 +15,7 @@ import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
 
 const data = ref<TagsData>({ categories: [], tags: [] });
-const loading = ref(false);
+const loading = ref(true);
 const busy = ref(false);
 const err = ref('');
 const q = ref('');
@@ -60,8 +60,8 @@ function tagsOf(c: TagCategory): Tag[] {
   return data.value.tags.filter((t) => t.categoryId === c.id && (!key || t.name.toLowerCase().includes(key)));
 }
 
-async function load() {
-  loading.value = true;
+async function load(showLoading = true) {
+  if (showLoading) loading.value = true;
   err.value = '';
   try {
     data.value = await api.tags();
@@ -72,7 +72,7 @@ async function load() {
   }
 }
 
-/** 变更后的静默刷新：不碰 loading，避免整个标签网格被“加载中…”卸载、页面跳回顶部 */
+/** 变更后的静默刷新：不碰 loading，避免整个标签网格被“载入中…”遮罩打断 */
 async function refresh() {
   data.value = await api.tags();
 }
@@ -180,11 +180,19 @@ function restoreDefaults() {
   });
 }
 
-onMounted(load);
+onMounted(() => {
+  void load();
+});
+
+/** 从缓存里回来：静默刷新，不打断已经渲染的标签网格 */
+onActivated(() => {
+  if (loading.value) return; // 首次加载还没结束，交给 onMounted
+  void load(false);
+});
 </script>
 
 <template>
-  <div class="tags-panel">
+  <div class="tags-panel" :aria-busy="loading">
     <div class="tp-bar">
       <div class="stats">
         <UiBadge pill>{{ data.categories.length }} 个分类</UiBadge>
@@ -197,9 +205,8 @@ onMounted(load);
     </div>
 
     <p v-if="err" class="ui-err">{{ err }}</p>
-    <p v-if="loading" class="ui-dim">加载中…</p>
 
-    <div v-else class="tp-grid">
+    <div class="tp-grid">
       <section v-for="(c, i) in filteredCategories" :key="c.id" class="tp-card">
         <div class="tp-card-head">
           <span class="tone-dot" :class="`tone-${c.tone}`" aria-hidden="true" />
@@ -308,7 +315,7 @@ onMounted(load);
 </template>
 
 <style scoped>
-.tags-panel { display: flex; flex-direction: column; gap: 12px; }
+.tags-panel { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 320px; }
 .tp-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .tp-bar .stats { display: flex; flex-wrap: wrap; gap: 6px; }
 .tp-bar :deep(.ui-search) { margin-left: auto; width: 220px; }

@@ -40,6 +40,7 @@ const props = withDefaults(
 );
 
 const model = defineModel<string>({ required: true });
+const emit = defineEmits<{ (e: 'select', value: string): void }>();
 
 const selectedOption = computed(() => props.options.find((o) => o.value === model.value));
 </script>
@@ -79,6 +80,7 @@ const selectedOption = computed(() => props.options.find((o) => o.value === mode
             :value="o.value"
             :disabled="o.disabled"
             class="ui-select-item"
+            @select="emit('select', o.value)"
           >
             <component :is="o.icon" v-if="o.icon" class="ui-select-item-icon" aria-hidden="true" />
             <span class="ui-select-item-main">

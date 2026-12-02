@@ -31,6 +31,20 @@ test('作品排序：名称升序、创建时间降序、资产数量降序', as
       store.listWorks({ sort: 'updated' }).map((w) => w.title),
       ['B 作品', 'C 作品', 'A 作品'],
     );
+
+    // dir 与默认方向相反；默认方向由 sort 决定
+    assert.deepEqual(
+      store.listWorks({ sort: 'name', dir: 'desc' }).map((w) => w.title),
+      ['C 作品', 'B 作品', 'A 作品'],
+    );
+    assert.deepEqual(
+      store.listWorks({ sort: 'updated', dir: 'asc' }).map((w) => w.title),
+      ['A 作品', 'C 作品', 'B 作品'],
+    );
+    assert.deepEqual(
+      store.listWorks({ sort: 'assets', dir: 'asc' }).map((w) => w.title),
+      ['B 作品', 'C 作品', 'A 作品'],
+    );
   } finally {
     store.db.close();
     await rmTemp(root);

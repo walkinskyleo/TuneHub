@@ -17,7 +17,7 @@
     <section class="about-adv">
       <h3 class="adv-title">为什么比直接翻文件夹好用</h3>
       <p class="adv-lead">
-        作品、资产和歌词正文全部进了本地数据库索引，搜一个词直接出结果，不必再在资源管理器里一层层点开
+        作品、素材和歌词正文全部进了本地数据库索引，搜一个词直接出结果，不必再在资源管理器里一层层点开
         「资料库 › 分类 › 歌曲」。同一件找歌的事，在文件夹里通常要点开三四层、再靠眼睛比对文件名，这里一次输入就出结果
         —— 文件越多，差距越大，常见情形是一个数量级的差别。
       </p>
@@ -29,7 +29,7 @@
           <span class="adv-ico"><IconSearch /></span>
           <div>
             <b>秒级检索，不用点开文件夹</b>
-            <p>作品名、音乐人、状态、资产类型一次筛出，结果直接列给你看。</p>
+            <p>作品名、音乐人、状态、素材类型一次筛出，结果直接列给你看。</p>
           </div>
         </div>
         <div class="adv">
@@ -42,7 +42,7 @@
         <div class="adv">
           <span class="adv-ico"><IconStack /></span>
           <div>
-            <b>资产自动归集</b>
+            <b>素材自动归集</b>
             <p>母带、分轨、歌词、封面、授权证明、工程文件按歌曲自动归集，不靠记忆翻目录。</p>
           </div>
         </div>
@@ -72,7 +72,7 @@
 
     <div class="stat-grid">
       <div class="stat"><b>{{ stats.works }}</b><span>作品</span></div>
-      <div class="stat"><b>{{ stats.assets }}</b><span>资产</span></div>
+      <div class="stat"><b>{{ stats.assets }}</b><span>素材</span></div>
       <div class="stat"><b>{{ stats.artists }}</b><span>音乐人</span></div>
       <div class="stat"><b>{{ stats.textAssets }}</b><span>文本</span></div>
     </div>

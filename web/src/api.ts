@@ -1,3 +1,5 @@
+import { trackedFetch } from './composables/netActivity';
+
 export type TagTone = 'default' | 'accent' | 'info' | 'success' | 'warn' | 'danger';
 
 export interface TagCategory {
@@ -54,6 +56,14 @@ export interface WorkRow {
 /** 作品上允许用户手改的字段 */
 export type WorkPatch = Partial<Record<'title' | 'artist' | 'status' | 'platform', string | null>>;
 
+/** 批量增删标签的结果：added/removed 是实际变化的作品-标签对数 */
+export interface BatchTagsResult {
+  ok: true;
+  updated: number;
+  added: number;
+  removed: number;
+}
+
 export interface WorkOptions {
   artists: string[];
   statuses: string[];
@@ -109,6 +119,56 @@ export interface TextHit {
   artist: string | null;
   role: string;
   snippet: string;
+}
+
+/** 音频库列表项：音频字段 + 所属作品上下文 + 作品标签。 */
+export interface AudioListItem {
+  id: number;
+  work_id: number;
+  path: string;
+  rel_path: string | null;
+  ext: string | null;
+  role: string | null;
+  stem: number;
+  master: number;
+  version_tag: string | null;
+  base_title: string | null;
+  size: number | null;
+  mtime: number | null;
+  sample_rate: number | null;
+  bit_depth: number | null;
+  bitrate: number | null;
+  duration: number | null;
+  codec: string | null;
+  channels: number | null;
+  work_title: string;
+  artist: string | null;
+  cover_asset_id: number | null;
+  work_status: string | null;
+  platform: string | null;
+  tags: TagRef[];
+}
+
+export interface AudioStats {
+  count: number;
+  duration: number;
+  size: number;
+  missing: number;
+  artists: number;
+}
+
+/** 插件清单项：由服务端扫描 plugins/* / plugin.json 得到。 */
+export interface PluginInfo {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  icon: string | null;
+  navLabel: string | null;
+  uiUrl: string | null;
+  enabled: boolean;
+  error: string | null;
+  dataDir: string;
 }
 
 export interface Stats {
@@ -317,14 +377,10 @@ export interface ExtTypeList {
   unknown: ExtUnknown[];
 }
 
+/** 用户在文件类型页只能改这两项；其余由系统字典维护 */
 export interface ExtTypePatch {
-  role?: AssetRole;
   label?: string | null;
-  mime?: string | null;
-  icon?: string | null;
   enabled?: boolean;
-  playable?: boolean;
-  editable?: boolean;
 }
 
 async function j<T>(res: Response): Promise<T> {
@@ -342,6 +398,9 @@ async function j<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** 本模块所有请求都走计数版 fetch，供顶部进度条统计（见 composables/netActivity.ts） */
+const fetch = trackedFetch;
+
 export const api = {
   works(q: Record<string, unknown> = {}) {
     const p = new URLSearchParams();
@@ -350,6 +409,13 @@ export const api = {
   },
   work(id: number) {
     return fetch(`/api/works/${id}`).then((r) => j<WorkDetail>(r));
+  },
+  audio(q: Record<string, unknown> = {}) {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v));
+    return fetch(`/api/audio?${p.toString()}`).then((r) =>
+      j<{ total: number; stats: AudioStats; items: AudioListItem[] }>(r),
+    );
   },
   /** 只重扫当前作品目录及所有子目录，更新文件清单与音频属性 */
   rescanWork(id: number) {
@@ -422,6 +488,14 @@ export const api = {
       body: JSON.stringify({ tagIds }),
     }).then((r) => j<{ ok: true; tags: TagRef[] }>(r));
   },
+  /** 批量增删标签：保留每个作品原有标签，只动 add/remove 指定的标签。 */
+  setWorksTags(workIds: number[], addTagIds: number[], removeTagIds: number[]) {
+    return fetch('/api/works/batch-tags', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workIds, addTagIds, removeTagIds }),
+    }).then((r) => j<BatchTagsResult>(r));
+  },
   workOptions() {
     return fetch('/api/works/options').then((r) => j<WorkOptions>(r));
   },
@@ -430,6 +504,17 @@ export const api = {
   },
   stats() {
     return fetch('/api/stats').then((r) => j<Stats>(r));
+  },
+  /** 已安装插件列表（含启用状态、UI 地址与加载错误）。 */
+  plugins() {
+    return fetch('/api/plugins').then((r) => j<{ items: PluginInfo[] }>(r));
+  },
+  setPluginEnabled(id: string, enabled: boolean) {
+    return fetch(`/api/plugins/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    }).then((r) => j<{ item: PluginInfo }>(r));
   },
   search(q: string) {
     return fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => j<{ works: WorkRow[]; textHits: TextHit[] }>(r));
@@ -542,20 +627,18 @@ export const api = {
   },
   saveExtType(ext: string, patch: ExtTypePatch) {
     const body = { ...patch } as Record<string, unknown>;
-    for (const k of ['enabled', 'playable', 'editable']) {
-      if (typeof body[k] === 'boolean') body[k] = body[k] ? 1 : 0;
-    }
+    if (typeof body.enabled === 'boolean') body.enabled = body.enabled ? 1 : 0;
     return fetch(`/api/ext-types/${encodeURIComponent(ext)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }).then((r) => j<{ ok: boolean; item: ExtType }>(r));
   },
-  adoptExts(exts: string[], role: AssetRole = 'other') {
+  adoptExts(exts: string[], role: AssetRole = 'other', label?: string | null) {
     return fetch('/api/ext-types/adopt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ exts, role }),
+      body: JSON.stringify({ exts, role, label: label || null }),
     }).then((r) => j<{ ok: boolean; updated: number }>(r));
   },
   deleteExtType(ext: string) {
@@ -574,11 +657,11 @@ export const api = {
   thumbUrl(id: number | null | undefined, w = 384) {
     return id == null ? '' : `/thumb/${id}?w=${w}`;
   },
-  /** 在系统资源管理器里定位这个资产（选中文件） */
+  /** 在系统资源管理器里定位这个素材（选中文件） */
   revealAsset(id: number) {
     return fetch(`/api/assets/${id}/reveal`, { method: 'POST' }).then((r) => j<{ ok: true; path: string }>(r));
   },
-  /** 用系统默认程序打开这个资产（视频交给系统播放器）；`picker` 表示系统只能弹「打开方式」 */
+  /** 用系统默认程序打开这个素材（视频交给系统播放器）；`picker` 表示系统只能弹「打开方式」 */
   openAsset(id: number) {
     return fetch(`/api/assets/${id}/open`, { method: 'POST' }).then((r) =>
       j<{ ok: true; path: string; picker?: boolean }>(r),

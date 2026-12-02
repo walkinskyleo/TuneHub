@@ -1,5 +1,6 @@
 /**
- * 把 web/public/icon.svg 渲染成桌面外壳要用的 PNG / ICO。
+ * 把 assets/app-icon.svg 渲染成桌面外壳要用的 PNG / ICO，
+ * 并同步一份 SVG 到 web/public/icon.svg 作为网页 favicon。
  *
  * 跑法（走 launch.mjs 就不用管 ELECTRON_RUN_AS_NODE / 沙箱那两个坑）：
  *   pnpm icons
@@ -10,12 +11,13 @@
  * ICO 内嵌 PNG（Vista 起支持），省掉手写 BMP 调色板 / 掩码那套。
  */
 const { app, BrowserWindow } = require('electron');
-const { readFileSync, writeFileSync, mkdirSync } = require('node:fs');
+const { readFileSync, writeFileSync, copyFileSync, mkdirSync } = require('node:fs');
 const { join, dirname } = require('node:path');
 
 const root = dirname(dirname(__dirname));
 const outDir = __dirname;
-const svg = readFileSync(join(root, 'web', 'public', 'icon.svg'), 'utf8');
+const iconSource = join(root, 'assets', 'app-icon.svg');
+const svg = readFileSync(iconSource, 'utf8');
 
 /** 渲染用临时目录：跟主程序一样放仓库里，别碰 %APPDATA%（那里可能不让写）。 */
 const tmpDir = join(root, '.data', 'electron-icons');
@@ -134,6 +136,10 @@ app.whenReady().then(async () => {
     const big = Buffer.from(b64[PNG_SIZE], 'base64');
     writeFileSync(join(outDir, 'icon.png'), big);
     console.log(`[icons] icon.png -> ${PNG_SIZE}x${PNG_SIZE}，${big.length} 字节`);
+
+    // 网页 favicon 用同一份源文件，避免两处图标漂移。
+    copyFileSync(iconSource, join(root, 'web', 'public', 'icon.svg'));
+    console.log('[icons] web/public/icon.svg 已同步');
 
     app.quit();
   } catch (err) {

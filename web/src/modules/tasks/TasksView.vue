@@ -21,9 +21,11 @@
       </header>
 
       <div class="opt">
-        <CheckboxRoot :model-value="autoScan" class="checkbox" @update:model-value="setAutoScan">
-          <CheckboxIndicator class="checkbox-ind"><IconCheck /></CheckboxIndicator>
-        </CheckboxRoot>
+        <UiCheckbox
+          :model-value="autoScan"
+          aria-label="启动时发现变更就自动增量扫描"
+          @update:model-value="setAutoScan"
+        />
         <div>
           <div class="opt-title">启动时发现变更就自动增量扫描</div>
           <div class="opt-sub">关闭后只报告变更，不自动写入索引</div>
@@ -78,9 +80,11 @@
       </div>
 
       <div class="opt">
-        <CheckboxRoot :model-value="autoPrewarm" class="checkbox" @update:model-value="setAutoPrewarm">
-          <CheckboxIndicator class="checkbox-ind"><IconCheck /></CheckboxIndicator>
-        </CheckboxRoot>
+        <UiCheckbox
+          :model-value="autoPrewarm"
+          aria-label="启动后自动预热"
+          @update:model-value="setAutoPrewarm"
+        />
         <div>
           <div class="opt-title">启动后自动预热</div>
           <div class="opt-sub">服务启动 3 秒后自动开始；扫描出新封面后也会自动补一遍</div>
@@ -121,11 +125,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue';
 import IconPlay from '~icons/ph/play';
-import IconCheck from '~icons/ph/check';
 import { api } from '../../api';
 import UiButton from '../../components/ui/UiButton.vue';
+import UiCheckbox from '../../components/ui/UiCheckbox.vue';
 import { useBlockingStore } from '../../stores/blocking';
 import type { PrewarmStatus, StartupReport, TaskResult, TasksInfo } from '../../api';
 
@@ -183,8 +187,18 @@ async function loadPrewarm() {
   syncPrewarmTimer();
 }
 
+/** 页面是否处于激活状态：缓存期间不发轮询，哪怕此时还有一个请求在路上 */
+let pageActive = true;
+
 /** 只在运行时开定时器，停了就关掉，别一直打服务端 */
 function syncPrewarmTimer() {
+  if (!pageActive) {
+    if (prewarmTimer) {
+      clearInterval(prewarmTimer);
+      prewarmTimer = undefined;
+    }
+    return;
+  }
   if (prewarm.value.running && !prewarmTimer) {
     prewarmTimer = setInterval(() => void loadPrewarm(), 1000);
   } else if (!prewarm.value.running && prewarmTimer) {
@@ -300,7 +314,24 @@ function detailOf(r: TaskResult) {
   return parts.length ? `例：${parts.join(' | ')}` : '';
 }
 
+/** 首次 onActivated 与 onMounted 同时发生，只让 onMounted 负责第一次加载 */
+let activatedOnce = false;
+
 onMounted(load);
+onActivated(() => {
+  pageActive = true;
+  if (!activatedOnce) {
+    activatedOnce = true;
+    return;
+  }
+  void load();
+});
+onDeactivated(() => {
+  // 页面进缓存后不再每秒轮询；回来时 load() 会按当前运行状态重建定时器
+  pageActive = false;
+  if (prewarmTimer) clearInterval(prewarmTimer);
+  prewarmTimer = undefined;
+});
 onUnmounted(() => {
   if (prewarmTimer) clearInterval(prewarmTimer);
   prewarmTimer = undefined;
@@ -404,27 +435,8 @@ onUnmounted(() => {
   gap: 8px;
   margin-bottom: 12px;
 }
-.checkbox {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
+.opt > .ui-checkbox {
   margin-top: 1px;
-  border-radius: 5px;
-  border: 1.5px solid var(--border);
-  background: var(--surface);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-.checkbox[data-state='checked'] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-.checkbox-ind {
-  display: grid;
-  place-items: center;
-  font-size: 11px;
 }
 .results {
   display: flex;

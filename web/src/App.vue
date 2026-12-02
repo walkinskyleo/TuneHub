@@ -10,14 +10,26 @@
               <span class="logo-en">TuneHub</span>
             </router-link>
             <nav class="side-nav">
-              <router-link to="/" class="nav-item"><span class="nav-ico"><IconMusic /></span>音乐库</router-link>
+              <router-link to="/" class="nav-item"><span class="nav-ico"><IconMusic /></span>作品库</router-link>
+              <router-link to="/audio" class="nav-item"><span class="nav-ico"><IconWaveform /></span>音频库</router-link>
+              <router-link to="/text" class="nav-item"><span class="nav-ico"><IconNotebook /></span>文本库</router-link>
               <router-link to="/folders" class="nav-item"><span class="nav-ico"><IconFolder /></span>文件夹</router-link>
-              <router-link to="/tasks" class="nav-item"><span class="nav-ico"><IconTasks /></span>任务</router-link>
-              <router-link to="/search" class="nav-item"><span class="nav-ico"><IconSearch /></span>搜索</router-link>
-              <router-link to="/text" class="nav-item"><span class="nav-ico"><IconNotebook /></span>文本工作台</router-link>
-              <router-link to="/settings" class="nav-item"><span class="nav-ico"><IconGear /></span>设置</router-link>
+              <router-link
+                v-for="plugin in pluginNav"
+                :key="plugin.id"
+                :to="`/plugin/${plugin.id}`"
+                class="nav-item"
+              >
+                <span class="nav-ico"><IconPuzzle /></span>{{ plugin.navLabel || plugin.name }}
+              </router-link>
             </nav>
-            <div class="side-foot">曲径通幽<br />好歌归家</div>
+            <div class="side-bottom">
+              <nav class="side-nav side-nav-bottom">
+                <router-link to="/tasks" class="nav-item"><span class="nav-ico"><IconTasks /></span>任务</router-link>
+                <router-link to="/settings" class="nav-item"><span class="nav-ico"><IconGear /></span>设置</router-link>
+              </nav>
+              <div class="side-foot">曲径通幽<br />好歌归家</div>
+            </div>
           </div>
         </ScrollArea>
       </aside>
@@ -56,7 +68,16 @@
         </header>
         <div class="content">
           <ScrollArea>
-            <div class="content-inner"><router-view /></div>
+            <div class="content-inner">
+              <!-- 顶层页面缓存：回到访问过的页面直接复用 DOM，筛选/滚动/选中都保留；
+                   插件页例外：iframe 必须随路由卸载，否则切走后插件声音还在播。 -->
+              <RouterView v-slot="{ Component }">
+                <component :is="Component" v-if="isPluginRoute" />
+                <KeepAlive v-else :max="8">
+                  <component :is="Component" />
+                </KeepAlive>
+              </RouterView>
+            </div>
           </ScrollArea>
 
           <!-- 详情层：盖在内容区上，首页列表留在下边不卸载，关掉就回到原位置 -->
@@ -96,20 +117,21 @@
 
       <PlayerBar />
       <UiToaster />
+      <UiNetProgress />
       <UiBlocking />
     </div>
   </TooltipProvider>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useEventListener } from '@vueuse/core';
 import { TooltipProvider } from 'reka-ui';
 import IconMusic from '~icons/ph/music-notes';
+import IconWaveform from '~icons/ph/waveform';
 import IconFolder from '~icons/ph/folders';
 import IconTasks from '~icons/ph/list-checks';
-import IconSearch from '~icons/ph/magnifying-glass';
 import IconNotebook from '~icons/ph/notebook';
 import IconGear from '~icons/ph/gear-six';
 import IconCaretLeft from '~icons/ph/caret-left';
@@ -117,23 +139,33 @@ import IconCaretRight from '~icons/ph/caret-right';
 import IconSun from '~icons/ph/sun';
 import IconMoon from '~icons/ph/moon';
 import IconUser from '~icons/ph/user';
+import IconPuzzle from '~icons/ph/puzzle-piece';
 import BrandMark from './components/BrandMark.vue';
 import PlayerBar from './components/PlayerBar.vue';
 import UiToaster from './components/ui/UiToast/UiToaster.vue';
 import WindowControls from './components/WindowControls.vue';
 import ScrollArea from './components/ui/ScrollArea.vue';
 import UiBlocking from './components/ui/UiBlocking.vue';
+import UiNetProgress from './components/ui/UiNetProgress.vue';
 import UiIconButton from './components/ui/UiIconButton.vue';
 import UiSearchInput from './components/ui/UiSearchInput.vue';
 import UiTooltip from './components/ui/UiTooltip.vue';
 import { isDesktop } from './desktop';
 import { theme, toggleTheme } from './theme';
+import { usePluginsStore } from './stores/plugins';
 import { libraryNav } from './modules/library/nav';
 
 const router = useRouter();
 const route = useRoute();
+const plugins = usePluginsStore();
 const q = ref('');
 const isDark = computed(() => theme.value === 'dark');
+const isPluginRoute = computed(() => route.path.startsWith('/plugin/'));
+const pluginNav = computed(() => plugins.items.filter((item) => item.enabled && item.uiUrl));
+
+onMounted(() => {
+  void plugins.load();
+});
 
 // ---- 详情内容层 ----
 const detailSa = ref<InstanceType<typeof ScrollArea> | null>(null);

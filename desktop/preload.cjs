@@ -13,4 +13,5 @@ contextBridge.exposeInMainWorld('tunehub', {
     ipcRenderer.on('win:maximized-changed', handler);
     return () => ipcRenderer.off('win:maximized-changed', handler);
   },
+  saveFile: (options) => ipcRenderer.invoke('file:save', options),
 });

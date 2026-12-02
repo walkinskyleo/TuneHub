@@ -1,0 +1,9 @@
+{
+  "id": "converter",
+  "name": "音频格式转换",
+  "version": "0.1.0",
+  "description": "MP3 / M4A / OGG / FLAC / WAV 互转，支持从音频库选材或拖入本地文件。",
+  "icon": "ph:arrows-left-right",
+  "nav": { "label": "转换" },
+  "ui": "ui/dist"
+}

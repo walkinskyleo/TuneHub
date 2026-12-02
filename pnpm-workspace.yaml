@@ -1,6 +1,8 @@
 packages:
   - server
   - web
+  - plugins/sdk
+  - plugins/*/ui
 
 # 本机沙箱不解析 junction 符号链接，改用 hoisted 平铺链接器
 nodeLinker: hoisted

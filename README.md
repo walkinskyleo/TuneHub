@@ -21,7 +21,8 @@
 | --- | --- |
 | 文件夹管理 | 资料库 › 分类 › 歌曲 › 素材，四层由你**手动标记**决定，不猜你的目录结构 |
 | 深度扫描 | 按标记扫描：标成「歌曲」的目录整包收为作品，未标记目录只提示不收录 |
-| 音乐库 | 作品聚合（音乐人 → 歌名 → 资产），按名称/艺术家/分类/平台筛选 |
+| 作品库 | 作品聚合（音乐人 → 歌名 → 素材），按名称/艺术家/分类/平台筛选；支持多选批量增删标签 |
+| 音频库 | 跨作品汇总所有音频素材，按标题/作品/音乐人搜索，按作品标签筛选，列表内直接试听 |
 | 作品编辑 | 详情页直接改标题/艺人/分类/平台，候选值取自库里已有的值；改过的字段重扫不覆盖 |
 | 全文搜索 | 同时搜歌名 + 歌词/灵感/提示词正文，命中显示摘要 |
 | 文本工作台 | 多选文本文件并排对比查看（歌词对比、版本 diff） |
@@ -34,7 +35,8 @@
 
 - 后端：Node.js + Fastify + better-sqlite3（SQLite）+ music-metadata
 - 前端：Vue 3 + Vite + vue-router + Pinia + VueUse + Reka UI（无头组件）+ Iconify（Phosphor 图标）
-- 结构：pnpm monorepo（`server` + `web`）
+- 插件：原生 TS/HTML/CSS；`plugins/sdk` 提供共享主题 token、宿主消息桥、Web Components 与 wavesurfer 封装；`converter` 用 mediabunny 在浏览器内转码（编码器按需加载），`sampler` 用 wavesurfer.js + Regions 选段、RecordPlugin 实时录音，裁剪后编码为 MP3 导出
+- 结构：pnpm monorepo（`server` + `web`），插件是 `plugins/` 下的独立目录，插件 UI 可独立构建
 
 ## 核心概念：四层文件夹模型
 
@@ -63,8 +65,14 @@ TuneHub/
 ├── web/                     # Vue3 前端
 │   └── src/
 │       ├── modules/         # library / folders / tasks / search / text / system
-│       ├── stores/          # Pinia（player：播放；blocking：全屏等待计数）
+│       ├── stores/          # Pinia（player：播放；blocking：全屏等待计数；plugins：插件列表）
 │       └── components/ui/   # 19 个自建组件（含 ScrollArea / UiBlocking）
+├── plugins/                 # 插件（每个插件自带清单、可选后端与独立 UI）
+│   ├── sdk/                 # 插件 SDK：主题 token / 宿主桥 / Web Components / wavesurfer
+│   ├── converter/           # 音频格式转换：MP3 / M4A / OGG / FLAC / WAV
+│   ├── sampler/             # 录音采样：录音 / 选材、波形拖选、裁剪导出 WAV
+│   └── daw/                 # DAW 音频编辑（当前为占位，待重新设计）
+├── assets/                  # 品牌源文件（app-icon.svg 是唯一图标源）
 ├── config.json              # 进程级参数（端口 / 库路径 / 启动检测开关）
 ├── .data/                   # SQLite 索引库（自动生成）
 └── README.md
@@ -101,6 +109,12 @@ pnpm desktop
 pnpm typecheck
 ```
 
+图标与打包：
+
+- 图标唯一源文件是 `assets/app-icon.svg`；改完跑 `pnpm icons`，会重新生成 `desktop/build/icon.png` / `icon.ico` 并同步 `web/public/icon.svg`。
+- 绿色版由 `scripts/pack-green.ps1` 组装；它会在复制 Electron 运行时后用 `rcedit` 把 `TuneHub.exe` 的资源图标换成应用图标（依赖根目录的 `rcedit` devDependency）。
+- `.data` 清理：`pnpm clean:data` 只预演，`pnpm clean:data:apply` 才删除；默认保留数据库、配置、插件数据、缩略图与 Electron 偏好。
+
 启动时自动执行**启动检测**（见下），发现新增/变更会自动做一次增量扫描。
 
 ## 配置
@@ -130,7 +144,7 @@ pnpm typecheck
 | --- | --- | --- |
 | `detect-changes` | 检测新增 / 变更 / 消失 | 磁盘 vs 数据库：新增歌曲目录、文件改动、作品目录消失、未标记目录数 |
 | `check-roots` | 资料库可达性 | 每个资料库是否存在、是否还是目录（移动硬盘没插会在这里暴露） |
-| `check-db` | 数据库完整性 | `PRAGMA integrity_check` + 孤立资产数 |
+| `check-db` | 数据库完整性 | `PRAGMA integrity_check` + 孤立素材数 |
 | `check-meta` | 音频元数据缺口 | 入库音频中读不到时长/码率的比例 |
 | `check-tags` | 层级标记有效性 | folders 表里标记的目录是否还存在 |
 
@@ -163,7 +177,7 @@ pnpm typecheck
 | 字段 | 含义 |
 | --- | --- |
 | `ext` | 扩展名，含前导点（`.wav`） |
-| `role` | 资产角色：音频 / 歌词 / 笔记 / 封面 / 授权 / 文档 / 工程 / 视频 / 图片 / 压缩包 / 其他 |
+| `role` | 素材角色：音频 / 歌词 / 笔记 / 封面 / 授权 / 文档 / 工程 / 视频 / 图片 / 压缩包 / 其他 |
 | `label` | 中文名，界面显示用 |
 | `mime` | 流式输出时的 Content-Type |
 | `enabled` | `0` = 扫描时跳过（缓存/预设类默认忽略） |
@@ -181,6 +195,30 @@ pnpm typecheck
 - 内置类型只能「恢复默认」（编辑过也仍可恢复），自定义类型可以删除
 
 想看表本身：用 VS Code 的 SQLite Viewer 打开 `.data/tunehub.db`，选 `ext_types`。
+
+## 插件系统
+
+核心只负责「发现插件、托管 UI、隔离数据与故障」，插件业务代码全部在 `plugins/<id>/`，核心仓库不出现插件逻辑。
+
+```
+plugins/<id>/
+├── plugin.json      # 清单：id / 名称 / 版本 / 图标 / 导航 / 可选 server 入口 / ui 目录
+├── server/          # 可选：导出 register(app, ctx)，路由自动挂到 /api/plugins/<id>/
+└── ui/              # 可选：独立静态站点（index.html），由核心托管到 /plugin-ui/<id>/
+```
+
+- 侧栏入口由 `GET /api/plugins` 动态生成；插件页用 iframe 加载，CSS/JS 与宿主互不污染，切走路由即卸载（声音停止）。
+- 插件数据只写 `DATA_ROOT/plugin-data/<id>/`，不碰主库和资料库；单个插件清单/入口出错只标记该插件，不影响启动。
+- 设置 → 插件可以启停、查看版本/数据目录；停用后入口和路由立刻 404，无需重启。手动停用可编辑 `DATA_ROOT/plugins.json` 的 `disabled`。
+- 插件是本地可信代码，这里的隔离是工程/样式/故障隔离，不是防恶意代码的沙箱。
+- 插件 UI 是独立静态站点，可以是手写 HTML，也可以是构建产物（如 `converter` 用 esbuild 打包 `ui/dist`）；新增约定见 `plugins/README.md`。
+- **插件 SDK**（`plugins/sdk`，包名 `@tunehub/plugin-sdk`）用于共享宿主外观与 iframe 协议：`theme` 订阅宿主主题 token（含浅色/深色回退），`bridge` 处理 `ready` 握手与 `{type,payload}` 信封，`ui` 提供 Shadow DOM 的 `th-button` / `th-dialog` / `th-switch` 等 Web Components，`wavesurfer` 封装波形与 Regions。宿主只在 `PluginView.vue` 发送白名单 CSS token，不暴露 DOM、Vue 组件或 Pinia。
+
+现有插件：
+
+- **音频格式转换**：从音频库或本地文件选材，在浏览器内用 mediabunny 转成 MP3 / M4A / OGG / FLAC / WAV，可调码率、采样率、声道与 WAV 位深；文件不上传、不写库。
+- **录音采样**：直接录音（带实时输入波形），或从音频库/本地文件选材；默认选中前 30 秒，拖两端调整范围；裁剪后编码为 MP3，可选择保存位置（桌面端弹系统对话框，浏览器端走文件选择器/下载）；音频不离开浏览器。
+- **DAW 音频编辑**：占位页，音频编辑功能待重新设计。
 
 ## 设计规范
 
@@ -333,20 +371,24 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 
 ## 当前数据（示例）
 
-- **53** 个作品 · **1601** 个资产 · **0** 个音乐人 · **464** 个文本（清空重扫后的当前结果，2026-11-29；音频合计 13.2GB / 565 个文件）
+- **53** 个作品 · **1601** 个素材 · **0** 个音乐人 · **464** 个文本（清空重扫后的当前结果，2026-11-29；音频合计 13.2GB / 565 个文件）
 
 ## API 一览
 
 | 端点 | 说明 |
 | --- | --- |
-| `GET /api/works` · `GET /api/works/:id` | 作品列表（`?q/artist/status/platform/tag=1,2` 筛选、`sort=updated\|name\|created\|assets` 排序、分页；多个 tag 取交集） · 详情 + 资产 + 标签 |
+| `GET /api/works` · `GET /api/works/:id` | 作品列表（`?q/artist/status/platform/tag=1,2` 筛选、`sort=updated\|name\|created\|assets` 排序、分页；多个 tag 取交集） · 详情 + 素材 + 标签 |
+| `GET /api/audio` | 音频库列表（`?q/artist/tag/sort=updated\|name\|duration\|size/limit`）；返回音频、所属作品/标签与全局统计 |
 | `GET /api/works/options` · `PATCH /api/works/:id` | 编辑候选值（库里已出现过的艺人/分类/平台） · 改标题/艺人/分类/平台（空串＝清空；改过的字段重扫不覆盖） |
 | `POST /api/works/:id/scan` | 只重扫该作品目录及全部子目录（含深层嵌套作品），补齐新增/变更文件与元数据；返回最新作品、错误数和耗时 |
 | `PUT /api/works/:id/tags` | 整体替换作品标签（`{ tagIds: number[] }`，数组顺序即作品内标签顺序） |
+| `POST /api/works/batch-tags` | 批量增删作品标签（`{ workIds, addTagIds?, removeTagIds? }`）；保留每个作品原有标签，新增追加到末尾，最多 2000 个作品 |
 | `GET /api/tags` | 标签体系：分类（带计数）、标签（带使用次数）与未分类 |
 | `POST/PATCH/DELETE /api/tag-categories` | 分类增删改（改名 / 换色 / 排序）；删除分类时其标签自动移到未分类 |
 | `POST/PATCH/DELETE /api/tags` | 标签增删改（同分类内重名拒绝，可跨分类移动） |
 | `POST /api/tags/restore-defaults` | 非破坏恢复默认 7 分类 + 种子标签：只补缺，不删自定义、不覆盖改名/换色 |
+| `GET /api/plugins` · `PATCH /api/plugins/:id` | 插件列表（导航/UI 地址/启用状态/错误） · 启用或停用（`{ enabled }`，即时生效） |
+| `/plugin-ui/<id>/*` · `/api/plugins/<id>/*` | 插件 UI 静态资源 · 插件自定义后端（由插件清单声明，停用后均返回 404） |
 | `GET /api/search?q=` | 全局搜索（作品 + 文本命中） |
 | `GET /api/text` · `POST /api/text/compare` | 文本列表（`?q=` 匹配路径/标题/作品名/**正文**） · 多文件对比 |
 | `GET /api/hierarchy` | 资料库 + 全部标记 + 未标记建议 + `orphans`（标在资料库外的标记）+ `categories`（每个分类下已有几首作品、还差几个疑似歌曲） |
@@ -365,7 +407,7 @@ await blocking.run({ label: '正在全量重建索引…', detail: '会清空索
 
 ## 路线图
 
-- **P0（已实现）**：文件夹四层标记、按标记扫描、增量扫描、文件夹浏览/标注/批量标记、启动检测任务、文本工作台（虚拟滚动 + 并排对比）、音频播放、作品属性可编辑（标题/艺人/分类/平台）、作品标签体系（分类/标签可编辑、打标、筛选、恢复默认）、深浅色、类型检查（`pnpm typecheck`）。
+- **P0（已实现）**：文件夹四层标记、按标记扫描、增量扫描、文件夹浏览/标注/批量标记、启动检测任务、文本工作台（虚拟滚动 + 并排对比）、音频播放、作品属性可编辑（标题/艺人/分类/平台）、作品标签体系（分类/标签可编辑、打标、筛选、恢复默认、首页多选批量增删）、深浅色、类型检查（`pnpm typecheck`）。
 - **P1**：先做剩下的数据安全止血（越界打标被拒、扫描互斥、打标不再连带扫描等，见 `设计方案.md` §六 P0-2/P0-3/P0-6/P0-7），再补文本可编辑写回、版本真相源、发布台账、筛选器、桌面化（Electron：托盘常驻 + 开机自启）。
 - **P2**：文件监听（`fs.watch` 递归 + 去抖，见下文）、FTS5 全文检索、授权 / 版权台账 + 到期提醒、LRC 时间轴。
 - **P3**：按名称规则的自动标记、创作看板、AI 助手（建议稿见 `设计方案-AI接入.md`）。

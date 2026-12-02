@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { Store } from '../core/db.js';
 import { DEFAULT_EXT_MAP, normalizeExt } from '../core/filetypes.js';
-import type { ExtType } from '../core/filetypes.js';
 import type { AssetRole } from '../core/types.js';
 
 const ROLES: AssetRole[] = [
@@ -40,28 +39,29 @@ export function registerFileTypes(app: FastifyInstance, store: Store) {
     if (!ext) return reply.code(400).send({ error: 'invalid ext' });
 
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const patch: Partial<Omit<ExtType, 'ext'>> = {};
+    // 这些字段决定分类、播放和媒体类型，改错会让扫描/播放出现难以察觉的错误；只允许改中文名和忽略。
+    const readOnly = (['role', 'playable', 'editable', 'mime', 'icon'] as const).find((key) => key in body);
+    if (readOnly) return reply.code(400).send({ error: `field is read-only: ${readOnly}` });
 
-    if ('role' in body) {
-      if (!isRole(body.role)) return reply.code(400).send({ error: 'invalid role' });
-      patch.role = body.role;
-    }
+    const patch: { label?: string | null; enabled?: number; source?: string } = {};
     if ('label' in body) patch.label = body.label === null ? null : String(body.label);
-    if ('mime' in body) patch.mime = body.mime === null ? null : String(body.mime);
-    if ('icon' in body) patch.icon = body.icon === null ? null : String(body.icon);
     if ('enabled' in body) patch.enabled = body.enabled ? 1 : 0;
-    if ('playable' in body) patch.playable = body.playable ? 1 : 0;
-    if ('editable' in body) patch.editable = body.editable ? 1 : 0;
-
     patch.source = 'user';
     const item = store.setExtType(ext, patch);
     return { item };
   });
 
   /** 把库里已出现但字典没有的扩展名收录进来 */
-  app.post('/api/ext-types/adopt', async (req) => {
-    const body = (req.body ?? {}) as { exts?: unknown; role?: unknown };
+  app.post('/api/ext-types/adopt', async (req, reply) => {
+    const body = (req.body ?? {}) as { exts?: unknown; role?: unknown; label?: unknown };
+    if (body.role !== undefined && !isRole(body.role)) {
+      return reply.code(400).send({ error: 'invalid role' });
+    }
     const role: AssetRole = isRole(body.role) ? body.role : 'other';
+    const label = typeof body.label === 'string' ? body.label.trim().slice(0, 80) || null : null;
+    // 新类型没有内置能力定义：按角色给最小合理默认，避免选了“音频”却无法播放。
+    const playable = role === 'audio' ? 1 : 0;
+    const editable = role === 'lyric' || role === 'note' ? 1 : 0;
     const list = Array.isArray(body.exts) ? body.exts : [];
     const seen = new Set<string>();
     let updated = 0;
@@ -69,10 +69,10 @@ export function registerFileTypes(app: FastifyInstance, store: Store) {
       const ext = normalizeExt(String(raw));
       if (!ext || seen.has(ext)) continue;
       seen.add(ext);
-      store.setExtType(ext, { role, source: 'user' });
+      store.setExtType(ext, { role, label, playable, editable, source: 'user' });
       updated++;
     }
-    return { updated };
+    return { ok: true, updated };
   });
 
   app.delete('/api/ext-types/:ext', async (req, reply) => {

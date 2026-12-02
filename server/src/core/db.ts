@@ -39,6 +39,7 @@ export interface WorkRow {
 }
 
 export type WorksSort = 'updated' | 'name' | 'created' | 'assets';
+export type SortDir = 'asc' | 'desc';
 
 export interface TagCategory {
   id: number;
@@ -111,6 +112,54 @@ export interface TextListItem {
   work_id: number | null;
   text_len: number;
   work_title: string | null;
+}
+
+export type AudioSort = 'updated' | 'name' | 'duration' | 'size';
+
+export interface AudioFilter {
+  q?: string;
+  artist?: string;
+  tag?: number;
+  tags?: number[];
+  sort?: AudioSort;
+  dir?: SortDir;
+  limit?: number;
+}
+
+/** 音频库列表项：音频字段 + 所属作品上下文 + 作品标签。 */
+export interface AudioListItem {
+  id: number;
+  work_id: number;
+  path: string;
+  rel_path: string | null;
+  ext: string | null;
+  role: string | null;
+  stem: number;
+  master: number;
+  version_tag: string | null;
+  base_title: string | null;
+  size: number | null;
+  mtime: number | null;
+  sample_rate: number | null;
+  bit_depth: number | null;
+  bitrate: number | null;
+  duration: number | null;
+  codec: string | null;
+  channels: number | null;
+  work_title: string;
+  artist: string | null;
+  cover_asset_id: number | null;
+  work_status: string | null;
+  platform: string | null;
+  tags: WorkTag[];
+}
+
+export interface AudioStats {
+  count: number;
+  duration: number;
+  size: number;
+  missing: number;
+  artists: number;
 }
 
 /** LIKE 模式：把用户输入里的通配符转义掉，再配 ESCAPE '\' 使用。 */
@@ -231,6 +280,7 @@ export class Store {
       tag?: number;
       tags?: number[];
       sort?: WorksSort;
+      dir?: SortDir;
       limit?: number;
       offset?: number;
     } = {},
@@ -261,14 +311,16 @@ export class Store {
     }
     const limit = Math.min(Math.max(filter.limit ?? 500, 1), 5000);
     const offset = Math.max(filter.offset ?? 0, 0);
+    // 默认方向：名称升序，其余降序；用户再次选择同一项时显式传 dir 反向。
+    const dir = filter.dir === 'asc' ? 'ASC' : filter.dir === 'desc' ? 'DESC' : filter.sort === 'name' ? 'ASC' : 'DESC';
     const orderBy =
       filter.sort === 'name'
-        ? 'COALESCE(manual_title, title) COLLATE NOCASE ASC, updated_at DESC'
+        ? `COALESCE(manual_title, title) COLLATE NOCASE ${dir}, id ${dir}`
         : filter.sort === 'created'
-          ? 'COALESCE(created_at, updated_at) DESC, id DESC'
+          ? `COALESCE(created_at, updated_at) ${dir}, id ${dir}`
           : filter.sort === 'assets'
-            ? 'asset_count DESC, updated_at DESC'
-            : 'updated_at DESC';
+            ? `asset_count ${dir}, updated_at ${dir}`
+            : `updated_at ${dir}, id ${dir}`;
     const sql = `SELECT ${WORK_COLS} FROM works ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${orderBy} LIMIT ? OFFSET ?`;
     return this.attachTags(this.db.prepare(sql).all(...args, limit, offset) as WorkRow[]);
   }
@@ -301,6 +353,105 @@ export class Store {
     }
     const sql = `SELECT COUNT(*) c FROM works ${where.length ? `WHERE ${where.join(' AND ')}` : ''}`;
     return (this.db.prepare(sql).get(...args) as { c: number }).c;
+  }
+
+  // ---- 音频库读 ----
+  private audioWhere(filter: AudioFilter): { where: string[]; args: (string | number)[] } {
+    const where = ["a.role = 'audio'"];
+    const args: (string | number)[] = [];
+    if (filter.q) {
+      where.push(
+        "(a.base_title LIKE ? ESCAPE '\\' OR a.rel_path LIKE ? ESCAPE '\\' OR COALESCE(w.manual_title, w.title) LIKE ? ESCAPE '\\' OR w.artist LIKE ? ESCAPE '\\')",
+      );
+      const like = likeArg(filter.q);
+      args.push(like, like, like, like);
+    }
+    if (filter.artist) {
+      where.push('w.artist = ?');
+      args.push(filter.artist);
+    }
+    const tagIds = filter.tags?.length ? filter.tags : filter.tag ? [filter.tag] : [];
+    for (const tagId of tagIds) {
+      where.push('EXISTS (SELECT 1 FROM work_tags wt WHERE wt.work_id = w.id AND wt.tag_id = ?)');
+      args.push(tagId);
+    }
+    return { where, args };
+  }
+
+  listAudio(filter: AudioFilter = {}): AudioListItem[] {
+    const { where, args } = this.audioWhere(filter);
+    const dir = filter.dir === 'asc' ? 'ASC' : filter.dir === 'desc' ? 'DESC' : filter.sort === 'name' ? 'ASC' : 'DESC';
+    const orderBy =
+      filter.sort === 'name'
+        ? `a.base_title COLLATE NOCASE ${dir}, a.id ${dir}`
+        : filter.sort === 'duration'
+          ? `a.duration ${dir}, a.id ${dir}`
+          : filter.sort === 'size'
+            ? `a.size ${dir}, a.id ${dir}`
+            : `a.mtime ${dir}, a.id ${dir}`;
+    const limit = Math.min(Math.max(filter.limit ?? 2000, 1), 5000);
+    const rows = this.db
+      .prepare(
+        `SELECT a.id, a.work_id, a.path, a.rel_path, a.ext, a.role, a.stem, a.master, a.version_tag,
+                a.base_title, a.size, a.mtime, a.sample_rate, a.bit_depth, a.bitrate, a.duration,
+                a.codec, a.channels,
+                COALESCE(w.manual_title, w.title) AS work_title,
+                w.artist, w.cover_asset_id,
+                COALESCE(w.manual_status, w.derived_status) AS work_status,
+                w.platform
+           FROM assets a JOIN works w ON w.id = a.work_id
+          WHERE ${where.join(' AND ')}
+          ORDER BY ${orderBy}
+          LIMIT ?`,
+      )
+      .all(...args, limit) as Omit<AudioListItem, 'tags'>[];
+    return this.attachAudioTags(rows);
+  }
+
+  countAudio(filter: AudioFilter = {}): number {
+    const { where, args } = this.audioWhere(filter);
+    const r = this.db
+      .prepare(`SELECT COUNT(*) c FROM assets a JOIN works w ON w.id = a.work_id WHERE ${where.join(' AND ')}`)
+      .get(...args) as { c: number };
+    return r.c;
+  }
+
+  audioStats(): AudioStats {
+    const r = this.db
+      .prepare(
+        `SELECT COUNT(*) count, COALESCE(SUM(duration), 0) duration, COALESCE(SUM(size), 0) size,
+                COALESCE(SUM(CASE WHEN duration IS NULL THEN 1 ELSE 0 END), 0) missing
+           FROM assets WHERE role = 'audio'`,
+      )
+      .get() as { count: number; duration: number; size: number; missing: number };
+    const artists = this.db
+      .prepare(
+        `SELECT COUNT(DISTINCT w.artist) c
+           FROM assets a JOIN works w ON w.id = a.work_id
+          WHERE a.role = 'audio' AND w.artist IS NOT NULL AND w.artist <> ''`,
+      )
+      .get() as { c: number };
+    return { ...r, missing: Number(r.missing), artists: artists.c };
+  }
+
+  private attachAudioTags(rows: Omit<AudioListItem, 'tags'>[]): AudioListItem[] {
+    if (!rows.length) return [];
+    const ids = [...new Set(rows.map((r) => r.work_id))];
+    const tagRows = this.db
+      .prepare(
+        `SELECT wt.work_id, t.id, t.name, t.category_id
+           FROM work_tags wt JOIN tags t ON t.id = wt.tag_id
+          WHERE wt.work_id IN (${ids.map(() => '?').join(',')})
+          ORDER BY wt.work_id, wt.rowid`,
+      )
+      .all(...ids) as { work_id: number; id: number; name: string; category_id: number | null }[];
+    const map = new Map<number, WorkTag[]>();
+    for (const t of tagRows) {
+      const list = map.get(t.work_id) ?? [];
+      list.push({ id: t.id, name: t.name, categoryId: t.category_id });
+      map.set(t.work_id, list);
+    }
+    return rows.map((r) => ({ ...r, tags: map.get(r.work_id) ?? [] }));
   }
 
   getWork(id: number): (WorkRow & { assets: AssetRow[] }) | null {
@@ -545,6 +696,45 @@ export class Store {
     return this.workTags(workId);
   }
 
+  /**
+   * 批量增删作品标签：保留每个作品原有标签，只对 add/remove 指定的标签操作。
+   * 全事务执行；返回实际新增/删除的 work-tag 对数。
+   */
+  setWorksTags(
+    workIds: number[],
+    addTagIds: number[],
+    removeTagIds: number[],
+  ): { updated: number; added: number; removed: number } {
+    const ids = [...new Set(workIds)].filter((id) => Number.isInteger(id) && id > 0);
+    const addIds = [...new Set(addTagIds)].filter((id) => Number.isInteger(id) && id > 0);
+    const removeIds = [...new Set(removeTagIds)].filter((id) => Number.isInteger(id) && id > 0);
+    if (!ids.length) throw new Error('work not found');
+    if (!addIds.length && !removeIds.length) throw new Error('no change');
+    if (!this.tagsExist(addIds) || !this.tagsExist(removeIds)) throw new Error('tag not found');
+    if (addIds.some((id) => removeIds.includes(id))) throw new Error('tag conflict');
+    const placeholders = ids.map(() => '?').join(',');
+    const existing = this.db.prepare(`SELECT id FROM works WHERE id IN (${placeholders})`).all(...ids) as {
+      id: number;
+    }[];
+    if (existing.length !== ids.length) throw new Error('work not found');
+
+    let added = 0;
+    let removed = 0;
+    const tx = this.db.transaction(() => {
+      const ins = this.db.prepare('INSERT OR IGNORE INTO work_tags(work_id, tag_id, created_at) VALUES(?, ?, ?)');
+      const del = this.db.prepare('DELETE FROM work_tags WHERE work_id=? AND tag_id=?');
+      const touch = this.db.prepare("UPDATE works SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?");
+      const now = new Date().toISOString();
+      for (const workId of ids) {
+        for (const tagId of addIds) added += ins.run(workId, tagId, now).changes;
+        for (const tagId of removeIds) removed += del.run(workId, tagId).changes;
+        touch.run(workId);
+      }
+    });
+    tx();
+    return { updated: ids.length, added, removed };
+  }
+
   private readTagBackup(): TagsBackup {
     const raw = this.getMeta(TAGS_BACKUP_META);
     if (raw) {
@@ -684,15 +874,15 @@ export class Store {
     return r ?? null;
   }
 
-  getAssetText(id: number): { text: string; path: string; workTitle: string | null } | null {
+  getAssetText(id: number): (AssetRow & { work_title: string | null }) | null {
     const r = this.db
       .prepare(
-        `SELECT a.text_content text, a.path path, COALESCE(w.manual_title, w.title) workTitle
+        `SELECT a.*, COALESCE(w.manual_title, w.title) work_title
            FROM assets a LEFT JOIN works w ON w.id = a.work_id WHERE a.id=?`,
       )
-      .get(id) as { text: string | null; path: string; workTitle: string | null } | undefined;
-    if (!r || r.text == null) return null;
-    return { text: r.text, path: r.path, workTitle: r.workTitle };
+      .get(id) as (AssetRow & { work_title: string | null }) | undefined;
+    if (!r || r.text_content == null) return null;
+    return r;
   }
 
   listTextAssets(q?: string): TextListItem[] {

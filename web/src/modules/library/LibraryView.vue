@@ -3,7 +3,7 @@
     <!-- 不放标题：库的规模信息本身就是要看的东西，压成一行小字放在筛选行上方 -->
     <div class="stats lib-stats">
       <span>作品 <b>{{ stats.works }}</b></span>
-      <span>资产 <b>{{ stats.assets }}</b></span>
+      <span>素材 <b>{{ stats.assets }}</b></span>
       <span>音乐人 <b>{{ stats.artists }}</b></span>
       <span>文本 <b>{{ stats.textAssets }}</b></span>
       <span v-if="stats.lastScan">上次扫描 {{ new Date(stats.lastScan).toLocaleString() }}</span>
@@ -13,7 +13,9 @@
       <UiSearchInput v-model="q" size="sm" placeholder="搜索作品名 / 音乐人…" @update:model-value="onSearchInput" />
       <UiSelect v-model="artist" :options="artistOptions" aria-label="音乐人" @update:model-value="onFilterChange" />
       <UiTagMenu v-model="tag" :categories="tagCategories" :tags="tags" @update:model-value="onFilterChange" />
-      <UiSelect v-model="sort" :options="sortOptions" aria-label="排序" @update:model-value="onFilterChange" />
+      <UiSelect v-model="sort" :options="sortOptions" aria-label="排序" @select="onSortSelect">
+        <template #default="{ option }">{{ option?.label }} {{ sortDir === 'asc' ? '↑' : '↓' }}</template>
+      </UiSelect>
       <TabsRoot v-model="status" @update:model-value="onFilterChange">
         <UiTabsList aria-label="分类筛选">
           <UiTabsTrigger value="all">全部</UiTabsTrigger>
@@ -28,9 +30,21 @@
           <IconList />
         </ToggleGroupItem>
       </ToggleGroupRoot>
+      <UiButton
+        class="lib-edit"
+        size="sm"
+        :variant="editing ? 'primary' : 'default'"
+        :disabled="!works.length && !editing"
+        :aria-pressed="editing"
+        @click="toggleEdit"
+      >
+        <IconCheck v-if="editing" />
+        <IconPencilSimple v-else />
+        {{ editing ? '完成' : '编辑' }}
+      </UiButton>
     </div>
 
-    <UiEmpty v-if="!works.length">
+    <UiEmpty v-if="!loading && !works.length">
       <template #icon><IconMusic class="ui-empty-ico" /></template>
       <p class="empty-t">还没有作品</p>
       <p class="empty-d">
@@ -42,31 +56,79 @@
     </UiEmpty>
 
     <!-- 宿主就是滚动区域本身：宽高都由布局给（flex: 1 + min-height: 0），不写死像素 -->
-    <ScrollArea v-else ref="sa" class="lib-sa">
+    <ScrollArea v-else ref="sa" class="lib-sa" :class="{ 'is-editing': editing }">
       <div v-if="view === 'grid'" v-bind="gridWrapper" class="vgrid">
         <div v-for="row in gridList" :key="row.data[0]?.id ?? row.index" class="crow">
           <div v-for="w in row.data" :key="w.id" class="cell">
-            <router-link :to="`/work/${w.id}`" class="card">
-              <div class="cover" v-if="w.cover_asset_id">
-                <img :src="api.thumbUrl(w.cover_asset_id, 384)" alt="" loading="lazy" decoding="async" />
+            <component
+              :is="editing ? 'div' : RouterLink"
+              :to="editing ? undefined : `/work/${w.id}`"
+              class="card"
+              :class="{ 'is-editing': editing, 'is-selected': selected.has(w.id) }"
+              :role="editing ? 'checkbox' : undefined"
+              :aria-checked="editing ? selected.has(w.id) : undefined"
+              :tabindex="editing ? 0 : undefined"
+              @click="onCardClick($event, w.id)"
+              @keydown="onCardKeydown($event, w.id)"
+            >
+              <div class="cover">
+                <img
+                  v-if="w.cover_asset_id"
+                  :src="api.thumbUrl(w.cover_asset_id, 384)"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
+                <IconMusic v-else />
+                <span v-if="editing" class="select-box">
+                  <UiCheckbox
+                    size="sm"
+                    :model-value="selected.has(w.id)"
+                    :aria-label="`选择 ${w.title}`"
+                    @click.stop
+                    @keydown.stop
+                    @update:model-value="toggleSelect(w.id)"
+                  />
+                </span>
               </div>
-              <div class="cover" v-else><IconMusic /></div>
               <div class="info">
                 <div class="title">{{ w.title }}</div>
                 <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未分类' }}</div>
-                <div class="sub">{{ w.asset_count }} 个资产</div>
+                <div class="sub">{{ w.asset_count }} 个素材</div>
                 <div v-if="w.tags.length" class="tagrow">
                   <span v-for="t in w.tags.slice(0, 3)" :key="t.id" class="card-tag">{{ t.name }}</span>
                   <span v-if="w.tags.length > 3" class="card-tag card-tag--more">+{{ w.tags.length - 3 }}</span>
                 </div>
               </div>
-            </router-link>
+            </component>
           </div>
         </div>
       </div>
 
       <div v-else v-bind="rowsWrapper" class="wlist">
-        <router-link v-for="item in rowsList" :key="item.data.id" :to="`/work/${item.data.id}`" class="wrow">
+        <component
+          :is="editing ? 'div' : RouterLink"
+          v-for="item in rowsList"
+          :key="item.data.id"
+          :to="editing ? undefined : `/work/${item.data.id}`"
+          class="wrow"
+          :role="editing ? 'checkbox' : undefined"
+          :aria-checked="editing ? selected.has(item.data.id) : undefined"
+          :tabindex="editing ? 0 : undefined"
+          :class="{ 'is-editing': editing, 'is-selected': selected.has(item.data.id) }"
+          @click="onCardClick($event, item.data.id)"
+          @keydown="onCardKeydown($event, item.data.id)"
+        >
+          <UiCheckbox
+            v-if="editing"
+            class="wrow-check"
+            size="sm"
+            :model-value="selected.has(item.data.id)"
+            :aria-label="`选择 ${item.data.title}`"
+            @click.stop
+            @keydown.stop
+            @update:model-value="toggleSelect(item.data.id)"
+          />
           <div class="wcover">
             <img v-if="item.data.cover_asset_id" :src="api.thumbUrl(item.data.cover_asset_id, 128)" alt="" loading="lazy" decoding="async" />
             <IconMusic v-else />
@@ -79,11 +141,27 @@
               <span v-if="item.data.tags.length > 3" class="card-tag card-tag--more">+{{ item.data.tags.length - 3 }}</span>
             </div>
           </div>
-          <div class="wcount">{{ item.data.asset_count }} 个资产</div>
+          <div class="wcount">{{ item.data.asset_count }} 个素材</div>
           <div class="wdur">{{ fmtDuration(item.data.total_duration) }}</div>
-        </router-link>
+        </component>
       </div>
     </ScrollArea>
+
+    <div v-if="editing" class="batch-bar" role="toolbar" aria-label="批量编辑">
+      <UiCheckbox
+        size="sm"
+        :model-value="allSelected ? true : selCount ? 'indeterminate' : false"
+        :aria-label="allSelected ? '取消全选当前结果' : '全选当前结果'"
+        @update:model-value="toggleSelectAll"
+      />
+      <span class="batch-dim">已选 <b>{{ selCount }}</b> / {{ works.length }}</span>
+      <UiButton size="sm" variant="primary" :disabled="!selCount" @click="batchOpen = true">
+        <IconTag />批量编辑标签
+      </UiButton>
+      <UiButton size="sm" variant="ghost" :disabled="!selCount" @click="clearSelection">清空选择</UiButton>
+    </div>
+
+    <BatchTagDialog v-model:open="batchOpen" :works="selectedWorks" @saved="onBatchSaved" />
   </section>
 </template>
 
@@ -91,15 +169,23 @@
 import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 import { TabsRoot, ToggleGroupItem, ToggleGroupRoot, type AcceptableValue } from 'reka-ui';
 import { useDebounceFn, useEventListener, useResizeObserver, useVirtualList } from '@vueuse/core';
-import { useRoute } from 'vue-router';
+import { RouterLink, useRoute } from 'vue-router';
 import IconMusic from '~icons/ph/music-notes';
 import IconGrid from '~icons/ph/squares-four';
 import IconList from '~icons/ph/list-dashes';
-import { api, type Stats, type Tag, type TagCategory, type WorkRow } from '../../api';
+import IconCheck from '~icons/ph/check';
+import IconPencilSimple from '~icons/ph/pencil-simple';
+import IconTag from '~icons/ph/tag';
+import { api, type BatchTagsResult, type Stats, type Tag, type TagCategory, type WorkRow } from '../../api';
 import { PREF, readPref, writePref } from '../../storage';
 import { fmtDuration } from '../../utils';
+import { pushToast } from '../../stores/toast';
 import { libraryNav } from './nav';
+import { useKeepScroll } from '../../composables/useKeepScroll';
+import BatchTagDialog from './BatchTagDialog.vue';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
+import UiButton from '../../components/ui/UiButton.vue';
+import UiCheckbox from '../../components/ui/UiCheckbox.vue';
 import UiEmpty from '../../components/ui/UiEmpty.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
@@ -118,11 +204,11 @@ function readView(): 'grid' | 'list' {
  * 封面是正方形（边长 = 格子宽），所以「行高 = 格子宽 + 信息区 + 行间距」，
  * 窗口变宽/变窄时这个数跟着变，但每行内部始终等高，不需要测量 DOM。
  */
-const MIN_CARD_W = 190;
-const GAP = 18;
-const INFO_H = 106;
+const MIN_CARD_W = 160;
+const GAP = 4;
+const INFO_H = 100;
 /** 列表行同样固定高度，间距为 0 */
-const ROW_H = 80;
+const ROW_H = 68;
 
 const statuses = ref<string[]>([]);
 const view = ref<'grid' | 'list'>(readView());
@@ -143,13 +229,34 @@ const sortOptions = [
   { value: 'updated', label: '最近更新' },
   { value: 'name', label: '名称' },
   { value: 'created', label: '创建时间' },
-  { value: 'assets', label: '资产数量' },
+  { value: 'assets', label: '素材数量' },
 ];
+/** 同一排序项再次点击时翻转方向；换项时回到该项的默认方向。 */
+const sortDir = ref<'asc' | 'desc'>('desc');
+const sortDefaultDir: Record<string, 'asc' | 'desc'> = {
+  updated: 'desc',
+  name: 'asc',
+  created: 'desc',
+  assets: 'desc',
+};
+let lastSort = 'updated';
 const works = ref<WorkRow[]>([]);
+/** 首次数据是否已就位：未就位时不渲染「还没有作品」，避免空态先闪一下 */
+const loading = ref(true);
 const artists = ref<{ name: string; count: number }[]>([]);
 const tags = ref<Tag[]>([]);
 const tagCategories = ref<TagCategory[]>([]);
 const stats = ref<Stats>({ works: 0, assets: 0, artists: 0, textAssets: 0, lastScan: null });
+
+/* ---------- 批量编辑：选择只活在当前页面内 ---------- */
+const editing = ref(false);
+const selected = ref<Set<number>>(new Set());
+const batchOpen = ref(false);
+const selectedWorks = computed(() => works.value.filter((w) => selected.value.has(w.id)));
+const selCount = computed(() => selectedWorks.value.length);
+const allSelected = computed(
+  () => works.value.length > 0 && works.value.every((w) => selected.value.has(w.id)),
+);
 
 const artistOptions = computed(() => [
   { value: 'all', label: '全部音乐人' },
@@ -203,6 +310,7 @@ const layout = computed(() => ({
   '--lib-row-h': `${gridRowH.value}px`,
   '--lib-gap': `${GAP}px`,
   '--lib-info-h': `${INFO_H}px`,
+  '--lib-list-row-h': `${ROW_H}px`,
 }));
 
 /** 网格视图：先按列数把作品切成行，再对「行」做虚拟滚动 */
@@ -266,28 +374,111 @@ useEventListener(
 let loadSeq = 0;
 async function load() {
   const seq = ++loadSeq;
-  const items = (
-    await api.works({
-      q: q.value,
-      artist: artistQuery(),
-      status: statusQuery(),
-      tag: tagQuery() || undefined,
-      sort: sort.value,
-    })
-  ).items;
-  if (seq !== loadSeq) return;
-  works.value = items;
-  // 详情页「上一个 / 下一个」按屏幕上的顺序走
-  libraryNav.ids = items.map((w) => w.id);
+  try {
+    const items = (
+      await api.works({
+        q: q.value,
+        artist: artistQuery(),
+        status: statusQuery(),
+        tag: tagQuery() || undefined,
+        sort: sort.value,
+        dir: sortDir.value,
+      })
+    ).items;
+    if (seq !== loadSeq) return;
+    works.value = items;
+    // 已经不在当前结果里的作品不再保留选中，避免对看不见的作品批量改标签
+    if (editing.value) {
+      const ids = new Set(items.map((w) => w.id));
+      selected.value = new Set([...selected.value].filter((id) => ids.has(id)));
+    }
+    // 详情页「上一个 / 下一个」按屏幕上的顺序走
+    libraryNav.ids = items.map((w) => w.id);
+  } finally {
+    if (seq === loadSeq) loading.value = false;
+  }
 }
+
+async function refreshTags() {
+  const t = await api.tags();
+  tags.value = t.tags;
+  tagCategories.value = t.categories;
+}
+
+function toggleEdit() {
+  if (editing.value) {
+    editing.value = false;
+    clearSelection();
+    batchOpen.value = false;
+  } else {
+    editing.value = true;
+    clearSelection();
+  }
+}
+
+function toggleSelect(id: number) {
+  if (!editing.value) return;
+  const next = new Set(selected.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  selected.value = next;
+}
+
+function toggleSelectAll() {
+  selected.value = allSelected.value ? new Set() : new Set(works.value.map((w) => w.id));
+}
+
+function clearSelection() {
+  selected.value = new Set();
+}
+
+/**
+ * 编辑模式把 router-link 换成 div，从根上避免“点卡片跳详情”；
+ * 显示模式仍是 RouterLink，键盘回车/空格在编辑模式下切换选择。
+ */
+function onCardClick(e: MouseEvent, id: number) {
+  if (!editing.value) return;
+  e.preventDefault();
+  toggleSelect(id);
+}
+
+function onCardKeydown(e: KeyboardEvent, id: number) {
+  if (!editing.value) return;
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  toggleSelect(id);
+}
+
+function onSortSelect(value: string) {
+  if (value === lastSort) {
+    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc';
+  } else {
+    lastSort = value;
+    sortDir.value = sortDefaultDir[value] ?? 'desc';
+  }
+  sort.value = value;
+  resetScroll();
+  void load();
+}
+
+function onBatchSaved(res: BatchTagsResult) {
+  pushToast(`已更新 ${res.updated} 个作品的标签（新增 ${res.added}，移除 ${res.removed}）`, 'success');
+  batchOpen.value = false;
+  editing.value = false;
+  clearSelection();
+  void Promise.all([load(), refreshTags()]);
+}
+
 /** 搜索框逐字输入：250ms 静默后才查，别让每个按键都打一次库 */
 const loadDebounced = useDebounceFn(load, 250);
 
 function onSearchInput() {
+  if (editing.value) clearSelection();
   resetScroll();
   loadDebounced();
 }
 function onFilterChange() {
+  if (editing.value) clearSelection();
   resetScroll();
   void load();
 }
@@ -302,12 +493,14 @@ watch(
   (p) => {
     const prev = lastPath.value;
     lastPath.value = p;
+    if (p !== '/') {
+      editing.value = false;
+      batchOpen.value = false;
+      clearSelection();
+    }
     if (p === '/' && prev !== '/') {
       void load();
-      void api.tags().then((t) => {
-        tags.value = t.tags;
-        tagCategories.value = t.categories;
-      });
+      void refreshTags();
     }
   },
 );
@@ -322,6 +515,9 @@ onMounted(async () => {
   statuses.value = opts.statuses;
   await load();
 });
+
+/** 页面被 KeepAlive 缓存后切回来：还原滚动位置（筛选/选中本来就在组件状态里） */
+useKeepScroll(() => scrollView.value);
 </script>
 
 <style scoped>
@@ -364,9 +560,21 @@ onMounted(async () => {
   flex: 1 1 0;
   min-height: 0;
 }
+/* 编辑模式给底部批量条留出滚动余量，最后一行不会被挡住 */
+.lib-sa.is-editing :deep(.sarea-view) {
+  padding-bottom: calc(var(--pad-b) + 64px);
+}
+
+.lib-edit {
+  flex: none;
+}
+.lib-edit svg {
+  font-size: 15px;
+}
 
 .vgrid {
   display: block;
+  padding-top: var(--lib-gap);
 }
 /* 一行 = --lib-row-h：格子宽度由 JS 按视口宽度算好（铺满整行），行高因此也是确定的。
    每行最后不足一列时留空，余数交给 justify-content 摊到两侧，看起来是居中的。 */
@@ -385,14 +593,42 @@ onMounted(async () => {
   min-width: 0;
 }
 .cell .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
   box-sizing: border-box;
 }
+/* 编辑模式：整张卡片是选择热区，不再上浮，避免和勾选动作抢注意力 */
+.cell .card.is-editing {
+  cursor: pointer;
+}
+.cell .card.is-editing:hover {
+  transform: none;
+}
+.card.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+.select-box {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: var(--z-raised);
+  display: flex;
+  line-height: 0;
+  font-size: 12px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.92), 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.select-box :deep(.ui-checkbox) {
+  border-radius: 4px;
+  font-size: 12px;
+}
 /* 封面是正方形：宽度 = 格子宽，高度吃掉「行高 - 信息区」剩下的部分 */
 .cell .cover {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   aspect-ratio: auto;
@@ -401,7 +637,7 @@ onMounted(async () => {
 .info {
   flex: none;
   height: var(--lib-info-h);
-  padding: 10px 12px;
+  padding: 6px 8px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -418,24 +654,38 @@ onMounted(async () => {
   gap: 0;
 }
 .wlist .wrow {
-  height: 80px;
+  position: relative;
+  height: var(--lib-list-row-h);
   box-sizing: border-box;
   margin: 0;
+}
+.wlist .wrow.is-editing {
+  grid-template-columns: 16px 40px minmax(0, 1fr) auto auto;
+  cursor: pointer;
+}
+.wlist .wrow.is-selected {
+  background: var(--accent-weak);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.wrow-check {
+  align-self: center;
 }
 .tagrow {
   display: flex;
   flex-wrap: nowrap;
-  gap: 4px;
+  gap: 6px;
   margin-top: 2px;
   overflow: hidden;
 }
+/* 首页只把标签当检索线索，不做彩色高亮，避免抢封面的注意力 */
 .card-tag {
+  flex: none;
   max-width: 120px;
-  padding: 0 6px;
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
-  border-radius: var(--r-full);
-  background: var(--accent-weak);
-  color: var(--accent);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-2);
   font-size: 11px;
   line-height: 17px;
   white-space: nowrap;
@@ -443,8 +693,87 @@ onMounted(async () => {
   text-overflow: ellipsis;
 }
 .card-tag--more {
-  border-color: var(--border);
-  background: var(--surface-2);
   color: var(--text-3);
+}
+
+/* ---------- 批量操作条 ---------- */
+.batch-bar {
+  position: fixed;
+  left: calc(50% + 110px);
+  bottom: calc(78px + var(--sp-4));
+  z-index: var(--z-popover);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: min(760px, calc(100vw - 32px));
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--r-full);
+  background: rgba(24, 27, 33, 0.78);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  backdrop-filter: blur(14px) saturate(1.1);
+  transform: translateX(-50%);
+}
+.batch-dim {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.batch-dim b {
+  color: #fff;
+}
+.batch-bar :deep(.ui-checkbox) {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+.batch-bar :deep(.ui-checkbox[data-state='checked']),
+.batch-bar :deep(.ui-checkbox[data-state='indeterminate']) {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.batch-bar :deep(.ui-btn) {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+.batch-bar :deep(.ui-btn:hover:not(:disabled)) {
+  background: rgba(255, 255, 255, 0.26);
+  color: #fff;
+}
+.batch-bar :deep(.ui-btn--primary) {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.batch-bar :deep(.ui-btn--primary:hover:not(:disabled)) {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+.batch-bar :deep(.ui-btn:disabled) {
+  opacity: 0.45;
+}
+.batch-bar :deep(svg) {
+  font-size: 15px;
+}
+
+@media (max-width: 900px) {
+  .batch-bar {
+    left: 50%;
+  }
+}
+
+@media (max-width: 720px) {
+  .wlist .wrow.is-editing {
+    grid-template-columns: 16px 40px minmax(0, 1fr) auto;
+  }
+  .wlist .wrow.is-editing .wdur {
+    display: none;
+  }
+  .batch-bar {
+    bottom: calc(78px + var(--sp-3));
+    width: calc(100vw - 24px);
+    max-width: none;
+  }
 }
 </style>

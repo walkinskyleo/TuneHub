@@ -1,11 +1,19 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import FoldersView from './modules/folders/FoldersView.vue';
+import AudioLibraryView from './modules/audio/AudioLibraryView.vue';
 import LibraryView from './modules/library/LibraryView.vue';
 import WorkDetailPage from './modules/library/WorkDetailPage.vue';
 import SearchView from './modules/search/SearchView.vue';
 import SettingsView from './modules/system/SettingsView.vue';
+import GeneralPanel from './modules/system/GeneralPanel.vue';
+import FileTypesPanel from './modules/system/FileTypesPanel.vue';
+import TagsPanel from './modules/system/TagsPanel.vue';
+import AppearancePanel from './modules/system/AppearancePanel.vue';
+import AboutPanel from './modules/system/AboutPanel.vue';
+import PluginsPanel from './modules/system/PluginsPanel.vue';
 import TasksView from './modules/tasks/TasksView.vue';
 import TextWorkspace from './modules/text/TextWorkspace.vue';
+import PluginView from './views/PluginView.vue';
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -13,11 +21,27 @@ export const router = createRouter({
     // 详情是「盖在列表上的内容层」：默认视图仍是 LibraryView（同一组件实例被复用，
     // 列表与滚动位置不重建），详情走 overlay 命名视图，由 App.vue 渲染在内容区之上。
     { path: '/', components: { default: LibraryView } },
+    { path: '/audio', component: AudioLibraryView },
     { path: '/folders', component: FoldersView },
     { path: '/work/:id', components: { default: LibraryView, overlay: WorkDetailPage }, meta: { overlay: true } },
     { path: '/search', component: SearchView },
     { path: '/tasks', component: TasksView },
     { path: '/text', component: TextWorkspace },
-    { path: '/settings', component: SettingsView },
+    // 插件页面：iframe 里是插件自己的文档，不参与宿主 KeepAlive（切走即卸载，声音随之停止）。
+    { path: '/plugin/:id', component: PluginView },
+    {
+      path: '/settings',
+      component: SettingsView,
+      children: [
+        { path: '', redirect: '/settings/general' },
+        { path: 'general', component: GeneralPanel },
+        { path: 'filetypes', component: FileTypesPanel },
+        { path: 'tags', component: TagsPanel },
+        { path: 'appearance', component: AppearancePanel },
+        { path: 'plugins', component: PluginsPanel },
+        { path: 'about', component: AboutPanel },
+        { path: ':pathMatch(.*)*', redirect: '/settings/general' },
+      ],
+    },
   ],
 });

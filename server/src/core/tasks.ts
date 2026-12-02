@@ -102,7 +102,7 @@ const TASKS: TaskDef[] = [
   {
     id: 'check-db',
     name: '数据库完整性',
-    description: 'SQLite integrity_check，并检查是否存在没有归属作品的孤立资产。',
+    description: 'SQLite integrity_check，并检查是否存在没有归属作品的孤立素材。',
     phase: 'startup',
     async run({ store }) {
       const integrity = store.integrityCheck();
@@ -111,7 +111,7 @@ const TASKS: TaskDef[] = [
       return {
         ok,
         severity: ok ? 'ok' : 'error',
-        summary: `完整性 ${integrity} · 孤立资产 ${orphans}`,
+        summary: `完整性 ${integrity} · 孤立素材 ${orphans}`,
         details: { integrity, orphanAssets: orphans },
       };
     },

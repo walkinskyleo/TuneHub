@@ -89,6 +89,53 @@ test('标签：作品内顺序按打标顺序保存，自定义 template_key 为
   }
 });
 
+test('标签：批量增删保留各自原有标签，重复操作幂等，非法输入抛错', async () => {
+  const root = await makeTempRoot();
+  const store = new Store(join(root, 'tunehub.db'));
+  try {
+    const cat = store.createTagCategory('批量分类', 'info')!;
+    const tagA = store.createTag('批量标签A', cat.id)!;
+    const tagB = store.createTag('批量标签B', cat.id)!;
+    const tagC = store.createTag('批量标签C', cat.id)!;
+    const tagD = store.createTag('批量标签D', cat.id)!;
+    assert.ok(cat && tagA && tagB && tagC && tagD);
+
+    const now = new Date().toISOString();
+    const ins = store.db.prepare('INSERT INTO works(work_key,title,asset_count,updated_at) VALUES(?,?,?,?)');
+    ins.run('batch-work-1', '批量作品一', 0, now);
+    ins.run('batch-work-2', '批量作品二', 0, now);
+    const id1 = (store.db.prepare("SELECT id FROM works WHERE work_key='batch-work-1'").get() as { id: number }).id;
+    const id2 = (store.db.prepare("SELECT id FROM works WHERE work_key='batch-work-2'").get() as { id: number }).id;
+
+    store.setWorkTags(id1, [tagA.id, tagB.id]);
+    store.setWorkTags(id2, [tagB.id]);
+
+    // 同时给两个作品加 C、移除 B：各自原有标签保留，新增追加到末尾
+    const res = store.setWorksTags([id1, id2], [tagC.id], [tagB.id]);
+    assert.deepEqual(res, { updated: 2, added: 2, removed: 2 });
+    assert.deepEqual(store.getWork(id1)?.tags.map((t) => t.name), ['批量标签A', '批量标签C']);
+    assert.deepEqual(store.getWork(id2)?.tags.map((t) => t.name), ['批量标签C']);
+
+    // 重复执行幂等；重复 workId 去重
+    assert.deepEqual(store.setWorksTags([id1, id2], [tagC.id], [tagB.id]), {
+      updated: 2,
+      added: 0,
+      removed: 0,
+    });
+    assert.deepEqual(store.setWorksTags([id1, id1], [tagD.id], []), { updated: 1, added: 1, removed: 0 });
+    assert.deepEqual(store.getWork(id1)?.tags.map((t) => t.name), ['批量标签A', '批量标签C', '批量标签D']);
+
+    assert.throws(() => store.setWorksTags([], [tagA.id], []), /work not found/);
+    assert.throws(() => store.setWorksTags([999999], [tagA.id], []), /work not found/);
+    assert.throws(() => store.setWorksTags([id1], [999999], []), /tag not found/);
+    assert.throws(() => store.setWorksTags([id1], [], []), /no change/);
+    assert.throws(() => store.setWorksTags([id1], [tagA.id], [tagA.id]), /tag conflict/);
+  } finally {
+    store.db.close();
+    await rmTemp(root);
+  }
+});
+
 test('标签：默认数据、分类/标签 CRUD、作品打标与筛选、恢复默认', async () => {
   const root = await makeTempRoot();
   const store = new Store(join(root, 'tunehub.db'));

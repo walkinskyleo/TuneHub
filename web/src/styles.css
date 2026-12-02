@@ -66,6 +66,7 @@
      否则它的音量/播放列表浮层会被详情层盖住；对话框（70）再盖住播放条。 */
   --z-raised: 10; /* 页内 sticky：表格表头、滚动条轨道、页签栏 */
   --z-topbar: 20;
+  --z-progress: 21; /* 顶部请求进度条：压过顶栏，但低于内容层 */
   --z-content-layer: 30; /* 盖住内容区的页面层：作品详情等 */
   --z-player: 40; /* 底部播放条本体，及其内部浮层的父级堆叠 */
   --z-popover: 50; /* 浮层：音量、播放列表、下拉、页面浮动条 */
@@ -190,7 +191,9 @@ svg { display: block; }
 .nav-item .nav-ico { width: 20px; display: grid; place-items: center; font-size: 18px; }
 .nav-item:hover { background: var(--surface-2); color: var(--text); }
 .nav-item.router-link-active { background: var(--accent-weak); color: var(--accent); font-weight: 600; }
-.side-foot { margin-top: auto; padding: 12px 12px 4px; color: var(--text-3); font-size: 12px; line-height: 1.6; }
+.side-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+.side-nav-bottom { margin-top: 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.side-bottom .side-foot { margin-top: 0; padding: 4px 12px 4px; color: var(--text-3); font-size: 12px; line-height: 1.6; }
 
 .main { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); border: 0; }
 .topbar { flex: none; height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 24px; background: var(--bg); border-bottom: 0; z-index: var(--z-topbar); }
@@ -324,10 +327,10 @@ svg { display: block; }
 
 /* 列表模式 */
 .wlist { display: flex; flex-direction: column; gap: 2px; }
-.wrow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; color: inherit; text-decoration: none; }
+.wrow { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 10px; border: 1px solid transparent; color: inherit; text-decoration: none; }
 .wrow:hover { background: var(--surface); border-color: var(--border); }
 .wrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.wcover { width: 44px; height: 44px; border-radius: 8px; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; color: var(--text-3); font-size: 20px; }
+.wcover { width: 40px; height: 40px; border-radius: 8px; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; color: var(--text-3); font-size: 18px; }
 .wcover img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .wmain { min-width: 0; }
 .wtitle { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -335,7 +338,7 @@ svg { display: block; }
 .wcount { color: var(--text-3); font-size: 12px; white-space: nowrap; }
 .wdur { color: var(--text-3); font-size: 12px; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) {
-  .wrow { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .wrow { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .wdur { display: none; }
 }
 
@@ -1035,17 +1038,45 @@ svg { display: block; }
   color: var(--text-2);
   font-size: var(--fs-sm);
   font-weight: var(--fw-medium);
+  text-decoration: none;
   cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 .ui-tabs-trigger:hover { color: var(--text); }
-.ui-tabs-trigger[data-state='active'] {
+.ui-tabs-trigger[data-state='active'],
+.ui-tabs-trigger.is-active {
   background: var(--surface);
   border-color: var(--border);
   color: var(--text);
   box-shadow: var(--elev-1);
 }
 .ui-tabs-trigger:focus-visible { outline: none; box-shadow: var(--ring); }
+
+/* ---------- 顶部请求进度条：所有 api.ts 请求的全局加载指示 ---------- */
+.ui-net-progress {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: var(--z-progress);
+  height: 2px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.ui-net-progress.is-active { opacity: 1; }
+.ui-net-progress-bar {
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent);
+  transition: width 0.3s ease;
+}
+.ui-net-progress:not(.is-active) .ui-net-progress-bar { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .ui-net-progress,
+  .ui-net-progress-bar { transition: none; }
+}
 
 /* ---------- 提示气泡内容 ---------- */
 .ui-tooltip {

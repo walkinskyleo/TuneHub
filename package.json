@@ -10,18 +10,22 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "concurrently -n server,web -c blue,green \"pnpm --filter server dev\" \"pnpm --filter tunehub-web dev\"",
+    "dev": "concurrently -n server,web,converter,sampler -c blue,green,magenta,yellow \"pnpm --filter server dev\" \"pnpm --filter tunehub-web dev\" \"pnpm --filter @tunehub/plugin-converter watch\" \"pnpm --filter @tunehub/plugin-sampler watch\"",
     "build:web": "pnpm --filter tunehub-web build",
-    "typecheck": "pnpm --filter server typecheck && pnpm --filter tunehub-web typecheck",
+    "build:plugins": "pnpm --filter @tunehub/plugin-converter build && pnpm --filter @tunehub/plugin-sampler build",
+    "typecheck": "pnpm --filter server typecheck && pnpm --filter @tunehub/plugin-sdk typecheck && pnpm --filter tunehub-web typecheck && pnpm --filter @tunehub/plugin-converter typecheck && pnpm --filter @tunehub/plugin-sampler typecheck",
     "start": "pnpm --filter server start",
     "diff": "pnpm --filter server diff",
-    "test": "pnpm --filter server test",
+    "test": "pnpm --filter server test && pnpm --filter @tunehub/plugin-sdk test && pnpm --filter @tunehub/plugin-converter test && pnpm --filter @tunehub/plugin-sampler test",
     "desktop": "node desktop/launch.mjs",
     "desktop:dev": "node desktop/launch.mjs --dev",
-    "icons": "node desktop/launch.mjs desktop/build/make-icons.cjs"
+    "icons": "node desktop/launch.mjs desktop/build/make-icons.cjs",
+    "clean:data": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/clean-data.ps1",
+    "clean:data:apply": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/clean-data.ps1 -Apply"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",
-    "electron": "^33.4.11"
+    "electron": "^33.4.11",
+    "rcedit": "^5.0.2"
   }
 }

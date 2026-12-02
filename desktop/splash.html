@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>曲径 TuneHub</title>
+    <link rel="stylesheet" href="./splash.css" />
+  </head>
+  <body>
+    <main class="splash" id="splash" aria-label="曲径 TuneHub 启动界面">
+      <header class="splash-head">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <img src="./build/icon.png" alt="" draggable="false" onerror="this.remove()" />
+            <span>曲</span>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title-row">
+              <h1>曲径 TuneHub</h1>
+              <span class="brand-version" id="version"></span>
+            </div>
+            <p class="brand-sub">音乐作品管理和灵感整理系统</p>
+          </div>
+        </div>
+
+        <div class="head-actions">
+          <span class="mode-pill" id="mode"></span>
+          <button class="icon-btn" id="quit" type="button" title="退出" aria-label="退出">×</button>
+        </div>
+      </header>
+
+      <ol class="steps" id="steps" aria-label="启动步骤"></ol>
+
+      <div class="status-wrap" id="status-wrap">
+        <p class="status" id="status" role="status" aria-live="polite">正在准备运行环境…</p>
+        <div
+          class="progress"
+          id="progress"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          aria-label="启动进度"
+        >
+          <span class="progress-bar" id="progress-bar"></span>
+        </div>
+      </div>
+
+      <section class="error-panel" id="error-panel" role="alert" hidden>
+        <h2 class="error-title">启动失败</h2>
+        <p class="error-message" id="error-message"></p>
+        <p class="error-hint" id="error-hint">请查看日志了解详细原因，修复后点「重试」。</p>
+        <p class="error-path" id="error-path" hidden></p>
+        <div class="error-actions">
+          <button class="btn btn-primary" id="retry" type="button">重试</button>
+          <button class="btn" id="open-log" type="button">打开日志</button>
+          <button class="btn btn-ghost" id="quit-error" type="button">退出</button>
+        </div>
+      </section>
+
+      <footer class="splash-foot">
+        <span>本地运行</span>
+        <span class="dot" aria-hidden="true"></span>
+        <span>数据只保存在这台电脑</span>
+      </footer>
+    </main>
+
+    <script src="./splash.js"></script>
+  </body>
+</html>

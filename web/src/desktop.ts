@@ -10,6 +10,12 @@ export interface TuneHubDesktop {
   toggleMaximize(): Promise<boolean>;
   isMaximized(): Promise<boolean>;
   onMaximizedChange(cb: (maximized: boolean) => void): () => void;
+  /** 弹系统保存对话框并写入文件；供插件 iframe 的“另存为”使用。 */
+  saveFile?(options: {
+    name: string;
+    mime: string;
+    data: ArrayBuffer;
+  }): Promise<{ ok: boolean; canceled?: boolean; path?: string; error?: string }>;
 }
 
 declare global {

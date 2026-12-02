@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>音频格式转换 · 曲径</title>
+    <link rel="stylesheet" href="./app.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="head">
+        <div class="head-main">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <h1>音频格式转换</h1>
+            <span class="version">v0.1.0</span>
+          </div>
+          <p class="sub">MP3 / M4A / OGG / FLAC / WAV 互转，全部在浏览器本地完成，不上传文件。</p>
+        </div>
+        <span class="local-badge"><span class="dot" aria-hidden="true"></span>本地处理</span>
+      </header>
+
+      <main class="layout">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>1. 选择音频</h2>
+            <span id="sourceBadge" class="badge">未选择</span>
+          </div>
+
+          <div class="tabs" role="tablist" aria-label="音频来源">
+            <button type="button" class="tab is-active" data-tab="library" role="tab">从音频库选择</button>
+            <button type="button" class="tab" data-tab="file" role="tab">本地文件</button>
+          </div>
+
+          <div id="libraryPane" class="pane">
+            <div class="search">
+              <input id="librarySearch" type="search" placeholder="搜索作品或文件名…" autocomplete="off" spellcheck="false" />
+              <span id="libraryCount" class="count"></span>
+            </div>
+            <div id="libraryList" class="asset-list" role="listbox" aria-label="音频库"></div>
+          </div>
+
+          <div id="filePane" class="pane" hidden>
+            <div id="dropZone" class="drop">
+              <div class="drop-icon" aria-hidden="true">↑</div>
+              <strong>把音频文件拖到这里</strong>
+              <span class="drop-or">或</span>
+              <label class="btn btn-ghost">
+                选择文件
+                <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus" hidden />
+              </label>
+              <small>支持浏览器能解码的音频，例如 MP3、WAV、FLAC、M4A、OGG。</small>
+            </div>
+          </div>
+
+          <div id="sourceCard" class="source-card" hidden></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>2. 输出设置</h2>
+            <span class="badge badge-muted">自动读取时长</span>
+          </div>
+
+          <div id="formatGrid" class="format-grid" role="group" aria-label="输出格式"></div>
+
+          <div class="fields">
+            <label id="bitrateField" class="field">
+              <span>码率</span>
+              <select id="bitrate"></select>
+            </label>
+            <label class="field">
+              <span>采样率</span>
+              <select id="sampleRate"></select>
+            </label>
+            <label class="field">
+              <span>声道</span>
+              <select id="channels">
+                <option value="0">保持原样</option>
+                <option value="1">单声道</option>
+                <option value="2">立体声</option>
+              </select>
+            </label>
+            <label id="wavDepthField" class="field" hidden>
+              <span>位深</span>
+              <select id="wavDepth">
+                <option value="16">16-bit</option>
+                <option value="24">24-bit</option>
+              </select>
+            </label>
+          </div>
+
+          <p id="formatHint" class="format-hint"></p>
+          <div id="estimate" class="estimate"></div>
+          <th-button id="convertBtn" variant="primary" size="lg" disabled>转换为 MP3</th-button>
+          <p class="fine-print">转换使用 mediabunny 在本地完成；首次使用某种格式时会加载对应编码器。</p>
+        </section>
+      </main>
+
+      <section id="progressPanel" class="panel progress-panel" hidden aria-live="polite">
+        <div class="progress-head">
+          <strong id="progressTitle">正在转换…</strong>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+          <div id="progressBar"></div>
+        </div>
+        <div class="progress-meta">
+          <span id="progressTime">正在准备音频数据…</span>
+          <button id="cancelBtn" type="button" class="btn btn-ghost btn-sm">取消</button>
+        </div>
+      </section>
+
+      <section id="resultPanel" class="panel result-panel" hidden aria-live="polite"></section>
+
+      <footer class="foot">
+        <span>本地转换 · 不上传 · 不写入音频库</span>
+        <span>支持目标：MP3 / M4A / OGG / FLAC / WAV</span>
+      </footer>
+    </div>
+
+    <div id="toast" class="toast" hidden role="status"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

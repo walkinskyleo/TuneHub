@@ -2,7 +2,7 @@
   <section v-if="error" class="page" :class="{ 'is-embedded': embedded }">
     <p class="err">{{ error }}</p>
   </section>
-  <section v-else-if="loading || !work" class="page" :class="{ 'is-embedded': embedded }">
+  <section v-else-if="!work" class="page" :class="{ 'is-embedded': embedded }">
     <p class="dim">加载中…</p>
   </section>
   <section class="page" :class="{ 'is-embedded': embedded }" v-else>
@@ -11,7 +11,7 @@
         <h1>{{ work.title }}</h1>
         <div class="sub">
           {{ work.artist || '未署艺人' }} · {{ work.status || '未分类' }}<template v-if="work.platform"> · {{ work.platform }}</template>
-          · {{ work.asset_count }} 资产 · 总时长 {{ fmtDuration(work.total_duration) }}
+          · {{ work.asset_count }} 个素材 · 总时长 {{ fmtDuration(work.total_duration) }}
         </div>
         <button
           v-if="work.folder_path"

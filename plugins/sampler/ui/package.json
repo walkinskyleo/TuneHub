@@ -1,0 +1,23 @@
+{
+  "name": "@tunehub/plugin-sampler",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test src/lib/trim.test.ts src/lib/wav.test.ts"
+  },
+  "dependencies": {
+    "@mediabunny/mp3-encoder": "1.66.5",
+    "@tunehub/plugin-sdk": "workspace:*",
+    "mediabunny": "1.66.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.28.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.7.2"
+  }
+}

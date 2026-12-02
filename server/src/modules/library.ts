@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
-import { EDITABLE_WORK_FIELDS, type Store, type WorkPatch, type WorksSort } from '../core/db.js';
+import { EDITABLE_WORK_FIELDS, type SortDir, type Store, type WorkPatch, type WorksSort } from '../core/db.js';
 import { getIndexEngine } from '../core/engine.js';
 import { statusForWork } from '../core/queue.js';
 
 const MAX_FIELD_LEN = 200;
+const MAX_BATCH_WORKS = 2000;
 
 export function registerLibrary(app: FastifyInstance, store: Store) {
   app.get('/api/works', async (req) => {
@@ -14,6 +15,8 @@ export function registerLibrary(app: FastifyInstance, store: Store) {
     const sortRaw = text(q.sort);
     const sort: WorksSort =
       sortRaw === 'name' || sortRaw === 'created' || sortRaw === 'assets' ? sortRaw : 'updated';
+    const dirRaw = text(q.dir);
+    const dir: SortDir | undefined = dirRaw === 'asc' || dirRaw === 'desc' ? dirRaw : undefined;
     const rawTags = q.tag === undefined ? [] : Array.isArray(q.tag) ? q.tag : [q.tag];
     const tags = [
       ...new Set(
@@ -38,6 +41,7 @@ export function registerLibrary(app: FastifyInstance, store: Store) {
         platform: text(q.platform),
         tags,
         sort,
+        dir,
         limit,
         offset,
       }),
@@ -103,6 +107,52 @@ export function registerLibrary(app: FastifyInstance, store: Store) {
       return { ok: true, tags };
     } catch (e) {
       if (e instanceof Error && e.message === 'tag not found') return reply.code(400).send({ error: '标签不存在' });
+      throw e;
+    }
+  });
+
+  /**
+   * 批量增删标签：只对明确指定的标签操作，保留每个作品原有标签。
+   * 前端多选后一次提交，避免逐个作品请求。
+   */
+  app.post('/api/works/batch-tags', async (req, reply) => {
+    const body = (req.body ?? {}) as {
+      workIds?: unknown;
+      addTagIds?: unknown;
+      removeTagIds?: unknown;
+    };
+    const readIds = (v: unknown): number[] | null => {
+      if (v === undefined) return [];
+      if (!Array.isArray(v) || v.some((x) => !Number.isInteger(x) || (x as number) <= 0)) return null;
+      return [...new Set(v as number[])];
+    };
+    const workIds = readIds(body.workIds);
+    const addTagIds = readIds(body.addTagIds);
+    const removeTagIds = readIds(body.removeTagIds);
+    if (!workIds || !addTagIds || !removeTagIds) {
+      return reply.code(400).send({ error: 'workIds/addTagIds/removeTagIds 必须是正整数数组' });
+    }
+    if (!workIds.length) return reply.code(400).send({ error: '至少要选一个作品' });
+    if (workIds.length > MAX_BATCH_WORKS) {
+      return reply.code(400).send({ error: `一次最多编辑 ${MAX_BATCH_WORKS} 个作品` });
+    }
+    if (!addTagIds.length && !removeTagIds.length) {
+      return reply.code(400).send({ error: '没有要修改的标签' });
+    }
+    if (addTagIds.some((id) => removeTagIds.includes(id))) {
+      return reply.code(400).send({ error: '同一个标签不能同时添加和移除' });
+    }
+    try {
+      return { ok: true, ...store.setWorksTags(workIds, addTagIds, removeTagIds) };
+    } catch (e) {
+      if (e instanceof Error && e.message === 'tag not found') return reply.code(400).send({ error: '标签不存在' });
+      if (e instanceof Error && e.message === 'work not found') {
+        return reply.code(404).send({ error: '部分作品不存在，请刷新后重试' });
+      }
+      if (e instanceof Error && e.message === 'no change') return reply.code(400).send({ error: '没有要修改的标签' });
+      if (e instanceof Error && e.message === 'tag conflict') {
+        return reply.code(400).send({ error: '同一个标签不能同时添加和移除' });
+      }
       throw e;
     }
   });

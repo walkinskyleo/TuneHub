@@ -1,0 +1,9 @@
+{
+  "id": "daw",
+  "name": "DAW 音频编辑",
+  "version": "0.1.0",
+  "description": "占位插件：DAW 音频编辑功能待重新设计。",
+  "icon": "ph:waveform",
+  "nav": { "label": "DAW" },
+  "ui": "ui"
+}

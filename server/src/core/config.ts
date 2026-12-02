@@ -6,6 +6,15 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // server/src/core -> server/src -> server -> workspace root
 export const WORKSPACE_ROOT = resolve(__dirname, '..', '..', '..');
 
+/**
+ * 运行时代码目录（WORKSPACE_ROOT）和用户数据目录分开：
+ * - 开发/源码运行：数据仍在仓库根目录；
+ * - 绿色便携版：桌面壳把 TUNEHUB_HOME 指向 exe 旁的 TuneHubData，
+ *   这样整包移动/升级时数据不会跟着 resources/app 走丢。
+ */
+const portableHome = process.env.TUNEHUB_HOME?.trim();
+export const DATA_ROOT = portableHome ? resolve(portableHome) : WORKSPACE_ROOT;
+
 export interface StartupConfig {
   /** 启动时发现变更就自动跑增量扫描 */
   autoScan: boolean;
@@ -33,28 +42,31 @@ const DEFAULT_STARTUP: StartupConfig = {
   disabledTasks: [],
 };
 
+/** 绿色模式把数据库直接放在 TuneHubData 根目录，不再套一层隐藏的 .data。 */
+const DEFAULT_DB_PATH = portableHome ? 'tunehub.db' : '.data/tunehub.db';
+
 const DEFAULT_CONFIG: AppConfig = {
   port: 8787,
-  dbPath: '.data/tunehub.db',
+  dbPath: DEFAULT_DB_PATH,
   startup: DEFAULT_STARTUP,
 };
 
 /** 改名前（MusicianManager / 曲匣）用过的库文件名，升级时整体搬到新名字下。 */
 const LEGACY_DB_PATH = '.data/musicianmanager.db';
-const LEGACY_DB_FILE = resolve(WORKSPACE_ROOT, LEGACY_DB_PATH);
+const LEGACY_DB_FILE = resolve(DATA_ROOT, LEGACY_DB_PATH);
 /** WAL 模式下库文件带 -wal / -shm 两个伙伴，搬家时三个要一起走。
  *  顺序是「先搬日志、最后搬主库」：中途断电也只会剩下「主库还是旧名、日志已到新名」，
  *  下次启动能接着搬完；反过来先搬主库，新库找不到旧 WAL，会静默丢掉还没落盘的索引。 */
 const DB_SUFFIXES = ['-wal', '-shm', ''];
 
-const CONFIG_PATH = resolve(WORKSPACE_ROOT, 'config.json');
+const CONFIG_PATH = resolve(DATA_ROOT, 'config.json');
 
 /** 只认已知键：旧版本遗留的 roots / classification 在写回时自然消失。 */
 function normalize(parsed: Partial<AppConfig> | null): AppConfig {
   const port = Number(parsed?.port);
   const raw = typeof parsed?.dbPath === 'string' ? parsed.dbPath.trim().replace(/\\/g, '/') : '';
   // 旧默认值直接升级成新文件名，否则搬家逻辑还得在两处各放一份
-  const dbPath = raw === LEGACY_DB_PATH ? DEFAULT_CONFIG.dbPath : raw;
+  const dbPath = raw === LEGACY_DB_PATH ? DEFAULT_DB_PATH : raw;
   return {
     port: Number.isInteger(port) && port > 0 && port < 65536 ? port : DEFAULT_CONFIG.port,
     dbPath: dbPath || DEFAULT_CONFIG.dbPath,
@@ -65,14 +77,26 @@ function normalize(parsed: Partial<AppConfig> | null): AppConfig {
 export function loadConfig(): AppConfig {
   if (!existsSync(CONFIG_PATH)) {
     const cfg = normalize(null);
-    saveConfig(cfg);
+    try {
+      saveConfig(cfg);
+    } catch (e) {
+      // 只读目录/临时权限问题不应该让整个服务起不来；数据库写入会另行报错。
+      console.warn('[config] 默认配置写入失败（不影响本次启动）:', e);
+    }
     return cfg;
   }
   try {
     const raw = readFileSync(CONFIG_PATH, 'utf-8');
     const cfg = normalize(JSON.parse(raw) as Partial<AppConfig>);
     // 内容与规整结果不一致就写回：过期键（roots/classification）在这一步被丢掉。
-    if (JSON.stringify(cfg, null, 2) !== raw) saveConfig(cfg);
+    // 写回失败只提示，不影响本次使用已有配置（例如绿色版目录只读/被杀软锁定）。
+    if (JSON.stringify(cfg, null, 2) !== raw) {
+      try {
+        saveConfig(cfg);
+      } catch (e) {
+        console.warn('[config] 配置写回失败（继续使用现有配置）:', e);
+      }
+    }
     return cfg;
   } catch {
     // 文件损坏时不要覆盖用户的东西，只在内存里用默认值
@@ -81,11 +105,12 @@ export function loadConfig(): AppConfig {
 }
 
 export function saveConfig(cfg: AppConfig): void {
+  mkdirSync(dirname(CONFIG_PATH), { recursive: true });
   writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2), 'utf-8');
 }
 
 export function resolveDbPath(dbPath: string): string {
-  const p = resolve(WORKSPACE_ROOT, dbPath);
+  const p = resolve(DATA_ROOT, dbPath);
   mkdirSync(dirname(p), { recursive: true });
   migrateLegacyDbFile(p);
   return p;
@@ -102,5 +127,5 @@ function migrateLegacyDbFile(target: string): void {
   for (const suffix of DB_SUFFIXES) {
     if (existsSync(LEGACY_DB_FILE + suffix)) renameSync(LEGACY_DB_FILE + suffix, target + suffix);
   }
-  console.log(`[config] 数据库已改名：${LEGACY_DB_PATH} → ${relative(WORKSPACE_ROOT, target)}`);
+  console.log(`[config] 数据库已改名：${LEGACY_DB_PATH} → ${relative(DATA_ROOT, target)}`);
 }

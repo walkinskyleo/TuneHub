@@ -27,6 +27,7 @@ export function fmtDuration(sec: number | null): string {
   return h ? `${h}:${mm}:${sss}` : `${m}:${sss}`;
 }
 
-export function fileName(a: { rel_path: string; base_title: string }): string {
-  return a.rel_path.split('/').pop() || a.base_title;
+export function fileName(a: { rel_path?: string | null; path?: string | null; base_title?: string | null }): string {
+  const rel = a.rel_path ?? a.path ?? '';
+  return rel.split('/').pop() || a.base_title || '';
 }

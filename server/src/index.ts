@@ -3,7 +3,8 @@ import { join, relative, sep } from 'node:path';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
-import { loadConfig, resolveDbPath, WORKSPACE_ROOT } from './core/config.js';
+import { loadConfig, DATA_ROOT, resolveDbPath, WORKSPACE_ROOT } from './core/config.js';
+import { registerPlugins } from './core/plugins.js';
 import { Store } from './core/db.js';
 import { Prewarmer } from './core/prewarm.js';
 import { libraryRoots } from './core/roots.js';
@@ -11,6 +12,7 @@ import { runStartup } from './core/tasks.js';
 import { ThumbCache } from './core/thumbs.js';
 import { startIndexEngine } from './core/engine.js';
 import { registerAssets } from './modules/assets.js';
+import { registerAudio } from './modules/audio.js';
 import { registerFileTypes } from './modules/filetypes.js';
 import { registerIndex } from './modules/index.js';
 import { registerLibrary } from './modules/library.js';
@@ -45,7 +47,7 @@ if (existsSync(dist)) {
     },
   });
   app.setNotFoundHandler((req, reply) => {
-    if (req.method === 'GET' && !req.url.startsWith('/api') && !req.url.startsWith('/media') && !req.url.startsWith('/thumb')) {
+    if (req.method === 'GET' && !req.url.startsWith('/api') && !req.url.startsWith('/media') && !req.url.startsWith('/thumb') && !req.url.startsWith('/plugin-ui')) {
       reply.header('Cache-Control', 'no-cache');
       return reply.sendFile('index.html');
     }
@@ -72,6 +74,7 @@ registerTasks(app, store, cfg, prewarm);
 registerHierarchy(app, store);
 registerFs(app, store);
 registerLibrary(app, store);
+registerAudio(app, store);
 registerTags(app, store);
 registerSearch(app, store);
 registerText(app, store);
@@ -80,12 +83,20 @@ registerMedia(app, store, thumbs);
 registerFileTypes(app, store);
 registerIndex(app, store);
 
+// 插件：发现 plugins/<id>/plugin.json，托管 UI、挂载 /api/plugins/<id>，并暴露列表与启停接口。
+// 单个插件出错只会记录在自己的 error 里，不影响主服务启动。
+const plugins = await registerPlugins(app, {
+  pluginsDir: join(WORKSPACE_ROOT, 'plugins'),
+  dataRoot: DATA_ROOT,
+});
+
 await app.listen({ port: cfg.port, host: '127.0.0.1' });
 const roots = libraryRoots(store);
 console.log(`✅ 曲径 TuneHub 已启动: http://127.0.0.1:${cfg.port}`);
 console.log(`   曲径通幽，好歌归家`);
 console.log(`   资料库: ${roots.length ? roots.join(' | ') : '（未设置，去「文件夹」页标记根目录）'}`);
 console.log(`   数据库:   ${resolveDbPath(cfg.dbPath)}`);
+console.log(`   插件:     ${plugins.list().filter((p) => p.enabled).length} 个启用`);
 
 // 索引引擎：唯一写者。先完成首次对账，再跑启动检测（否则会把「还没写完」误报成新增/消失）。
 const engine = startIndexEngine(store);
@@ -109,6 +120,6 @@ try {
 if (cfg.startup.prewarm !== false) {
   setTimeout(() => {
     const st = prewarm.start();
-    console.log(`   缩略图预热: 后台开始（${st.total} 张图片资产，128/384 两档）`);
+    console.log(`   缩略图预热: 后台开始（${st.total} 张图片素材，128/384 两档）`);
   }, 3000);
 }

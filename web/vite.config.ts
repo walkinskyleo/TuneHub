@@ -16,6 +16,7 @@ export default defineConfig({
       '/api': 'http://127.0.0.1:8787',
       '/media': 'http://127.0.0.1:8787',
       '/thumb': 'http://127.0.0.1:8787',
+      '/plugin-ui': 'http://127.0.0.1:8787',
     },
   },
   build: {

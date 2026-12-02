@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>采样 · 曲径</title>
+    <link rel="stylesheet" href="./app.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="page-head">
+        <div class="title-line">
+          <span class="accent-dot" aria-hidden="true"></span>
+          <h1>采样</h1>
+          <span class="ver">v0.1.0</span>
+          <span class="badge">本地处理</span>
+        </div>
+        <p class="sub">录音或导入音频，默认选中前 30 秒，拖动两端调整后导出 MP3。</p>
+      </header>
+
+      <div class="toolbar">
+        <button id="btnRecord" class="btn btn-record" type="button">
+          <span class="rec-dot" aria-hidden="true"></span>
+          <span id="recordLabel">录音</span>
+        </button>
+        <button id="btnLibrary" class="btn" type="button">从音频库导入</button>
+        <button id="btnLocal" class="btn" type="button">本地文件</button>
+        <span class="spacer"></span>
+        <button id="btnSelectAll" class="btn ghost" type="button" disabled>全选</button>
+        <button id="btnExport" class="btn primary" type="button" disabled>裁剪导出 MP3</button>
+        <input id="fileInput" type="file" accept="audio/*" hidden />
+      </div>
+
+      <section id="sourceCard" class="card source" hidden>
+        <div class="cover" aria-hidden="true">♪</div>
+        <div class="source-text">
+          <div id="sourceName" class="source-name"></div>
+          <div id="sourceMeta" class="source-meta"></div>
+        </div>
+        <button id="btnClear" class="icon-btn" type="button" title="清空当前音频">×</button>
+      </section>
+
+      <section class="card wave-card">
+        <div class="wave-head">
+          <span id="waveHint">尚未载入音频</span>
+          <span id="selInfo" class="sel-info"></span>
+        </div>
+        <div id="waveWrap" class="wave-wrap">
+          <div id="emptyHint" class="empty">
+            <div class="empty-icon" aria-hidden="true">◉</div>
+            <strong>录音或导入一段音频</strong>
+            <span>默认选中前 30 秒，拖动两端即可调整保留范围</span>
+          </div>
+        </div>
+        <div class="transport">
+          <button id="btnPlay" class="play-btn" type="button" aria-label="播放" disabled>▶</button>
+          <div class="time-row">
+            <span id="curTime">00:00.0</span>
+            <span class="time-sep">/</span>
+            <span id="totalTime">00:00.0</span>
+          </div>
+          <div id="recState" class="rec-state" hidden>
+            <span class="rec-dot" aria-hidden="true"></span>
+            <span id="recTimer">00:00</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="recCard" class="card rec-card" hidden>
+        <div class="rec-head">
+          <span class="rec-dot" aria-hidden="true"></span>
+          <strong>录音中</strong>
+          <span id="recTimerBig" class="rec-big-timer">00:00</span>
+          <span class="rec-hint">点击「停止录音」结束，录音会作为新素材载入</span>
+        </div>
+        <div id="recWave" class="rec-wave"></div>
+      </section>
+
+      <footer class="foot">
+        <span>默认保留前 30 秒；拖动选区两端调整范围，点击波形定位播放。</span>
+        <span id="srInfo">—</span>
+      </footer>
+    </div>
+
+    <div id="libraryModal" class="modal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="从音频库导入">
+        <header class="modal-head">
+          <div>
+            <h2>从音频库导入</h2>
+            <p>搜索作品或文件名，点击一条载入波形。</p>
+          </div>
+          <button id="btnCloseLibrary" class="icon-btn" type="button" aria-label="关闭">×</button>
+        </header>
+        <input id="libSearch" class="lib-search" type="search" placeholder="搜索作品 / 文件名…" autocomplete="off" />
+        <div id="libList" class="lib-list"></div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

@@ -97,7 +97,7 @@
       <div class="notice" v-if="catHere && catCandidates.length">
         <IconWarn />
         <span>
-          这个分类下有 <b>{{ catCandidates.length }}</b> 个目录含音频，但还没标成「歌曲」——它们在音乐库里看不到。
+          这个分类下有 <b>{{ catCandidates.length }}</b> 个目录含音频，但还没标成「歌曲」——它们在作品库里看不到。
         </span>
         <UiButton size="xs" :disabled="scanning" @click="markAllSongs">全部标为歌曲</UiButton>
       </div>
@@ -289,7 +289,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch, watchEffect } from 'vue';
+import { computed, nextTick, onActivated, reactive, ref, watch, watchEffect } from 'vue';
 import { useEventListener, useVirtualList } from '@vueuse/core';
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui';
 import IconFolder from '~icons/ph/folder';
@@ -299,6 +299,7 @@ import IconHome from '~icons/ph/house';
 import IconScan from '~icons/ph/arrows-clockwise';
 import IconWarn from '~icons/ph/warning-circle';
 import IconLock from '~icons/ph/lock-simple';
+import { useKeepScroll } from '../../composables/useKeepScroll';
 import IconPick from '~icons/ph/folder-open';
 import IconMusicNotes from '~icons/ph/music-notes';
 import IconCopy from '~icons/ph/copy';
@@ -801,13 +802,16 @@ function clearSel() {
   selected.clear();
 }
 
-onMounted(async () => {
+onActivated(async () => {
+  // 首次挂载与从缓存回来走同一条路：只刷新层级信息，目录列表和当前路径保持原样
   try {
     await loadInfo();
   } catch {
     /* 首屏失败时保持空态 */
   }
 });
+
+useKeepScroll(() => listView.value);
 </script>
 
 <style scoped>

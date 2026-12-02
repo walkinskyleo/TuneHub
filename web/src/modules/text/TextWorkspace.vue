@@ -38,7 +38,7 @@
             </div>
           </div>
         </div>
-        <div class="empty" v-if="!list.length">没有文本资产，先扫描一次。</div>
+        <div class="empty" v-if="loaded && !list.length">没有文本素材，先扫描一次。</div>
       </ScrollArea>
     </div>
 
@@ -59,7 +59,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watchEffect } from 'vue';
+import { onActivated, onMounted, ref, watch, watchEffect } from 'vue';
 import { useEventListener, useVirtualList, watchDebounced } from '@vueuse/core';
 import { useRoute } from 'vue-router';
 import IconColumns from '~icons/ph/columns';
@@ -70,6 +70,7 @@ import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import { fileName, fmtSize, roleLabel } from '../../utils';
+import { useKeepScroll } from '../../composables/useKeepScroll';
 
 /** 行高必须与 styles.css 里 .text-item 的 height 一致，否则滚动会漂移。 */
 const ROW_H = 54;
@@ -77,6 +78,8 @@ const ROW_H = 54;
 const route = useRoute();
 const q = ref('');
 const list = ref<TextListItem[]>([]);
+/** 首次列表是否已返回：未返回前不显示「没有文本素材」 */
+const loaded = ref(false);
 const selected = ref<Set<number>>(new Set());
 const current = ref<TextAsset | null>(null);
 const compareItems = ref<TextAsset[]>([]);
@@ -100,11 +103,18 @@ useEventListener(() => itemsSa.value?.view ?? null, 'scroll', () => containerPro
 
 /** 请求序号：快速改关键词时，只让最后一次请求的结果落地 */
 let loadSeq = 0;
-async function load() {
+async function load(opts: { preserve?: boolean } = {}) {
   const seq = ++loadSeq;
   const rows = await api.textList(q.value || undefined);
   if (seq !== loadSeq) return;
   list.value = rows;
+  loaded.value = true;
+  if (opts.preserve) {
+    // 后台刷新：保留仍然存在的勾选，不打断正在看的文本
+    const ids = new Set(rows.map((r) => r.id));
+    selected.value = new Set([...selected.value].filter((id) => ids.has(id)));
+    return;
+  }
   // 换了一批结果，之前勾选的条目多半已不在列表里：勾选和对比一起清掉，避免拿旧 id 对比
   selected.value = new Set();
   compareItems.value = [];
@@ -112,7 +122,7 @@ async function load() {
 }
 
 /** 逐字输入 250ms 防抖，避免每个按键都查一次文本表 */
-watchDebounced(q, load, { debounce: 250 });
+watchDebounced(q, () => void load(), { debounce: 250 });
 
 function toggleSel(id: number) {
   const next = new Set(selected.value);
@@ -136,17 +146,36 @@ async function open(id: number) {
   compareItems.value = [];
 }
 
+/** 从详情等入口带 ?open= 进来：打开对应文本并滚到它 */
+async function openFromQuery() {
+  const openId = Number(route.query.open);
+  if (!openId) return;
+  try {
+    await open(openId);
+    const i = list.value.findIndex((t) => t.id === openId);
+    if (i >= 0) scrollTo(i, { block: 'center', behavior: 'auto' });
+  } catch {
+    /* ignore */
+  }
+}
+
+watch(
+  () => route.query.open,
+  (v) => {
+    if (v) void openFromQuery();
+  }
+);
+
 onMounted(async () => {
   await load();
-  const openId = Number(route.query.open);
-  if (openId) {
-    try {
-      await open(openId);
-      const i = list.value.findIndex((t) => t.id === openId);
-      if (i >= 0) scrollTo(i, { block: 'center', behavior: 'auto' });
-    } catch {
-      /* ignore */
-    }
-  }
+  await openFromQuery();
 });
+
+/** 从缓存里回来：静默刷新列表，保留勾选、对比和当前文本 */
+onActivated(() => {
+  if (!loaded.value) return;
+  void load({ preserve: true });
+});
+
+useKeepScroll(() => itemsSa.value?.view ?? null);
 </script>

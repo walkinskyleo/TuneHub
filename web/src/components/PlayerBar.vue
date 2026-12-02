@@ -20,7 +20,7 @@
       </div>
       <div class="pb-meta">
         <div class="pb-title">{{ player.current ? player.title || fileName(player.current) : '未在播放' }}</div>
-        <div class="pb-artist">{{ player.current ? player.artist || '未分类' : '在音乐库选一首歌' }}</div>
+        <div class="pb-artist">{{ player.current ? player.artist || '未分类' : '在作品库选一首歌' }}</div>
       </div>
     </div>
 
