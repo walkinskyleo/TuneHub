@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
   组装曲径 TuneHub 免安装绿色版。
   产物：.release/TuneHub-0.1.0-green-alpha-win64.zip
