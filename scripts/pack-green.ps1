@@ -1,15 +1,15 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 <#
   组装曲径 TuneHub 免安装绿色版。
-  产物：.release/TuneHub-0.1.0-green-win64.zip
+  产物：.release/TuneHub-0.1.0-green-alpha-win64.zip
   数据目录：exe 同级 TuneHubData\（配置/数据库/缩略图/Electron 缓存）。
 #>
 $ErrorActionPreference = 'Stop'
 
 $Root = Split-Path -Parent $PSScriptRoot
 $Release = Join-Path $Root '.release'
-$Name = 'TuneHub-0.1.0-green-win64'
-$Version = '0.1.0-green.1'
+$Name = 'TuneHub-0.1.0-green-alpha-win64'
+$Version = '0.1.0-green-alpha'
 $Stage = Join-Path $Release $Name
 $Zip = Join-Path $Release "$Name.zip"
 $AppAll = Join-Path $Release 'app-all'
@@ -121,7 +121,7 @@ $config = [ordered]@{
 [IO.File]::WriteAllText((Join-Path $dataDir 'config.json'), $config, $utf8NoBom)
 
 $readme = @'
-曲径 TuneHub · 绿色版 0.1.0-green.1（Windows x64 免安装）
+曲径 TuneHub · 绿色版 0.1.0-green-alpha（Windows x64 免安装）
 
 【启动】
 1. 把整个文件夹解压到有写权限的位置（例如 D:\TuneHub，不要放 Program Files 或只读盘）。
@@ -142,7 +142,7 @@ $readme = @'
 - 测试/整理资料前请先备份 TuneHubData\，不要直接对重要资料库做删除操作。
 
 【版本】
-- TuneHub 0.1.0-green.1
+- TuneHub 0.1.0-green-alpha
 - Electron 33
 - 数据目录：程序目录\TuneHubData
 '@
