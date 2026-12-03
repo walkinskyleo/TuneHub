@@ -91,7 +91,8 @@ const recorder = createRecorder(recordContainer, { scrollingWaveform: true, scro
 ## 现有插件
 
 - `converter`：音频格式转换。原生 TS + esbuild + SDK，依赖 mediabunny（`@mediabunny/mp3-encoder` / `aac-encoder` / `flac-encoder` 按需动态加载）；无后端，转换与下载都在浏览器内完成。开发：`pnpm --filter @tunehub/plugin-converter watch` / `test`。
-- `sampler`：录音采样。原生 TS + esbuild + SDK；录音用 wavesurfer `RecordPlugin`（5 秒滚动实时波形），波形与选区用 wavesurfer.js + Regions（默认前 30 秒，两端手柄可拖），裁剪后用 mediabunny 的 MP3 编码器导出；保存位置优先原生文件选择器，桌面端经宿主 `save-file` 请求弹系统对话框，最后退回下载；无后端。开发：`pnpm --filter @tunehub/plugin-sampler watch` / `test`。
+- `sampler`：录音采样。原生 TS + esbuild + SDK；录音用 wavesurfer `RecordPlugin`（5 秒滚动实时波形），波形与选区用 wavesurfer.js + Regions（载入后默认整段，两端手柄可缩放，按住选区可整体左右移动），裁剪后用 mediabunny 的 MP3 编码器导出；保存位置优先原生文件选择器，桌面端经宿主 `save-file` 请求弹系统对话框，最后退回下载；无后端。开发：`pnpm --filter @tunehub/plugin-sampler watch` / `test`。
+- `lyric-timing`：歌词打轴。纯静态页（`plugins/lyric-timing/ui/`），可从本地文件或音频库（弹窗搜索）选音频播放，空格 / 回车逐行写入当前时间，支持整体平移微调和导出 LRC；点任意行可单独改时间 / 清除，改完自动回到默认打轴并聚焦下一行；音频用 `Blob` URL 或 `/media` 在浏览器内播放，不上传，无后端。
 - `sdk`：不是可启用插件，而是插件共用的主题/消息桥/Web Components/wavesurfer 包（`@tunehub/plugin-sdk`）。单测：`pnpm --filter @tunehub/plugin-sdk test`。
 - `daw`：占位页（`plugins/daw/ui/index.html`），只保留入口和主题适配；音频编辑功能待重新设计。
 

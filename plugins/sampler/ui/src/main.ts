@@ -197,7 +197,7 @@ function selectAll(): void {
     start: 0,
     end: buffer.duration,
     color: waveformColors().region,
-    drag: false,
+    drag: true,
     resize: true,
     resizeStart: true,
     resizeEnd: true,
@@ -207,15 +207,10 @@ function selectAll(): void {
   updateSelectionUI();
 }
 
-const DEFAULT_SELECTION_SECONDS = 30;
-
-/** 载入后默认选前 30 秒（短音频整段），两端手柄可继续调整。 */
+/** 载入后默认选整段；按住选择框可左右移动，两端手柄可缩放。 */
 function selectDefault(): void {
   if (!buffer) return;
-  setSelection(0, Math.min(DEFAULT_SELECTION_SECONDS, buffer.duration));
-  current = 0;
-  wavesurfer.setTime(0);
-  updateTransport();
+  selectAll();
 }
 
 function setSelection(start: number, end: number): void {
@@ -234,7 +229,7 @@ function setSelection(start: number, end: number): void {
       start: selection.start,
       end: selection.end,
       color: waveformColors().region,
-      drag: false,
+      drag: true,
       resize: true,
       resizeStart: true,
       resizeEnd: true,
@@ -274,7 +269,7 @@ async function loadArrayBuffer(data: ArrayBuffer, name: string, kind: string): P
     sourceName = safeBaseName(name);
     sourceKind = kind;
     sourceBytes = data.byteLength;
-    selection = { start: 0, end: Math.min(DEFAULT_SELECTION_SECONDS, decoded.duration) };
+    selection = { start: 0, end: decoded.duration };
     current = 0;
     await wavesurfer.loadBlob(new Blob([data]));
     els.emptyHint.hidden = true;

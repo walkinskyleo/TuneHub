@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { EDITABLE_WORK_FIELDS, type SortDir, type Store, type WorkPatch, type WorksSort } from '../core/db.js';
 import { getIndexEngine } from '../core/engine.js';
 import { statusForWork } from '../core/queue.js';
+import { IMAGE_EXTS } from '../core/thumbs.js';
 
 const MAX_FIELD_LEN = 200;
 const MAX_BATCH_WORKS = 2000;
@@ -183,6 +184,23 @@ export function registerLibrary(app: FastifyInstance, store: Store) {
     const row = store.updateWork(id, patch);
     if (!row) return reply.code(404).send({ error: 'not found' });
     return { ok: true, work: row };
+  });
+
+  /** 手动指定封面：图片必须属于这个作品；选择会按相对路径保存，重扫后仍然有效。 */
+  app.put('/api/works/:id/cover', async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id <= 0) return reply.code(400).send({ error: 'bad id' });
+    const body = (req.body ?? {}) as { assetId?: unknown };
+    const assetId = Number(body.assetId);
+    if (!Number.isInteger(assetId) || assetId <= 0) return reply.code(400).send({ error: 'assetId 必须是正整数' });
+
+    const asset = store.getAsset(assetId);
+    if (!asset || asset.work_id !== id) return reply.code(404).send({ error: '资产不存在或不属于该作品' });
+    if (!IMAGE_EXTS.has(asset.ext.toLowerCase())) return reply.code(400).send({ error: '只能选图片作为封面' });
+
+    const work = store.setWorkCover(id, assetId);
+    if (!work) return reply.code(404).send({ error: 'not found' });
+    return { ok: true, work };
   });
 
   app.get('/api/artists', async () => store.listArtists());

@@ -20,11 +20,11 @@
 | 音频库 | 跨作品汇总音频素材，按标题 / 作品 / 音乐人搜索，列表内试听 |
 | 文本工作台 | 歌词、笔记、提示词并排对比；虚拟滚动，几百条也不卡 |
 | 全文搜索 | 歌名 + 歌词 / 灵感 / 提示词正文，命中给摘要 |
-| 播放器 | 流式播放、拖动进度，底部通栏、空闲自动隐藏 |
+| 播放器 | 流式播放、拖动进度，底部通栏、空闲自动隐藏；播放列表可自由加入 / 单个移除，刷新后保留 |
 | 标签体系 | 分类 + 标签可编辑，支持批量打标与恢复默认 |
 | 文件类型 | 扩展名字典可配置：中文名、角色、可播放 / 可编辑 / 忽略 |
 | 运行任务 | 启动检测：新增 / 变更 / 消失、资料库可达、数据库完整性、元数据缺口、标记有效性 |
-| 插件 | 音频格式转换、录音采样、DAW（占位），侧栏入口自动生成、可即时启停 |
+| 插件 | 音频格式转换、录音采样、歌词打轴、DAW（占位），侧栏入口自动生成、可即时启停 |
 | 桌面端 | Electron 外壳 + 绿色免安装版；绿色版数据放在程序目录，整包可移动 |
 | 外观 | 浅色 / 深色，跟随系统 |
 
@@ -32,7 +32,7 @@
 
 - 后端：Node.js + Fastify + better-sqlite3（SQLite）+ music-metadata + sharp
 - 前端：Vue 3 + Vite + vue-router + Pinia + VueUse + Reka UI + Iconify（Phosphor）
-- 插件：原生 TS / HTML / CSS；`plugins/sdk` 提供主题、宿主桥与 Web Components，converter 用 mediabunny 转码，sampler 用 wavesurfer 选段录音
+- 插件：原生 TS / HTML / CSS；`plugins/sdk` 提供主题、宿主桥与 Web Components，converter 用 mediabunny 转码，sampler 用 wavesurfer 选段录音，lyric-timing 是纯静态的 LRC 打轴页
 - 桌面：Electron 33；后端仍由 Node 运行（`tsx` 直接跑 TypeScript 源码）
 - 结构：pnpm monorepo（`server` + `web`）
 
@@ -66,7 +66,7 @@ pnpm test
 TuneHub/
 ├── server/            # Fastify 后端：core（索引 / 扫描 / 数据库）+ modules（API）
 ├── web/               # Vue 3 前端（构建产物 web/dist，不入库）
-├── plugins/           # 插件：sdk + converter / sampler / daw
+├── plugins/           # 插件：sdk + converter / sampler / lyric-timing / daw
 ├── desktop/           # Electron 外壳、启动界面、图标
 ├── scripts/           # 绿色版打包、图标生成、数据清理
 ├── assets/            # 品牌源文件（app-icon.svg）

@@ -279,3 +279,44 @@ test('嵌套 song：外层与内层各自成作品，外层资产不含内层文
     await rmTemp(root);
   }
 });
+
+test('手动封面按相对路径在重扫后保留，文件消失回退默认封面', async () => {
+  const f = await fixture();
+  try {
+    await writeFileAt(f.root, '1.已发布/01.歌一/海报.png', 'fake-png');
+    await reconcileAll(f.store, { roots: [f.root], levels: f.levels, types: f.store.extTypeMap() });
+
+    const id = workRow(f.store, f.song1).id;
+    const poster = f.store.db
+      .prepare('SELECT id, rel_path FROM assets WHERE work_id = ? AND rel_path = ?')
+      .get(id, '海报.png') as { id: number; rel_path: string };
+    assert.ok(poster?.id, '海报应被索引');
+
+    const updated = f.store.setWorkCover(id, poster.id);
+    assert.equal(updated?.cover_asset_id, poster.id);
+    assert.equal(
+      (f.store.db.prepare('SELECT manual_cover_rel_path v FROM works WHERE id = ?').get(id) as { v: string }).v,
+      '海报.png',
+    );
+
+    // 重扫会重建 assets、asset id 变化，但封面仍应解析回同一张图
+    await reconcileAll(f.store, { roots: [f.root], levels: f.levels, types: f.store.extTypeMap() });
+    const coverAfter = f.store.db
+      .prepare('SELECT a.rel_path FROM works w JOIN assets a ON a.id = w.cover_asset_id WHERE w.id = ?')
+      .get(id) as { rel_path: string };
+    assert.equal(coverAfter.rel_path, '海报.png');
+
+    // 选中的图被删除：回退到目录里的 cover 角色图
+    await rm(join(f.song1, '海报.png'));
+    await reconcileAll(f.store, { roots: [f.root], levels: f.levels, types: f.store.extTypeMap() });
+    const fallback = f.store.db
+      .prepare('SELECT a.rel_path FROM works w JOIN assets a ON a.id = w.cover_asset_id WHERE w.id = ?')
+      .get(id) as { rel_path: string };
+    assert.equal(fallback.rel_path, '封面.jpg');
+
+    assert.equal(f.store.setWorkCover(id, 999999), null, '不属于作品的资产不能拿来当封面');
+  } finally {
+    f.store.db.close();
+    await rmTemp(f.root);
+  }
+});

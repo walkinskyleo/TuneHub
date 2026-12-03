@@ -39,11 +39,12 @@
           <button
             type="button"
             class="aplay"
-            aria-label="播放"
-            title="播放"
-            @click="play(item.data)"
+            :aria-label="isCurrentPlaying(item.data) ? '暂停' : '播放'"
+            :title="isCurrentPlaying(item.data) ? '暂停' : '播放'"
+            @click="toggle(item.data)"
           >
-            <IconPlay />
+            <IconPause v-if="isCurrentPlaying(item.data)" />
+            <IconPlay v-else />
           </button>
 
           <router-link class="acover" :to="`/work/${item.data.work_id}`" :aria-label="`打开作品 ${item.data.work_title}`">
@@ -65,9 +66,9 @@
           <button
             type="button"
             class="awave"
-            :aria-label="`播放 ${titleOf(item.data)}`"
-            :title="player.current?.id === item.data.id ? '正在播放' : '播放'"
-            @click="play(item.data)"
+            :aria-label="`${isCurrentPlaying(item.data) ? '暂停' : '播放'} ${titleOf(item.data)}`"
+            :title="isCurrentPlaying(item.data) ? '暂停' : '播放'"
+            @click="toggle(item.data)"
           >
             <i v-for="(h, i) in waveBars(item.data)" :key="i" :style="{ height: `${h}%` }"></i>
           </button>
@@ -96,6 +97,16 @@
               <span v-if="!item.data.tags.length" class="astatus">{{ item.data.work_status || item.data.platform || '未分类' }}</span>
             </div>
           </div>
+
+          <button
+            type="button"
+            class="aadd"
+            aria-label="加入播放列表"
+            title="加入播放列表（不切换当前播放）"
+            @click="addToList(item.data)"
+          >
+            <IconListPlus />
+          </button>
         </div>
       </div>
     </ScrollArea>
@@ -108,9 +119,12 @@ import { useDebounceFn, useEventListener, useVirtualList } from '@vueuse/core';
 import IconWaveform from '~icons/ph/waveform';
 import IconMusicNotes from '~icons/ph/music-notes';
 import IconPlay from '~icons/ph/play';
-import { api, type AssetRow, type AudioListItem, type AudioStats, type Tag, type TagCategory } from '../../api';
-import { fmtDuration, fmtSize } from '../../utils';
+import IconPause from '~icons/ph/pause';
+import IconListPlus from '~icons/ph/list-plus';
+import { api, type AudioListItem, type AudioStats, type Tag, type TagCategory } from '../../api';
+import { audioName, fmtDuration, fmtSize } from '../../utils';
 import { usePlayerStore } from '../../stores/player';
+import { pushToast } from '../../stores/toast';
 import { libraryNav } from '../library/nav';
 import { useKeepScroll } from '../../composables/useKeepScroll';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
@@ -188,7 +202,7 @@ useEventListener(
 );
 
 function titleOf(a: AudioListItem) {
-  return a.base_title || a.rel_path?.split('/').pop() || a.path.split(/[\\/]/).pop() || '未命名音频';
+  return audioName(a) || '未命名音频';
 }
 
 /** 静态占位波形：不读音频文件，只按 id/时长生成稳定的柱形；真实峰值后续再做 */
@@ -208,13 +222,34 @@ function waveBars(a: AudioListItem): number[] {
 }
 
 function play(a: AudioListItem) {
-  const row = a as unknown as AssetRow;
-  if (player.current?.id === a.id) return;
-  player.playAsset(row, {
-    title: titleOf(a),
+  player.playTrack(a, {
+    title: a.work_title,
     artist: a.artist,
     coverAssetId: a.cover_asset_id,
   });
+}
+
+function isCurrentPlaying(a: AudioListItem) {
+  return player.current?.id === a.id && player.playing;
+}
+
+/** 当前曲的行内播放键 = 暂停；其他曲/已暂停 = 播放。 */
+function toggle(a: AudioListItem) {
+  if (isCurrentPlaying(a)) player.requestPause();
+  else play(a);
+}
+
+/** 只加入播放列表，不打断当前播放 */
+function addToList(a: AudioListItem) {
+  const added = player.addTrack(a, {
+    title: a.work_title,
+    artist: a.artist,
+    coverAssetId: a.cover_asset_id,
+  });
+  pushToast(
+    added ? `已加入播放列表：${titleOf(a)}` : `「${titleOf(a)}」已在播放列表中`,
+    added ? 'success' : 'info',
+  );
 }
 
 function filterTag(id: number) {
@@ -353,7 +388,8 @@ useKeepScroll(() => scrollView.value);
     minmax(0, 1.35fr)
     minmax(180px, 1.15fr)
     52px
-    minmax(200px, 1fr);
+    minmax(200px, 1fr)
+    28px;
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -385,6 +421,28 @@ useKeepScroll(() => scrollView.value);
   opacity: 1;
 }
 .aplay:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.aadd {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+  background: transparent;
+  font-size: 15px;
+  opacity: 0.55;
+}
+.aadd:hover {
+  color: var(--accent);
+  background: var(--accent-weak);
+  opacity: 1;
+}
+.aadd:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -522,7 +580,7 @@ useKeepScroll(() => scrollView.value);
 }
 @media (max-width: 1000px) {
   .arow {
-    grid-template-columns: 30px 44px minmax(150px, 1fr) minmax(80px, 0.7fr) 44px;
+    grid-template-columns: 30px 44px minmax(150px, 1fr) minmax(80px, 0.7fr) 44px 28px;
   }
   .ameta {
     display: none;
@@ -530,7 +588,7 @@ useKeepScroll(() => scrollView.value);
 }
 @media (max-width: 720px) {
   .arow {
-    grid-template-columns: 28px 40px minmax(120px, 1fr) 44px;
+    grid-template-columns: 28px 40px minmax(120px, 1fr) 28px;
     gap: 8px;
   }
   .adur {

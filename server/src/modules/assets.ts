@@ -21,6 +21,19 @@ export function registerAssets(app: FastifyInstance, store: Store) {
 
   const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+  /** 播放器队列启动重解析：asset id 会随重扫变化，按 path/旧 id 找回当前行。 */
+  app.post('/api/assets/resolve', async (req, reply) => {
+    const body = (req.body ?? {}) as { paths?: unknown; ids?: unknown };
+    const paths = Array.isArray(body.paths)
+      ? [...new Set(body.paths.filter((v): v is string => typeof v === 'string' && v.length > 0))]
+      : [];
+    const ids = Array.isArray(body.ids)
+      ? [...new Set(body.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+      : [];
+    if (paths.length + ids.length > 500) return reply.code(400).send({ error: '一次最多解析 500 项' });
+    return { items: store.resolveAssets(paths, ids) };
+  });
+
   app.post('/api/assets/:id/open', async (req, reply) => {
     const a = locate(Number((req.params as { id: string }).id), reply);
     if (!a) return reply;

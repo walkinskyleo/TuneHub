@@ -93,6 +93,11 @@ export function reconcileWork(store: Store, snapshot: WorkSnapshot, opts: Reconc
     });
 
     const row = db.prepare('SELECT id FROM works WHERE work_key = ?').get(snapshot.workKey) as { id: number };
+    // 手动选过的封面按相对路径认人：重扫会重建 assets，id 不稳定
+    const manualCover =
+      (db.prepare('SELECT manual_cover_rel_path v FROM works WHERE id = ?').get(row.id) as
+        | { v: string | null }
+        | undefined)?.v ?? null;
     db.prepare('DELETE FROM assets WHERE work_id = ?').run(row.id);
 
     const insAsset = db.prepare(
@@ -102,7 +107,8 @@ export function reconcileWork(store: Store, snapshot: WorkSnapshot, opts: Reconc
               @size, @mtime, @sample_rate, @bit_depth, @bitrate, @duration, @codec, @channels, @text_content)`,
     );
 
-    let coverAssetId: number | null = null;
+    let firstCoverId: number | null = null;
+    let manualCoverId: number | null = null;
     let totalDuration = 0;
     for (const f of snapshot.files) {
       const info = insAsset.run({
@@ -125,9 +131,14 @@ export function reconcileWork(store: Store, snapshot: WorkSnapshot, opts: Reconc
         channels: f.meta?.channels ?? null,
         text_content: f.textContent,
       });
-      if (coverAssetId === null && f.role === 'cover') coverAssetId = Number(info.lastInsertRowid);
+      const insertedId = Number(info.lastInsertRowid);
+      if (firstCoverId === null && f.role === 'cover') firstCoverId = insertedId;
+      if (manualCoverId === null && manualCover !== null && (f.rel === manualCover || f.path === manualCover)) {
+        manualCoverId = insertedId;
+      }
       if (f.meta?.duration) totalDuration += f.meta.duration;
     }
+    const coverAssetId = manualCoverId ?? firstCoverId;
 
     db.prepare('UPDATE works SET asset_count = ?, cover_asset_id = ?, total_duration = ? WHERE id = ?').run(
       snapshot.files.length,

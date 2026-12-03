@@ -14,14 +14,20 @@
               <router-link to="/audio" class="nav-item"><span class="nav-ico"><IconWaveform /></span>音频库</router-link>
               <router-link to="/text" class="nav-item"><span class="nav-ico"><IconNotebook /></span>文本库</router-link>
               <router-link to="/folders" class="nav-item"><span class="nav-ico"><IconFolder /></span>文件夹</router-link>
-              <router-link
-                v-for="plugin in pluginNav"
-                :key="plugin.id"
-                :to="`/plugin/${plugin.id}`"
-                class="nav-item"
-              >
-                <span class="nav-ico"><IconPuzzle /></span>{{ plugin.navLabel || plugin.name }}
-              </router-link>
+              <UiDropdownMenu :items="toolItems" side="right" align="start" :side-offset="8">
+                <template #default="{ open }">
+                  <button
+                    type="button"
+                    class="nav-item nav-item--tools"
+                    :class="{ active: isPluginRoute, 'is-open': open }"
+                    aria-label="工具插件"
+                  >
+                    <span class="nav-ico"><IconPuzzle /></span>
+                    <span>工具插件</span>
+                    <span class="nav-caret"><IconCaretRight /></span>
+                  </button>
+                </template>
+              </UiDropdownMenu>
             </nav>
             <div class="side-bottom">
               <nav class="side-nav side-nav-bottom">
@@ -150,6 +156,8 @@ import UiNetProgress from './components/ui/UiNetProgress.vue';
 import UiIconButton from './components/ui/UiIconButton.vue';
 import UiSearchInput from './components/ui/UiSearchInput.vue';
 import UiTooltip from './components/ui/UiTooltip.vue';
+import UiDropdownMenu from './components/ui/UiDropdownMenu/UiDropdownMenu.vue';
+import type { DropdownMenuItem } from './components/ui/UiDropdownMenu/types';
 import { isDesktop } from './desktop';
 import { theme, toggleTheme } from './theme';
 import { usePluginsStore } from './stores/plugins';
@@ -162,6 +170,24 @@ const q = ref('');
 const isDark = computed(() => theme.value === 'dark');
 const isPluginRoute = computed(() => route.path.startsWith('/plugin/'));
 const pluginNav = computed(() => plugins.items.filter((item) => item.enabled && item.uiUrl));
+/** 「工具插件」菜单内容：启用且有 UI 的插件；没有时给一条说明。 */
+const toolItems = computed<DropdownMenuItem[]>(() => {
+  const items: DropdownMenuItem[] = pluginNav.value.map((plugin) => ({
+    label: plugin.navLabel || plugin.name,
+    icon: IconPuzzle,
+    onSelect: () => {
+      void router.push(`/plugin/${plugin.id}`);
+    },
+  }));
+  if (!items.length) {
+    items.push({
+      label: '暂无启用的插件',
+      description: '到「设置 → 插件」里启用',
+      disabled: true,
+    });
+  }
+  return items;
+});
 
 onMounted(() => {
   void plugins.load();
@@ -245,6 +271,38 @@ function goSearch() {
 </script>
 
 <style scoped>
+/* 侧栏「工具插件」：插件入口都收进这个下拉菜单 */
+.nav-item--tools {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+.nav-item--tools:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.nav-item--tools.active,
+.nav-item--tools.is-open,
+.nav-item--tools.active:hover,
+.nav-item--tools.is-open:hover {
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.nav-caret {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  font-size: 12px;
+  opacity: 0.5;
+}
+
 .content {
   position: relative;
 }

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>歌词打轴 · LRC 时间轴</title>
+  <script>
+    // 宿主用 ?theme= 给首屏主题，先挂上避免闪一下；后续主题变化走 postMessage。
+    const initialTheme = new URLSearchParams(location.search).get('theme');
+    if (initialTheme === 'light' || initialTheme === 'dark') {
+      document.documentElement.dataset.theme = initialTheme;
+    }
+  </script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="title-row">
+        <span class="badge">本地 · 不上传</span>
+        <h1>歌词打轴</h1>
+        <span class="sub">选本地文件或音频库里的音频，播放中按 <kbd>空格</kbd> / <kbd>回车</kbd> 逐行写入时间，微调后导出 LRC。</span>
+      </div>
+
+      <div class="player">
+        <button id="pickBtn" class="btn" type="button">选择音频</button>
+        <button id="libraryBtn" class="btn" type="button">音频库</button>
+        <input id="fileInput" type="file" accept="audio/*" hidden />
+        <span id="audioName" class="audio-name" title="">未选择音频</span>
+        <button id="playBtn" class="btn btn-play" type="button" disabled>播放</button>
+        <span id="timeNow" class="time">00:00.00</span>
+        <input
+          id="seek"
+          class="seek"
+          type="range"
+          min="0"
+          max="0"
+          step="0.01"
+          value="0"
+          aria-label="播放进度"
+          disabled
+        />
+        <span id="timeTotal" class="time">00:00.00</span>
+      </div>
+
+      <p id="status" class="status" role="status" aria-live="polite">
+        选择音频 → 载入歌词 → 播放中按空格逐行打轴。
+      </p>
+    </header>
+
+    <main class="workspace">
+      <section class="panel lyrics-panel">
+        <div class="panel-head">
+          <h2>歌词</h2>
+          <span id="count" class="count"></span>
+          <span class="spacer"></span>
+          <button id="reloadBtn" class="btn btn-ghost" type="button" hidden>重新编辑</button>
+          <button id="resetBtn" class="btn btn-ghost" type="button" hidden>重置时间轴</button>
+        </div>
+
+        <div id="lineTools" class="line-tools" hidden>
+          <span class="line-tools-label">第 <b id="selIndex">--</b> 行</span>
+          <input
+            id="selTime"
+            class="sel-time"
+            type="text"
+            inputmode="decimal"
+            placeholder="mm:ss.xx"
+            aria-label="选中行导出时间"
+            title="选中行的导出时间（含整体平移），可输入 mm:ss.xx / mm:ss / 秒数"
+          />
+          <button id="applyTimeBtn" class="btn btn-xs" type="button">应用</button>
+          <button id="stampSelBtn" class="btn btn-xs btn-primary" type="button">写入当前时间</button>
+          <button id="clearSelTimeBtn" class="btn btn-xs btn-ghost" type="button">清除时间</button>
+          <button id="deselectBtn" class="btn btn-xs btn-ghost" type="button">取消选择</button>
+          <span class="line-tools-hint">导出时间（含平移）</span>
+        </div>
+
+        <div id="editor" class="editor">
+          <textarea
+            id="lyricsInput"
+            spellcheck="false"
+            placeholder="把歌词粘贴到这里，一行一句…&#10;然后，选择右下角的“载入歌词”按钮&#10;&#10;例：&#10;第一句歌词&#10;第二句歌词"
+          ></textarea>
+          <div class="editor-foot">
+            <span class="hint">空行会自动忽略；载入后按空格 / 回车给下一行打轴，点任意行可单独改时间，改完自动回到默认打轴。</span>
+            <button id="cancelBtn" class="btn btn-ghost" type="button" hidden>取消</button>
+            <button id="loadBtn" class="btn btn-primary" type="button">载入歌词</button>
+          </div>
+        </div>
+
+        <ol id="lines" class="lines" tabindex="0" aria-label="歌词时间轴" hidden></ol>
+      </section>
+
+      <aside class="side">
+        <section class="panel side-panel">
+          <h2>时间平移</h2>
+          <div class="offset-row">
+            <button class="btn btn-xs" type="button" data-step="-500">-0.5s</button>
+            <button class="btn btn-xs" type="button" data-step="-100">-0.1s</button>
+            <input id="offsetInput" class="offset-input" type="number" step="10" value="0" aria-label="时间平移毫秒" />
+            <span class="unit">ms</span>
+            <button class="btn btn-xs" type="button" data-step="100">+0.1s</button>
+            <button class="btn btn-xs" type="button" data-step="500">+0.5s</button>
+          </div>
+          <p class="hint">偏移会直接加到预览和导出时间上，原始打轴时间不变。</p>
+        </section>
+
+        <section class="panel side-panel">
+          <h2>导出</h2>
+          <button id="exportBtn" class="btn btn-primary btn-export" type="button" disabled>导出 LRC</button>
+          <p class="hint">只导出已打轴的行；文件在本机生成，音频不会上传。</p>
+        </section>
+
+        <section class="panel side-panel">
+          <h2>用法</h2>
+          <ol class="steps">
+            <li>从本地文件或音频库选一首音频。</li>
+            <li>粘贴歌词并载入。</li>
+            <li>播放，按空格 / 回车逐行打轴。</li>
+            <li>点任意行可单独改时间；↑↓ 选行，Esc 取消。</li>
+            <li>用 ±0.1s / ±0.5s 微调，导出 LRC。</li>
+          </ol>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <audio id="audio" preload="metadata"></audio>
+
+  <dialog id="audioDialog" class="audio-dialog" aria-label="从音频库选择">
+    <div class="ad-head">
+      <h2>从音频库选择</h2>
+      <button id="audioDialogClose" class="btn btn-ghost" type="button">关闭</button>
+    </div>
+    <div class="ad-search">
+      <input
+        id="audioSearch"
+        class="ad-search-input"
+        type="search"
+        placeholder="搜索音频 / 作品 / 音乐人…"
+        autocomplete="off"
+        aria-label="搜索音频库"
+      />
+    </div>
+    <p id="audioDialogStatus" class="hint ad-status" role="status" aria-live="polite"></p>
+    <div id="audioDialogList" class="ad-list"></div>
+    <p class="ad-foot">音频来自本机资料库，不会上传；选择后会替换当前时间轴。</p>
+  </dialog>
+
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -77,6 +77,7 @@ export function ensureSchema(db: Database): void {
       platform TEXT,
       asset_count INTEGER NOT NULL DEFAULT 0,
       cover_asset_id INTEGER,
+      manual_cover_rel_path TEXT,
       total_duration REAL,
       extractor_version INTEGER NOT NULL DEFAULT ${EXTRACTOR_VERSION},
       updated_at TEXT,

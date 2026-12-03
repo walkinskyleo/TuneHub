@@ -5,29 +5,65 @@ import {
   NavigationMenuItem,
   NavigationMenuList,
   NavigationMenuRoot,
-  NavigationMenuTrigger
+  NavigationMenuTrigger,
 } from 'reka-ui';
 import IconCaretDown from '~icons/ph/caret-down';
+import IconCheck from '~icons/ph/check';
 import type { Tag, TagCategory } from '../../api';
+import UiSearchInput from './UiSearchInput.vue';
 
-const props = defineProps<{
-  categories: TagCategory[];
-  tags: Tag[];
-  /** 已选标签 id；空数组表示不筛选。 */
-  modelValue: string[];
-}>();
+const props = withDefaults(
+  defineProps<{
+    categories: TagCategory[];
+    tags: Tag[];
+    /** 已选标签 id；空数组表示未选。 */
+    modelValue: string[];
+    /** 固定触发文案；不传时显示已选标签名。 */
+    label?: string;
+    /** 面板打开时的触发文案；不传则沿用 label。 */
+    openLabel?: string;
+    ariaLabel?: string;
+    /** ghost：详情页「添加」那种轻量触发按钮。 */
+    variant?: 'default' | 'ghost';
+    /** 面板里显示搜索框。 */
+    searchable?: boolean;
+    /** 显示「全部标签」清空按钮；添加标签时关闭，避免一键清空已选。 */
+    clearable?: boolean;
+    /** 鼠标移出后是否自动收起；需要填表单时关掉。 */
+    closeOnLeave?: boolean;
+    /** 窄面板（详情页添加标签用）。 */
+    compact?: boolean;
+    disabled?: boolean;
+    error?: string;
+  }>(),
+  {
+    label: '',
+    openLabel: '',
+    ariaLabel: '按标签筛选',
+    variant: 'default',
+    searchable: false,
+    clearable: true,
+    closeOnLeave: true,
+    compact: false,
+    disabled: false,
+    error: '',
+  },
+);
 
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>();
 
 const open = ref('');
+const query = ref('');
 const selectedIds = computed(() => new Set(props.modelValue));
 
 const groups = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  const match = (name: string) => !q || name.toLowerCase().includes(q);
   const out: { id: number | null; name: string; tags: Tag[] }[] = [];
   for (const c of props.categories) {
-    out.push({ id: c.id, name: c.name, tags: props.tags.filter((t) => t.categoryId === c.id) });
+    out.push({ id: c.id, name: c.name, tags: props.tags.filter((t) => t.categoryId === c.id && match(t.name)) });
   }
-  out.push({ id: null, name: '未分类', tags: props.tags.filter((t) => t.categoryId === null) });
+  out.push({ id: null, name: '未分类', tags: props.tags.filter((t) => t.categoryId === null && match(t.name)) });
   return out.filter((g) => g.tags.length);
 });
 
@@ -42,6 +78,12 @@ const currentLabel = computed(() => {
   return `${selectedNames.value[0]} +${selectedNames.value.length - 1}`;
 });
 
+/** 详情页需要「添加 / 收起」，首页筛选则显示当前选中的标签。 */
+const triggerText = computed(() => {
+  const fixed = open.value === 'tags' && props.openLabel ? props.openLabel : props.label;
+  return fixed || currentLabel.value;
+});
+
 function toggle(id: string) {
   const next = [...props.modelValue];
   const i = next.indexOf(id);
@@ -54,7 +96,7 @@ function clear() {
   emit('update:modelValue', []);
 }
 
-/* 鼠标移出面板（含从触发器移到面板的过渡）后收起；多选时不因点击而关闭。 */
+/* 鼠标移出面板（含从触发器移到面板的过渡）后收起；需要填表单时不自动收。 */
 let closeTimer: ReturnType<typeof setTimeout> | null = null;
 function cancelClose() {
   if (closeTimer) {
@@ -63,6 +105,7 @@ function cancelClose() {
   }
 }
 function scheduleClose() {
+  if (!props.closeOnLeave) return;
   cancelClose();
   closeTimer = setTimeout(() => {
     closeTimer = null;
@@ -76,8 +119,9 @@ onBeforeUnmount(cancelClose);
   <NavigationMenuRoot
     v-model="open"
     :disable-hover-trigger="true"
+    :disable-pointer-leave-close="!closeOnLeave"
     class="ui-tag-menu"
-    aria-label="标签筛选"
+    :aria-label="ariaLabel"
     @pointerenter="cancelClose"
     @pointerleave="scheduleClose"
   >
@@ -85,20 +129,24 @@ onBeforeUnmount(cancelClose);
       <NavigationMenuItem value="tags" class="ui-tag-menu-item">
         <NavigationMenuTrigger
           class="ui-select-trigger ui-tag-trigger"
-          aria-label="按标签筛选"
+          :class="{ 'ui-tag-trigger--ghost': variant === 'ghost' }"
+          :aria-label="ariaLabel"
+          :disabled="disabled"
           @pointerenter="cancelClose"
         >
-          <span class="ui-tag-trigger-label">{{ currentLabel }}</span>
+          <span class="ui-tag-trigger-label">{{ triggerText }}</span>
           <IconCaretDown class="ui-tag-caret" aria-hidden="true" />
         </NavigationMenuTrigger>
 
         <NavigationMenuContent
           class="ui-tag-menu-content"
+          :class="{ 'ui-tag-menu-content--compact': compact }"
           @pointerenter="cancelClose"
           @pointerleave="scheduleClose"
         >
           <div class="ui-tag-menu-head">
             <button
+              v-if="clearable"
               type="button"
               class="ui-tag-menu-all"
               :class="{ 'is-on': selectedIds.size === 0 }"
@@ -106,10 +154,18 @@ onBeforeUnmount(cancelClose);
             >
               全部标签
             </button>
+            <UiSearchInput
+              v-if="searchable"
+              v-model="query"
+              size="sm"
+              placeholder="搜索标签…"
+              class="ui-tag-menu-search"
+            />
             <span v-if="selectedIds.size" class="ui-tag-menu-selected">已选 {{ selectedIds.size }}</span>
             <span class="ui-tag-menu-count">{{ tags.length }} 个标签</span>
           </div>
 
+          <p v-if="error" class="ui-tag-menu-error">{{ error }}</p>
           <div v-if="groups.length" class="ui-tag-menu-groups">
             <section v-for="g in groups" :key="g.id ?? 'none'" class="ui-tag-menu-group">
               <div class="ui-tag-menu-group-name">{{ g.name }}</div>
@@ -120,15 +176,23 @@ onBeforeUnmount(cancelClose);
                   type="button"
                   class="ui-tag-menu-option"
                   :class="{ 'is-on': selectedIds.has(String(t.id)) }"
+                  :disabled="disabled"
                   :title="`${t.count} 个作品使用`"
                   @click="toggle(String(t.id))"
                 >
+                  <IconCheck v-if="selectedIds.has(String(t.id))" class="ui-tag-menu-check" />
                   {{ t.name }}
                 </button>
               </div>
             </section>
           </div>
-          <p v-else class="ui-tag-menu-empty">还没有标签</p>
+          <p v-else class="ui-tag-menu-empty">
+            {{ searchable && query ? '没有匹配的标签' : '还没有标签' }}
+          </p>
+
+          <div v-if="$slots.footer" class="ui-tag-menu-footer">
+            <slot name="footer" />
+          </div>
         </NavigationMenuContent>
       </NavigationMenuItem>
     </NavigationMenuList>

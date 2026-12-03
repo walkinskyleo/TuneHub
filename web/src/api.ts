@@ -157,6 +157,19 @@ export interface AudioStats {
   artists: number;
 }
 
+/** 播放器队列重解析：按 path/id 找回当前资产并带作品上下文。 */
+export interface ResolvedAsset {
+  id: number;
+  path: string;
+  rel_path: string | null;
+  base_title: string | null;
+  duration: number | null;
+  work_id: number;
+  work_title: string;
+  artist: string | null;
+  cover_asset_id: number | null;
+}
+
 /** 插件清单项：由服务端扫描 plugins/* / plugin.json 得到。 */
 export interface PluginInfo {
   id: string;
@@ -417,6 +430,14 @@ export const api = {
       j<{ total: number; stats: AudioStats; items: AudioListItem[] }>(r),
     );
   },
+  /** 播放器队列重解析：按 path/旧 id 找回当前资产（重扫后 asset id 会变） */
+  resolveAssets(body: { paths?: string[]; ids?: number[] }) {
+    return fetch('/api/assets/resolve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ items: ResolvedAsset[] }>(r));
+  },
   /** 只重扫当前作品目录及所有子目录，更新文件清单与音频属性 */
   rescanWork(id: number) {
     return fetch(`/api/works/${id}/scan`, {
@@ -432,6 +453,14 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     }).then((r) => j<{ ok: true; work: WorkRow }>(r));
+  },
+  /** 手动选封面：assetId 必须是这个作品里的图片；选择会跨重扫保留 */
+  setWorkCover(id: number, assetId: number) {
+    return fetch(`/api/works/${id}/cover`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assetId }),
+    }).then((r) => j<{ ok: true; work: WorkDetail }>(r));
   },
   /** 全部标签定义（分类 + 标签 + 使用计数）。 */
   tags() {

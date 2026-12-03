@@ -90,6 +90,19 @@ export interface AssetRow {
   text_content: string | null;
 }
 
+/** 播放器队列重解析结果：当前 asset + 作品上下文。 */
+export interface ResolvedAsset {
+  id: number;
+  path: string;
+  rel_path: string | null;
+  base_title: string | null;
+  duration: number | null;
+  work_id: number;
+  work_title: string;
+  artist: string | null;
+  cover_asset_id: number | null;
+}
+
 export interface TextHit {
   id: number;
   path: string;
@@ -98,7 +111,6 @@ export interface TextHit {
   role: string;
   snippet: string;
 }
-
 /** 文本列表项：正文不含在列表里（见 listTextAssets 注释），只给长度。 */
 export interface TextListItem {
   id: number;
@@ -221,6 +233,12 @@ export class Store {
     // 老库补创建时间：没有历史值时先用 updated_at 兜底
     try {
       this.db.exec('ALTER TABLE works ADD COLUMN created_at TEXT');
+    } catch {
+      /* 已有该列 */
+    }
+    // 老库补「手动封面」：按作品内相对路径保存，重扫后仍能找回同一张图
+    try {
+      this.db.exec('ALTER TABLE works ADD COLUMN manual_cover_rel_path TEXT');
     } catch {
       /* 已有该列 */
     }
@@ -519,6 +537,23 @@ export class Store {
     if (!sets.length) return null;
     sets.push("updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')");
     this.db.prepare(`UPDATE works SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
+    return this.getWork(id);
+  }
+
+  /**
+   * 手动选封面：记下作品内的相对路径，重扫重建 assets 后再解析成新的 id。
+   * assetId 不属于该作品时返回 null（是否图片由 API 层校验）。
+   */
+  setWorkCover(id: number, assetId: number): (WorkRow & { assets: AssetRow[] }) | null {
+    const asset = this.getAsset(assetId);
+    if (!asset || asset.work_id !== id) return null;
+    const key = asset.rel_path || asset.path;
+    this.db
+      .prepare(
+        `UPDATE works SET cover_asset_id = ?, manual_cover_rel_path = ?,
+                          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
+      )
+      .run(assetId, key, id);
     return this.getWork(id);
   }
 
@@ -872,6 +907,29 @@ export class Store {
   getAsset(id: number): AssetRow | null {
     const r = this.db.prepare('SELECT * FROM assets WHERE id=?').get(id) as AssetRow | undefined;
     return r ?? null;
+  }
+
+  /** 播放器队列重解析：按 path / 旧 id 找当前 asset，顺带取作品上下文。 */
+  resolveAssets(paths: string[], ids: number[]): ResolvedAsset[] {
+    const clauses: string[] = [];
+    const args: (string | number)[] = [];
+    if (paths.length) {
+      clauses.push(`a.path IN (${paths.map(() => '?').join(',')})`);
+      args.push(...paths);
+    }
+    if (ids.length) {
+      clauses.push(`a.id IN (${ids.map(() => '?').join(',')})`);
+      args.push(...ids);
+    }
+    if (!clauses.length) return [];
+    return this.db
+      .prepare(
+        `SELECT a.id, a.path, a.rel_path, a.base_title, a.duration, a.work_id,
+                COALESCE(w.manual_title, w.title) AS work_title, w.artist, w.cover_asset_id
+           FROM assets a JOIN works w ON w.id = a.work_id
+          WHERE ${clauses.join(' OR ')}`,
+      )
+      .all(...args) as ResolvedAsset[];
   }
 
   getAssetText(id: number): (AssetRow & { work_title: string | null }) | null {

@@ -35,6 +35,18 @@
             </nav>
           </div>
           <UiButton
+            class="detail-btn"
+            :class="{ 'detail-btn--on': detailPaneOpen }"
+            size="sm"
+            variant="ghost"
+            :title="detailPaneOpen ? '收起右侧详情栏' : '显示右侧详情栏'"
+            :aria-label="detailPaneOpen ? '收起右侧详情栏' : '显示右侧详情栏'"
+            :aria-pressed="detailPaneOpen"
+            @click="toggleDetailPane"
+          >
+            <IconSplitPane /><span>详情</span>
+          </UiButton>
+          <UiButton
             class="scan-btn"
             size="sm"
             variant="primary"
@@ -243,7 +255,15 @@
 
       <SplitterResizeHandle class="folders-split-handle" aria-label="调整左右栏宽度" />
 
-      <SplitterPanel :min-size="24" class="folders-detail-pane">
+      <SplitterPanel
+        ref="detailPanel"
+        :min-size="24"
+        collapsible
+        :collapsed-size="0"
+        class="folders-detail-pane"
+        @collapse="detailPaneOpen = false"
+        @expand="detailPaneOpen = true"
+      >
         <ScrollArea v-if="detailWork" class="detail-sa">
           <div class="detail-body">
             <WorkDetailView :key="detailWork.workId" :work-id="detailWork.workId" embedded />
@@ -305,6 +325,7 @@ import IconMusicNotes from '~icons/ph/music-notes';
 import IconCopy from '~icons/ph/copy';
 import IconTrash from '~icons/ph/trash';
 import IconDotsThreeVertical from '~icons/ph/dots-three-vertical';
+import IconSplitPane from '~icons/ph/square-split-horizontal';
 import PathPicker from '../../components/PathPicker.vue';
 import ScanDialog from './ScanDialog.vue';
 import ScanToast from '../../components/ScanToast.vue';
@@ -491,6 +512,18 @@ type DetailSelection =
 const detail = ref<DetailSelection>(null);
 const detailWork = computed(() => (detail.value?.kind === 'work' ? detail.value : null));
 const detailFile = computed(() => (detail.value?.kind === 'file' ? detail.value : null));
+/** 右栏可以手动收起；之后点文件或进入作品目录会自动展开 */
+const detailPaneOpen = ref(true);
+const detailPanel = ref<InstanceType<typeof SplitterPanel> | null>(null);
+
+/** Reka 的 SplitterPanel 自带 collapse / expand，左栏宽度由分割条自动重算 */
+function toggleDetailPane() {
+  if (detailPaneOpen.value) detailPanel.value?.collapse();
+  else detailPanel.value?.expand();
+}
+function expandDetailPane() {
+  detailPanel.value?.expand();
+}
 
 /** 当前作品目录内部嵌套的其他作品（song 套 song 的受支持用法） */
 const nestedWorks = computed(() => {
@@ -535,7 +568,12 @@ async function go(path: string, workIdHint: number | null = null) {
   }
   await loadList(path);
   const workId = list.value?.workId ?? workIdHint;
-  detail.value = workId != null && workId > 0 ? { kind: 'work', workId, path: current.value } : null;
+  if (workId != null && workId > 0) {
+    detail.value = { kind: 'work', workId, path: current.value };
+    expandDetailPane();
+  } else {
+    detail.value = null;
+  }
 }
 
 /** 目录进入；文件只切换右栏详情，不导航 */
@@ -545,6 +583,7 @@ function onRowClick(entry: FsEntry) {
     return;
   }
   detail.value = { kind: 'file', file: entry, path: current.value };
+  expandDetailPane();
 }
 
 function openPicker(mode: 'root' | 'browse') {
@@ -880,6 +919,18 @@ useKeepScroll(() => listView.value);
 }
 .folders-detail-pane {
   padding: var(--pad-t) var(--pad-x) var(--pad-b) var(--sp-3);
+}
+/* 路径栏上的详情栏开关；收起后靠它或拖分割条回来 */
+.detail-btn {
+  flex: none;
+}
+.detail-btn--on {
+  color: var(--accent);
+}
+/* 收起后的面板还会保留 padding，清掉才能真的把宽度让给左栏；内容隐藏，避免 Tab 进不可见控件 */
+.folders-detail-pane[data-state='collapsed'] {
+  padding: 0;
+  visibility: hidden;
 }
 .folder-sa {
   flex: 1 1 0;

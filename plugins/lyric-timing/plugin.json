@@ -1,0 +1,9 @@
+{
+  "id": "lyric-timing",
+  "name": "歌词打轴工具",
+  "version": "0.1.0",
+  "description": "本地选音频逐行打轴，微调后导出 LRC；音频不上传。",
+  "icon": "ph:subtitles",
+  "nav": { "label": "歌词打轴" },
+  "ui": "ui"
+}

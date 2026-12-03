@@ -505,6 +505,25 @@ svg { display: block; }
 .qi { width: 20px; text-align: right; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .qn { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qd { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+/* 单曲移除：默认淡一点，行 hover / 键盘聚焦时露出来 */
+.qx {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12px;
+  opacity: 0.45;
+  cursor: pointer;
+}
+.queue-list li:hover .qx,
+.qx:focus-visible { opacity: 1; }
+.qx:hover { background: var(--surface-3); color: var(--danger); }
 .queue-empty { padding: 18px 14px; text-align: center; font-size: 13px; color: var(--text-3); }
 
 /* ==========================================================================
@@ -936,6 +955,25 @@ svg { display: block; }
   box-shadow: var(--elev-3);
   overflow: hidden;
 }
+/* 通用浮层面板（components/ui/UiPopover.vue）：内容会被 Teleport 到 body，所以用全局类 */
+.ui-popover-panel {
+  z-index: var(--z-tooltip);
+  max-width: min(560px, calc(100vw - 24px));
+  max-height: min(78vh, 640px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--elev-3);
+  animation: ui-popover-in 0.12s ease-out;
+}
+@keyframes ui-popover-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-popover-panel { animation: none; }
+}
 
 /* ---------- 对话框 / 灯箱 ---------- */
 .ui-dialog-overlay {
@@ -1305,6 +1343,30 @@ svg { display: block; }
   max-width: 160px;
   gap: var(--sp-2);
 }
+/* 详情页「添加」用的轻量触发按钮 */
+.ui-tag-trigger--ghost {
+  height: auto;
+  padding: 2px 8px;
+  gap: 4px;
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+.ui-tag-trigger--ghost:hover:not(:disabled):not([data-disabled]) {
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--accent);
+}
+.ui-tag-trigger--ghost[data-state='open'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ui-tag-trigger--ghost .ui-tag-caret {
+  width: 11px;
+  height: 11px;
+}
 .ui-tag-trigger-label {
   min-width: 0;
   overflow: hidden;
@@ -1342,6 +1404,11 @@ svg { display: block; }
 @keyframes ui-tag-menu-in {
   from { opacity: 0; transform: translateX(-50%) translateY(-3px); }
   to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+/* 详情页「添加标签」用的窄面板 */
+.ui-tag-menu-content--compact {
+  width: min(440px, calc(100vw - 32px));
+  max-height: min(72vh, 560px);
 }
 .ui-tag-menu-head {
   display: flex;
@@ -1417,6 +1484,31 @@ svg { display: block; }
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   background: var(--accent-weak);
   color: var(--accent);
+}
+.ui-tag-menu-option:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.ui-tag-menu-check {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+.ui-tag-menu-search {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+.ui-tag-menu-footer {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+.ui-tag-menu-error {
+  margin: var(--sp-2) 0 0;
+  color: var(--danger);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
 }
 .ui-tag-menu-empty {
   margin: var(--sp-3) 0 0;

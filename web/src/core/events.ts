@@ -74,6 +74,8 @@ export function createEventBus<Events extends EventMap>(): EventBus<Events> {
 
 export interface AppEvents {
   'plugin:enabled-changed': { id: string; enabled: boolean };
+  /** 视频播放器打开：播放条据此暂停当前音频，避免两路声音叠在一起 */
+  'video:open': Record<string, never>;
 }
 
 export const appBus = createEventBus<AppEvents>();

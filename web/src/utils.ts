@@ -31,3 +31,12 @@ export function fileName(a: { rel_path?: string | null; path?: string | null; ba
   const rel = a.rel_path ?? a.path ?? '';
   return rel.split('/').pop() || a.base_title || '';
 }
+
+/**
+ * 音频显示名：文件名的去扩展名原串，保留“伴奏/母带”等版本后缀。
+ * 与 base_title 不同：base_title 是归一化后的基础名，用于搜索/排序/版本分组。
+ */
+export function audioName(a: { rel_path?: string | null; path?: string | null; base_title?: string | null }): string {
+  const raw = a.rel_path?.split('/').pop() || a.path?.split(/[\\/]/).pop() || '';
+  return raw.replace(/\.[^.]+$/, '') || a.base_title || '';
+}

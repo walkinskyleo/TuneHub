@@ -13,6 +13,8 @@ export const PREF = {
   playerMode: 'tunehub.player.mode',
   playerVolume: 'tunehub.player.volume',
   playerMuted: 'tunehub.player.muted',
+  playerQueue: 'tunehub.player.queue',
+  playerIndex: 'tunehub.player.index',
   pickerLast: 'tunehub.picker.last',
 } as const;
 

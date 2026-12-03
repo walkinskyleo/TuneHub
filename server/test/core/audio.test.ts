@@ -110,3 +110,50 @@ test('音频库：只列音频、搜索过滤、标签交集与统计', async ()
     await rmTemp(root);
   }
 });
+
+test('resolveAssets：按 path / 旧 id 找回当前资产并带作品上下文', async () => {
+  const root = await makeTempRoot();
+  const store = new Store(join(root, 'tunehub.db'));
+  try {
+    const insertWork = (key: string, title: string, artist: string, cover: number | null) =>
+      store.db
+        .prepare('INSERT INTO works(work_key,title,artist,cover_asset_id,updated_at) VALUES(?,?,?,?,?)')
+        .run(key, title, artist, cover, new Date().toISOString());
+    insertWork('alpha', 'Alpha', '艺人甲', 42);
+    insertWork('beta', 'Beta', '艺人乙', null);
+    const alphaId = (store.db.prepare("SELECT id FROM works WHERE work_key='alpha'").get() as { id: number }).id;
+    const betaId = (store.db.prepare("SELECT id FROM works WHERE work_key='beta'").get() as { id: number }).id;
+
+    const insertAsset = (workId: number, name: string, baseTitle: string, duration: number) =>
+      Number(
+        store.db
+          .prepare(
+            `INSERT INTO assets(work_id,path,rel_path,ext,role,base_title,size,mtime,duration)
+             VALUES(?,?,?,?,?,?,?,?,?)`,
+          )
+          .run(workId, join(root, name), name, '.wav', 'audio', baseTitle, 1000, 1, duration).lastInsertRowid,
+      );
+    const alphaAsset = insertAsset(alphaId, 'Alpha.wav', 'Alpha', 10);
+    const betaAsset = insertAsset(betaId, 'Beta.wav', 'Beta', 30);
+
+    const byPath = store.resolveAssets([join(root, 'Alpha.wav')], []);
+    assert.equal(byPath.length, 1);
+    assert.equal(byPath[0]?.id, alphaAsset);
+    assert.equal(byPath[0]?.work_title, 'Alpha');
+    assert.equal(byPath[0]?.artist, '艺人甲');
+    assert.equal(byPath[0]?.cover_asset_id, 42);
+    assert.equal(byPath[0]?.duration, 10);
+
+    const byId = store.resolveAssets([], [betaAsset]);
+    assert.equal(byId.length, 1);
+    assert.equal(byId[0]?.path, join(root, 'Beta.wav'));
+    assert.equal(byId[0]?.work_title, 'Beta');
+    assert.equal(byId[0]?.artist, '艺人乙');
+
+    assert.deepEqual(store.resolveAssets([join(root, 'missing.wav')], []), []);
+    assert.deepEqual(store.resolveAssets([], []), []);
+  } finally {
+    store.db.close();
+    await rmTemp(root);
+  }
+});
