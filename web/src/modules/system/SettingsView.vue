@@ -1,34 +1,44 @@
 <template>
-  <section ref="section" class="page">
-    <nav class="tabs-bar" aria-label="设置分区">
-      <div class="ui-tabs-list">
-        <RouterLink to="/settings/general" class="ui-tabs-trigger" active-class="is-active">常规</RouterLink>
-        <RouterLink to="/settings/filetypes" class="ui-tabs-trigger" active-class="is-active">文件类型</RouterLink>
-        <RouterLink to="/settings/tags" class="ui-tabs-trigger" active-class="is-active">标签</RouterLink>
-        <RouterLink to="/settings/artists" class="ui-tabs-trigger" active-class="is-active">艺人</RouterLink>
-        <RouterLink to="/settings/appearance" class="ui-tabs-trigger" active-class="is-active">外观</RouterLink>
-        <RouterLink to="/settings/plugins" class="ui-tabs-trigger" active-class="is-active">插件</RouterLink>
-        <RouterLink to="/settings/about" class="ui-tabs-trigger" active-class="is-active">关于</RouterLink>
-      </div>
-    </nav>
+  <section class="page">
+    <PageHeader title="设置" />
 
-    <RouterView v-slot="{ Component }">
-      <KeepAlive>
-        <component :is="Component" />
-      </KeepAlive>
-    </RouterView>
+    <div class="page-toolbar settings-tabs">
+      <nav class="tabs-bar" aria-label="设置分区">
+        <div class="ui-tabs-list">
+          <RouterLink to="/settings/general" class="ui-tabs-trigger" active-class="is-active">常规</RouterLink>
+          <RouterLink to="/settings/filetypes" class="ui-tabs-trigger" active-class="is-active">文件类型</RouterLink>
+          <RouterLink to="/settings/tags" class="ui-tabs-trigger" active-class="is-active">标签</RouterLink>
+          <RouterLink to="/settings/artists" class="ui-tabs-trigger" active-class="is-active">艺人</RouterLink>
+          <RouterLink to="/settings/appearance" class="ui-tabs-trigger" active-class="is-active">外观</RouterLink>
+          <RouterLink to="/settings/plugins" class="ui-tabs-trigger" active-class="is-active">插件</RouterLink>
+          <RouterLink to="/settings/about" class="ui-tabs-trigger" active-class="is-active">关于</RouterLink>
+        </div>
+      </nav>
+    </div>
+
+    <ScrollArea ref="sa" class="page-body">
+      <div class="settings-body">
+        <RouterView v-slot="{ Component }">
+          <KeepAlive>
+            <component :is="Component" />
+          </KeepAlive>
+        </RouterView>
+      </div>
+    </ScrollArea>
   </section>
 </template>
 
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import PageHeader from '../../components/layout/PageHeader.vue';
+import ScrollArea from '../../components/ui/ScrollArea.vue';
 
 const route = useRoute();
-const section = ref<HTMLElement | null>(null);
+const sa = ref<InstanceType<typeof ScrollArea> | null>(null);
 
 function resetScroll() {
-  const scroller = section.value?.closest('.sarea-view');
+  const scroller = sa.value?.view;
   if (scroller) scroller.scrollTop = 0;
 }
 
@@ -44,18 +54,25 @@ watch(
 </script>
 
 <style scoped>
-/* 标题行已去掉，顶部留白改由 tab 栏自己给 */
 .page {
-  padding-top: 0;
+  height: 100%;
+  padding: 0;
 }
-/* Tab 栏钉在滚动容器顶部：左右负 margin 撑满整宽，底色挡住下面滚过的内容 */
+.settings-tabs {
+  padding-top: 0;
+  padding-bottom: 0;
+}
 .tabs-bar {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-raised);
-  margin: 0 calc(-1 * var(--pad-x)) 16px;
-  padding: 18px var(--pad-x) 12px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs-bar::-webkit-scrollbar {
+  display: none;
+}
+.settings-body {
+  padding: var(--pad-t) var(--pad-x) var(--pad-b);
 }
 </style>

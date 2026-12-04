@@ -1,17 +1,15 @@
 <template>
   <section class="page">
-    <div class="page-head">
-      <div>
-        <h2 class="page-title">运行任务</h2>
-        <p class="page-sub">启动检测与手动任务。任务只读文件系统或维护索引，不会改动你的原文件。</p>
-      </div>
-      <div class="head-actions">
+    <PageHeader title="运行任务" meta="启动检测与手动任务；只读文件系统或维护索引，不改原文件">
+      <template #actions>
         <UiButton :disabled="busy" @click="doStartup">
           <IconPlay /><span>{{ busy ? '执行中…' : '重新执行启动检测' }}</span>
         </UiButton>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
+    <ScrollArea class="page-body">
+      <div class="tasks-body">
     <div v-if="error" class="err">{{ error }}</div>
 
     <section class="card">
@@ -121,6 +119,8 @@
         </tbody>
       </table>
     </section>
+      </div>
+    </ScrollArea>
   </section>
 </template>
 
@@ -128,6 +128,8 @@
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue';
 import IconPlay from '~icons/ph/play';
 import { api } from '../../api';
+import PageHeader from '../../components/layout/PageHeader.vue';
+import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
 import { useBlockingStore } from '../../stores/blocking';
@@ -340,27 +342,17 @@ onUnmounted(() => {
 
 <style scoped>
 .page {
-  /* 左右留白跟其他页面一致（.content-inner 的 padding 归零后由页面自己给） */
+  height: 100%;
+  padding: 0;
+}
+.tasks-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
   padding: var(--pad-t) var(--pad-x) var(--pad-b);
 }
-.page-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-.page-title {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: 600;
-}
-.page-sub {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text-2);
-}
 .err {
-  margin-bottom: 12px;
+  margin-bottom: 0;
   padding: 10px 12px;
   border-radius: 8px;
   background: var(--accent-weak);
@@ -369,7 +361,7 @@ onUnmounted(() => {
 }
 .card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius);
   padding: 14px 16px 16px;
 }
@@ -393,7 +385,7 @@ onUnmounted(() => {
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 10px;
   background: var(--surface-2);
   margin-bottom: 12px;
@@ -447,7 +439,6 @@ onUnmounted(() => {
   align-items: flex-start;
   gap: 10px;
   padding: 9px 2px;
-  border-top: 1px solid var(--border);
 }
 .res:first-child {
   border-top: none;
@@ -496,7 +487,6 @@ onUnmounted(() => {
 .scan-line {
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px dashed var(--border);
   font-size: 12px;
   color: var(--text-2);
 }
@@ -517,15 +507,15 @@ onUnmounted(() => {
   color: var(--text-3);
   font-size: 11.5px;
   padding: 0 8px 8px 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 0;
 }
 .tbl td {
   padding: 10px 8px 10px 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 0;
   vertical-align: top;
 }
-.tbl tr:last-child td {
-  border-bottom: none;
+.tbl tbody tr:hover {
+  background: var(--surface-2);
 }
 .t-name {
   font-size: 13px;

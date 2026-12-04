@@ -136,6 +136,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pack-green.ps1
 - **跨组件状态用 Pinia**：setup store，一个领域一个文件；用户偏好用 `useStorage`，键名 `tunehub.<领域>.<字段>`。
 - **耗时操作用 `UiBlocking`**：带阶段进度时显示进度条；毫秒级读取不加遮罩。
 - **选路径用 `PathPicker`**：不要让人手输绝对路径。
+- **页面骨架**：侧栏 200（窄屏 64）+ 顶栏 56 + 页头 54 + 工具栏 44；每页自己滚动，不再套外层 `ScrollArea`。
+- **少用线**：顶栏 / 页头 / 工具栏不画分割线；卡片和列表不套边框、不用重阴影，用底色、hover 和选中态区分。
 - **工具栏只占一行**：扫描等复合动作收进弹窗；批量编辑走底部操作条。
 - **批量编辑**：工具栏「编辑 / 完成」切换，行 / 卡片复选框；底部 `batch-bar` 放全选、计数、动作、清空；主题色渐变背景，样式在 `styles.css` 共用。
 

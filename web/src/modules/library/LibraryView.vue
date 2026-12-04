@@ -1,21 +1,39 @@
 <template>
   <section class="page" :style="layout">
-    <!-- 不放标题：库的规模信息本身就是要看的东西，压成一行小字放在筛选行上方 -->
-    <div class="stats lib-stats">
-      <span>作品 <b>{{ stats.works }}</b></span>
-      <span>资产 <b>{{ stats.assets }}</b></span>
-      <span>艺人 <b>{{ stats.artists }}</b></span>
-      <span>文本 <b>{{ stats.textAssets }}</b></span>
-      <span v-if="stats.lastScan">上次扫描 {{ new Date(stats.lastScan).toLocaleString() }}</span>
-    </div>
+    <PageHeader title="作品" :meta="headerMeta">
+      <template #actions>
+        <ToggleGroupRoot type="single" :model-value="view" class="view-switch" aria-label="显示方式" @update:model-value="setView">
+          <ToggleGroupItem value="grid" class="vs-item" aria-label="网格视图" title="网格视图">
+            <IconGrid />
+          </ToggleGroupItem>
+          <ToggleGroupItem value="list" class="vs-item" aria-label="列表视图" title="列表视图">
+            <IconList />
+          </ToggleGroupItem>
+        </ToggleGroupRoot>
+        <UiButton
+          class="lib-edit"
+          size="sm"
+          :variant="editing ? 'primary' : 'default'"
+          :disabled="!works.length && !editing"
+          :aria-pressed="editing"
+          @click="toggleEdit"
+        >
+          <IconCheck v-if="editing" />
+          <IconPencilSimple v-else />
+          {{ editing ? '完成' : '编辑' }}
+        </UiButton>
+      </template>
+    </PageHeader>
 
-    <div class="toolbar">
+    <div class="page-toolbar">
       <UiSearchInput v-model="q" size="sm" placeholder="搜索作品名 / 艺人…" @update:model-value="onSearchInput" />
       <UiSelect v-model="artist" :options="artistOptions" aria-label="艺人" title="按作品筛选" @update:model-value="onFilterChange" />
       <UiTagMenu v-model="tag" :categories="tagCategories" :tags="tags" @update:model-value="onFilterChange" />
       <UiSelect v-model="sort" :options="sortOptions" aria-label="排序" @select="onSortSelect">
         <template #default="{ option }">{{ option?.label }} {{ sortDir === 'asc' ? '↑' : '↓' }}</template>
       </UiSelect>
+    </div>
+    <div class="page-toolbar lib-cats">
       <TabsRoot v-model="status" @update:model-value="onFilterChange">
         <UiTabsList aria-label="分类筛选">
           <UiTabsTrigger value="all">全部</UiTabsTrigger>
@@ -23,26 +41,6 @@
           <UiTabsTrigger v-for="s in statuses" :key="s" :value="s">{{ s }}</UiTabsTrigger>
         </UiTabsList>
       </TabsRoot>
-      <ToggleGroupRoot type="single" :model-value="view" class="view-switch lib-view" aria-label="显示方式" @update:model-value="setView">
-        <ToggleGroupItem value="grid" class="vs-item" aria-label="网格视图" title="网格视图">
-          <IconGrid />
-        </ToggleGroupItem>
-        <ToggleGroupItem value="list" class="vs-item" aria-label="列表视图" title="列表视图">
-          <IconList />
-        </ToggleGroupItem>
-      </ToggleGroupRoot>
-      <UiButton
-        class="lib-edit"
-        size="sm"
-        :variant="editing ? 'primary' : 'default'"
-        :disabled="!works.length && !editing"
-        :aria-pressed="editing"
-        @click="toggleEdit"
-      >
-        <IconCheck v-if="editing" />
-        <IconPencilSimple v-else />
-        {{ editing ? '完成' : '编辑' }}
-      </UiButton>
     </div>
 
     <UiEmpty v-if="!loading && !works.length">
@@ -57,7 +55,7 @@
     </UiEmpty>
 
     <!-- 宿主就是滚动区域本身：宽高都由布局给（flex: 1 + min-height: 0），不写死像素 -->
-    <ScrollArea v-else ref="sa" class="lib-sa" :class="{ 'is-editing': editing }">
+    <ScrollArea v-else ref="sa" class="lib-sa page-body" :class="{ 'is-editing': editing }">
       <div v-if="view === 'grid'" v-bind="gridWrapper" class="vgrid">
         <div v-for="row in gridList" :key="row.data[0]?.id ?? row.index" class="crow">
           <div v-for="w in row.data" :key="w.id" class="cell">
@@ -189,6 +187,7 @@ import { libraryNav } from './nav';
 import { useKeepScroll } from '../../composables/useKeepScroll';
 import BatchTagDialog from './BatchTagDialog.vue';
 import BatchArtistDialog from './BatchArtistDialog.vue';
+import PageHeader from '../../components/layout/PageHeader.vue';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
@@ -257,6 +256,9 @@ const artists = ref<ArtistCount[]>([]);
 const tags = ref<Tag[]>([]);
 const tagCategories = ref<TagCategory[]>([]);
 const stats = ref<Stats>({ works: 0, assets: 0, artists: 0, textAssets: 0, lastScan: null });
+const headerMeta = computed(
+  () => `${stats.value.works} 作品 · ${stats.value.assets} 资产 · ${stats.value.artists} 艺人 · ${stats.value.textAssets} 文本`,
+);
 
 /* ---------- 批量编辑：选择只活在当前页面内 ---------- */
 const editing = ref(false);
@@ -589,20 +591,15 @@ useKeepScroll(() => scrollView.value);
   padding: 0;
   height: 100%;
 }
-.lib-stats {
-  padding: var(--pad-t) var(--pad-x) 0;
+.lib-cats {
+  min-height: 38px;
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 
-/* 搜索框吃掉剩余宽度，视图切换自然被顶到最右 */
-.lib-view {
-  margin-left: auto;
-}
-.toolbar {
-  padding: 0 var(--pad-x);
-}
 /* 滚动视口左右各留一条与页边距等宽的空白：滚动条滑块从右侧这条空白上滑过，不压卡片 */
 .page :deep(.sarea-view) {
-  padding: 0 var(--pad-x) var(--pad-b);
+  padding: var(--pad-t) var(--pad-x) var(--pad-b);
 }
 
 .empty-t {
@@ -766,7 +763,7 @@ useKeepScroll(() => scrollView.value);
     display: none;
   }
   .batch-bar {
-    bottom: calc(78px + var(--sp-3));
+    bottom: calc(var(--player-h) + var(--sp-3));
     width: calc(100vw - 24px);
     max-width: none;
   }

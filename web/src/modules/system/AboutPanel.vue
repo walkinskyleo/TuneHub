@@ -183,9 +183,9 @@ onActivated(() => {
   flex-direction: column;
   gap: 2px;
   padding: 14px 16px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--surface-2);
 }
 .stat b {
   font-size: 22px;

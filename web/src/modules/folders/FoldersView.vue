@@ -11,52 +11,67 @@
       <span class="dim">（{{ scanResult?.durationMs }}ms）</span>
     </ScanToast>
 
+    <header class="page-header folder-head">
+      <div class="pathbar">
+        <UiIconButton
+          label="上一级"
+          size="sm"
+          ghost
+          :disabled="!current || !list?.parent"
+          @click="list?.parent && go(list.parent)"
+        >
+          <IconUp />
+        </UiIconButton>
+        <nav class="crumbs">
+          <template v-for="(seg, i) in crumbs" :key="seg.path || 'local'">
+            <span class="cr" :class="{ last: i === crumbs.length - 1, home: !seg.path }" @click="go(seg.path)">
+              <IconHome v-if="!seg.path" class="cr-ico" />{{ seg.name }}
+            </span>
+            <span class="sl" v-if="i < crumbs.length - 1">/</span>
+          </template>
+        </nav>
+      </div>
+      <div class="ph-actions">
+        <UiButton
+          class="detail-btn"
+          :class="{ 'detail-btn--on': detailPaneOpen }"
+          size="sm"
+          variant="ghost"
+          :title="detailPaneOpen ? '收起右侧详情栏' : '显示右侧详情栏'"
+          :aria-label="detailPaneOpen ? '收起右侧详情栏' : '显示右侧详情栏'"
+          :aria-pressed="detailPaneOpen"
+          @click="toggleDetailPane"
+        >
+          <IconSplitPane /><span>详情</span>
+        </UiButton>
+        <UiButton
+          class="scan-btn"
+          size="sm"
+          variant="primary"
+          :disabled="scanning"
+          title="增量 / 全量 / 重读元数据"
+          @click="scanOpen = true"
+        >
+          <IconScan /><span>扫描…</span>
+        </UiButton>
+        <UiButton
+          class="folders-edit"
+          size="sm"
+          :variant="editing ? 'primary' : 'default'"
+          :aria-pressed="editing"
+          :disabled="locked || (!visibleDirs.length && !editing)"
+          @click="toggleEdit"
+        >
+          <IconCheck v-if="editing" />
+          <IconPencilSimple v-else />
+          {{ editing ? '完成' : '编辑' }}
+        </UiButton>
+      </div>
+    </header>
+
     <div class="folders-split-shell">
     <SplitterGroup class="folders-split" direction="horizontal">
       <SplitterPanel :default-size="62" :min-size="38" class="folders-list-pane">
-        <div class="pathrow">
-          <div class="pathbar">
-            <UiIconButton
-              label="上一级"
-              size="sm"
-              ghost
-              :disabled="!current || !list?.parent"
-              @click="list?.parent && go(list.parent)"
-            >
-              <IconUp />
-            </UiIconButton>
-            <nav class="crumbs">
-              <template v-for="(seg, i) in crumbs" :key="seg.path || 'local'">
-                <span class="cr" :class="{ last: i === crumbs.length - 1, home: !seg.path }" @click="go(seg.path)">
-                  <IconHome v-if="!seg.path" class="cr-ico" />{{ seg.name }}
-                </span>
-                <span class="sl" v-if="i < crumbs.length - 1">/</span>
-              </template>
-            </nav>
-          </div>
-          <UiButton
-            class="detail-btn"
-            :class="{ 'detail-btn--on': detailPaneOpen }"
-            size="sm"
-            variant="ghost"
-            :title="detailPaneOpen ? '收起右侧详情栏' : '显示右侧详情栏'"
-            :aria-label="detailPaneOpen ? '收起右侧详情栏' : '显示右侧详情栏'"
-            :aria-pressed="detailPaneOpen"
-            @click="toggleDetailPane"
-          >
-            <IconSplitPane /><span>详情</span>
-          </UiButton>
-          <UiButton
-            class="scan-btn"
-            size="sm"
-            variant="primary"
-            :disabled="scanning"
-            title="增量 / 全量 / 重读元数据"
-            @click="scanOpen = true"
-          >
-            <IconScan /><span>扫描…</span>
-          </UiButton>
-        </div>
 
         <template v-if="virtualMode">
           <div class="toolbar" v-if="list?.entries?.length">
@@ -75,19 +90,6 @@
         <div class="filter">
           <UiSearchInput v-model="filter" size="sm" placeholder="筛选当前目录" />
         </div>
-
-        <UiButton
-          class="folders-edit"
-          size="sm"
-          :variant="editing ? 'primary' : 'default'"
-          :aria-pressed="editing"
-          :disabled="locked || (!visibleDirs.length && !editing)"
-          @click="toggleEdit"
-        >
-          <IconCheck v-if="editing" />
-          <IconPencilSimple v-else />
-          {{ editing ? '完成' : '编辑' }}
-        </UiButton>
       </div>
 
       <div class="notice lock-notice" v-if="locked">
@@ -917,11 +919,10 @@ useKeepScroll(() => listView.value);
   padding: 0;
 }
 .folders-list-pane {
-  padding: var(--pad-t) var(--pad-x) var(--pad-b);
+  padding: 12px var(--pad-x) var(--pad-b);
 }
-.folders-list-pane > .pathrow {
-  flex: none;
-  margin: 0 0 10px;
+.folder-head {
+  gap: 10px;
 }
 .folders-split {
   display: flex;
@@ -943,7 +944,7 @@ useKeepScroll(() => listView.value);
   bottom: 0;
   left: 4px;
   width: 1px;
-  background: var(--border);
+  background: transparent;
   transition: background 0.15s ease;
 }
 .folders-split-handle:hover::before,
@@ -994,14 +995,14 @@ useKeepScroll(() => listView.value);
   flex: 1 1 0;
   min-height: 0;
   margin: 0;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 12px;
   background: var(--surface);
 }
 .detail-sa {
   flex: 1 1 0;
   min-height: 0;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 12px;
   background: var(--surface);
 }
@@ -1011,7 +1012,7 @@ useKeepScroll(() => listView.value);
 .detail-file {
   flex: 1 1 0;
   min-height: 0;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 12px;
   background: var(--surface);
 }
@@ -1091,7 +1092,7 @@ useKeepScroll(() => listView.value);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 /* ---------- 路径栏 ---------- */
-/* 路径栏与「扫描…」同一行：标题行去掉后，扫描入口挪到这里，不占额外高度 */
+/* 路径栏在页头里，和「详情 / 扫描 / 编辑」同一行 */
 .pathrow {
   display: flex;
   align-items: center;
@@ -1208,7 +1209,7 @@ useKeepScroll(() => listView.value);
 /* ---------- 列表 ---------- */
 .list {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 12px;
   overflow: hidden;
 }
@@ -1218,7 +1219,7 @@ useKeepScroll(() => listView.value);
   gap: 10px;
   height: 46px;
   padding: 0 14px;
-  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
 }
 .row:last-child {
   border-bottom: 0;

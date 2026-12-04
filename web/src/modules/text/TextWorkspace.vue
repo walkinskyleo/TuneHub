@@ -1,64 +1,62 @@
 <template>
   <section class="page text-page">
-    <div class="text-list">
-      <div class="toolbar">
-        <UiSearchInput v-model="q" placeholder="搜索歌词 / 笔记 / 提示词…" />
-      </div>
-      <div class="toolbar">
-        <UiButton size="sm" :disabled="selected.size < 2" @click="doCompare">
-          <IconColumns /><span>并排对比 ({{ selected.size }})</span>
-        </UiButton>
-        <UiButton size="sm" :disabled="!selected.size" @click="clearSel">
-          <IconXCircle /><span>清空</span>
-        </UiButton>
-      </div>
-      <!--
-        虚拟滚动：467 条文本全量挂 DOM 会让左栏 scrollHeight 涨到 25k 并拖慢首屏。
-        外层仍是 ScrollArea（README 规范：滚动容器一律用它），只在里面挂
-        useVirtualList 的占位 wrapper，实际渲染可视区 ± overscan 行。
-      -->
-      <ScrollArea ref="itemsSa" class="items-sa" view-class="items">
-        <div v-bind="wrapperProps">
-          <div
-            v-for="row in rows"
-            :key="row.data.id"
-            class="text-item"
-            :class="{ on: current?.id === row.data.id }"
-            @click="open(row.data.id)"
-          >
-            <UiCheckbox
-              size="sm"
-              :model-value="selected.has(row.data.id)"
-              @click.stop
-              @update:model-value="toggleSel(row.data.id)"
-            />
-            <div class="tmeta">
-              <div class="tname">{{ row.data.base_title || fileName(row.data) }}</div>
-              <div class="tsub">{{ row.data.work_title || '未关联作品' }} · {{ roleLabel(row.data.role) }} · {{ fmtSize(row.data.size) }}</div>
-              <div v-if="row.data.tags?.length" class="ttags">
-                <span v-for="t in row.data.tags.slice(0, 4)" :key="t.id" class="ttag">{{ t.name }}</span>
-                <span v-if="row.data.tags.length > 4" class="ttag ttag--more">+{{ row.data.tags.length - 4 }}</span>
+    <PageHeader title="文本" :meta="`${total} 条`" />
+
+    <div class="page-toolbar text-toolbar">
+      <UiSearchInput v-model="q" placeholder="搜索歌词 / 笔记 / 提示词…" />
+      <UiButton size="sm" :disabled="selected.size < 2" @click="doCompare">
+        <IconColumns /><span>并排对比 ({{ selected.size }})</span>
+      </UiButton>
+      <UiButton size="sm" :disabled="!selected.size" @click="clearSel">
+        <IconXCircle /><span>清空</span>
+      </UiButton>
+    </div>
+
+    <div class="text-body">
+      <div class="text-list">
+        <ScrollArea ref="itemsSa" class="items-sa" view-class="items">
+          <div v-bind="wrapperProps">
+            <div
+              v-for="row in rows"
+              :key="row.data.id"
+              class="text-item"
+              :class="{ on: current?.id === row.data.id }"
+              @click="open(row.data.id)"
+            >
+              <UiCheckbox
+                size="sm"
+                :model-value="selected.has(row.data.id)"
+                @click.stop
+                @update:model-value="toggleSel(row.data.id)"
+              />
+              <div class="tmeta">
+                <div class="tname">{{ row.data.base_title || fileName(row.data) }}</div>
+                <div class="tsub">{{ row.data.work_title || '未关联作品' }} · {{ roleLabel(row.data.role) }} · {{ fmtSize(row.data.size) }}</div>
+                <div v-if="row.data.tags?.length" class="ttags">
+                  <span v-for="t in row.data.tags.slice(0, 4)" :key="t.id" class="ttag">{{ t.name }}</span>
+                  <span v-if="row.data.tags.length > 4" class="ttag ttag--more">+{{ row.data.tags.length - 4 }}</span>
+                </div>
               </div>
             </div>
           </div>
+          <div class="empty" v-if="loaded && !list.length">没有文本资产，先扫描一次。</div>
+        </ScrollArea>
+      </div>
+
+      <ScrollArea class="panes-sa" axis="x" view-class="text-panes">
+        <template v-if="compareItems.length > 1">
+          <div v-for="t in compareItems" :key="t.id" class="pane">
+            <div class="pane-head">{{ t.base_title || fileName(t) }}</div>
+            <ScrollArea class="pane-scroll"><pre class="pane-body">{{ t.text_content }}</pre></ScrollArea>
+          </div>
+        </template>
+        <div v-else-if="current" class="single">
+          <div class="pane-head">{{ current.base_title || fileName(current) }} <span class="dim">· {{ current.work_title }}</span></div>
+          <ScrollArea class="pane-scroll"><pre class="pane-body">{{ current.text_content }}</pre></ScrollArea>
         </div>
-        <div class="empty" v-if="loaded && !list.length">没有文本资产，先扫描一次。</div>
+        <div v-else class="empty">在左侧勾选 ≥2 个文本可并排对比；点击单个可查看。</div>
       </ScrollArea>
     </div>
-
-    <ScrollArea class="panes-sa" axis="x" view-class="text-panes">
-      <template v-if="compareItems.length > 1">
-        <div v-for="t in compareItems" :key="t.id" class="pane">
-          <div class="pane-head">{{ t.base_title || fileName(t) }}</div>
-          <ScrollArea class="pane-scroll"><pre class="pane-body">{{ t.text_content }}</pre></ScrollArea>
-        </div>
-      </template>
-      <div v-else-if="current" class="single">
-        <div class="pane-head">{{ current.base_title || fileName(current) }} <span class="dim">· {{ current.work_title }}</span></div>
-        <ScrollArea class="pane-scroll"><pre class="pane-body">{{ current.text_content }}</pre></ScrollArea>
-      </div>
-      <div v-else class="empty">在左侧勾选 ≥2 个文本可并排对比；点击单个可查看。</div>
-    </ScrollArea>
   </section>
 </template>
 
@@ -69,6 +67,7 @@ import { useRoute } from 'vue-router';
 import IconColumns from '~icons/ph/columns';
 import IconXCircle from '~icons/ph/x-circle';
 import { api, type TextAsset, type TextListItem } from '../../api';
+import PageHeader from '../../components/layout/PageHeader.vue';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';

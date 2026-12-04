@@ -10,31 +10,39 @@
               <span class="logo-en">TuneHub</span>
             </router-link>
             <nav class="side-nav">
-              <router-link to="/" class="nav-item"><span class="nav-ico"><IconMusic /></span>作品库</router-link>
-              <router-link to="/audio" class="nav-item"><span class="nav-ico"><IconWaveform /></span>音频库</router-link>
-              <router-link to="/text" class="nav-item"><span class="nav-ico"><IconNotebook /></span>文本库</router-link>
-              <router-link v-if="features.assetLibrary" to="/assets" class="nav-item"><span class="nav-ico"><IconStack /></span>资产库</router-link>
-              <router-link to="/folders" class="nav-item"><span class="nav-ico"><IconFolder /></span>文件夹</router-link>
-              <UiDropdownMenu :items="toolItems" side="right" align="start" :side-offset="8">
-                <template #default="{ open }">
-                  <button
-                    type="button"
-                    class="nav-item nav-item--tools"
-                    :class="{ active: isPluginRoute, 'is-open': open }"
-                    aria-label="工具插件"
-                  >
-                    <span class="nav-ico"><IconPuzzle /></span>
-                    <span>工具插件</span>
-                    <span class="nav-caret"><IconCaretRight /></span>
-                  </button>
-                </template>
-              </UiDropdownMenu>
+              <div class="nav-group">
+                <div class="nav-group-label">库</div>
+                <router-link v-if="features.assetLibrary" to="/assets" class="nav-item" title="资产库"><span class="nav-ico"><IconStack /></span><span class="nav-label">资产库</span></router-link>
+                <router-link to="/" class="nav-item" title="作品库"><span class="nav-ico"><IconMusic /></span><span class="nav-label">作品库</span></router-link>
+                <router-link to="/audio" class="nav-item" title="音频库"><span class="nav-ico"><IconWaveform /></span><span class="nav-label">音频库</span></router-link>
+                <router-link to="/text" class="nav-item" title="文本库"><span class="nav-ico"><IconNotebook /></span><span class="nav-label">文本库</span></router-link>
+              </div>
+              <div class="nav-group">
+                <div class="nav-group-label">整理</div>
+                <router-link to="/folders" class="nav-item" title="文件夹"><span class="nav-ico"><IconFolder /></span><span class="nav-label">文件夹</span></router-link>
+              </div>
+              <div class="nav-group">
+                <div class="nav-group-label">系统</div>
+                <UiDropdownMenu :items="toolItems" side="right" align="start" :side-offset="8">
+                  <template #default="{ open }">
+                    <button
+                      type="button"
+                      class="nav-item nav-item--tools"
+                      :class="{ active: isPluginRoute, 'is-open': open }"
+                      aria-label="工具插件"
+                      title="工具插件"
+                    >
+                      <span class="nav-ico"><IconPuzzle /></span>
+                      <span class="nav-label">工具插件</span>
+                      <span class="nav-caret"><IconCaretRight /></span>
+                    </button>
+                  </template>
+                </UiDropdownMenu>
+                <router-link to="/tasks" class="nav-item" title="任务"><span class="nav-ico"><IconTasks /></span><span class="nav-label">任务</span></router-link>
+                <router-link to="/settings" class="nav-item" title="设置"><span class="nav-ico"><IconGear /></span><span class="nav-label">设置</span></router-link>
+              </div>
             </nav>
             <div class="side-bottom">
-              <nav class="side-nav side-nav-bottom">
-                <router-link to="/tasks" class="nav-item"><span class="nav-ico"><IconTasks /></span>任务</router-link>
-                <router-link to="/settings" class="nav-item"><span class="nav-ico"><IconGear /></span>设置</router-link>
-              </nav>
               <div class="side-foot">曲径通幽<br />好歌归家</div>
             </div>
           </div>
@@ -69,23 +77,20 @@
             <UiTooltip text="设置">
               <UiIconButton label="设置" size="sm" ghost @click="router.push('/settings')"><IconGear /></UiIconButton>
             </UiTooltip>
-            <div class="tb-user"><span class="avatar"><IconUser /></span><span class="uname">本地库</span></div>
           </div>
           <WindowControls v-if="isDesktop" />
         </header>
         <div class="content">
-          <ScrollArea>
-            <div class="content-inner">
-              <!-- 顶层页面缓存：回到访问过的页面直接复用 DOM，筛选/滚动/选中都保留；
-                   插件页例外：iframe 必须随路由卸载，否则切走后插件声音还在播。 -->
-              <RouterView v-slot="{ Component }">
-                <component :is="Component" v-if="isPluginRoute" />
-                <KeepAlive v-else :max="8">
-                  <component :is="Component" />
-                </KeepAlive>
-              </RouterView>
-            </div>
-          </ScrollArea>
+          <div class="content-inner">
+            <!-- 顶层页面缓存：回到访问过的页面直接复用 DOM，筛选/滚动/选中都保留；
+                 插件页例外：iframe 必须随路由卸载，否则切走后插件声音还在播。 -->
+            <RouterView v-slot="{ Component }">
+              <component :is="Component" v-if="isPluginRoute" />
+              <KeepAlive v-else :max="8">
+                <component :is="Component" />
+              </KeepAlive>
+            </RouterView>
+          </div>
 
           <!-- 详情层：盖在内容区上，首页列表留在下边不卸载，关掉就回到原位置 -->
           <div v-if="isOverlay" class="detail-layer">
@@ -146,7 +151,6 @@ import IconCaretLeft from '~icons/ph/caret-left';
 import IconCaretRight from '~icons/ph/caret-right';
 import IconSun from '~icons/ph/sun';
 import IconMoon from '~icons/ph/moon';
-import IconUser from '~icons/ph/user';
 import IconPuzzle from '~icons/ph/puzzle-piece';
 import BrandMark from './components/BrandMark.vue';
 import PlayerBar from './components/PlayerBar.vue';
@@ -301,9 +305,26 @@ function goSearch() {
 .nav-item--tools.is-open,
 .nav-item--tools.active:hover,
 .nav-item--tools.is-open:hover {
-  background: var(--accent-weak);
-  color: var(--accent);
+  background: var(--surface-2);
+  color: var(--text);
   font-weight: 600;
+}
+
+.nav-item--tools.active::before,
+.nav-item--tools.is-open::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.nav-item--tools.active .nav-ico,
+.nav-item--tools.is-open .nav-ico {
+  color: var(--accent);
 }
 
 .nav-caret {
@@ -338,7 +359,6 @@ function goSearch() {
   gap: 12px;
   height: 44px;
   padding: 0 10px 0 18px;
-  border-bottom: 1px solid var(--border);
 }
 
 .detail-bar-title {

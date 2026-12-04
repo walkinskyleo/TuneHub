@@ -13,6 +13,7 @@ import IconStack from '~icons/ph/stack';
 import IconVideo from '~icons/ph/video';
 import { api, type AssetListItem, type TagsData } from '../../api';
 import AssetTagEditor from '../../components/asset/AssetTagEditor.vue';
+import PageHeader from '../../components/layout/PageHeader.vue';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiEmpty from '../../components/ui/UiEmpty.vue';
 import UiIconButton from '../../components/ui/UiIconButton.vue';
@@ -36,6 +37,7 @@ const filterTags = ref<string[]>([]);
 const tagData = ref<TagsData>({ categories: [], tags: [] });
 const items = ref<AssetListItem[]>([]);
 const total = ref(0);
+const headerMeta = computed(() => `${total.value} 项`);
 const roots = ref<{ path: string; count: number }[]>([]);
 const loading = ref(false);
 const loadingMore = ref(false);
@@ -49,7 +51,6 @@ const { list: virtualRows, wrapperProps, containerProps, scrollTo } = useVirtual
   overscan: 6,
 });
 const visibleItems = computed(() => virtualRows.value.map((r) => r.data));
-const hasMore = computed(() => items.value.length < total.value);
 
 /**
  * ScrollArea 的滚动发生在内部 .sarea-view 上；把它的 view 交给
@@ -210,15 +211,9 @@ onMounted(() => {
 
 <template>
   <section class="page asset-page">
-    <header class="asset-head">
-      <div>
-        <h1 class="page-title">资产库</h1>
-        <p>所有被索引的文件都是资产；作品和资产库都是资产的容器。</p>
-      </div>
-      <span class="asset-count">{{ total }} 项</span>
-    </header>
+    <PageHeader title="资产库" :meta="headerMeta" />
 
-    <div class="asset-toolbar">
+    <div class="page-toolbar asset-toolbar">
       <UiSearchInput v-model="q" class="asset-search" placeholder="搜索文件、作品或资产库…" />
       <UiSelect v-model="role" :options="roleOptions" class="asset-filter" aria-label="按类型筛选" />
       <UiSelect v-model="source" :options="sourceOptions" class="asset-filter" aria-label="按来源筛选" />
@@ -236,7 +231,7 @@ onMounted(() => {
 
     <p v-if="error" class="asset-error" role="alert">{{ error }}</p>
 
-    <ScrollArea ref="sa" class="asset-scroll">
+    <ScrollArea ref="sa" class="asset-scroll page-body">
       <div v-if="items.length" v-bind="wrapperProps" class="asset-list">
         <div v-for="a in visibleItems" :key="a.id" class="asset-row">
           <span class="asset-ico"><component :is="assetIcon(a)" /></span>
@@ -290,42 +285,12 @@ onMounted(() => {
 
       <div v-if="loading" class="asset-loading">正在加载资产…</div>
     </ScrollArea>
-
-    <div v-if="items.length" class="asset-more">
-      <span>已显示 {{ items.length }} / {{ total }}</span>
-      <span v-if="hasMore">{{ loadingMore ? '加载中…' : '滚动到底自动加载' }}</span>
-    </div>
   </section>
 </template>
 
 <style scoped>
 .asset-page {
   height: 100%;
-}
-.asset-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 14px;
-}
-.asset-head p {
-  margin: 6px 0 0;
-  color: var(--text-3);
-  font-size: var(--fs-sm);
-}
-.asset-count {
-  flex: none;
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
-.asset-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
 }
 .asset-search {
   flex: 1;
@@ -345,17 +310,21 @@ onMounted(() => {
   margin-top: 3px;
 }
 .asset-error {
-  margin: 0 0 10px;
+  margin: 0;
+  padding: 8px var(--pad-x);
   color: var(--danger);
   font-size: var(--fs-xs);
 }
 .asset-scroll {
   flex: 1 1 0;
   min-height: 0;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-lg);
   background: var(--surface);
   overflow: hidden;
+}
+.asset-scroll :deep(.sarea-view) {
+  padding: var(--pad-t) var(--pad-x) var(--pad-b);
 }
 .asset-list {
   min-width: 0;
@@ -368,11 +337,8 @@ onMounted(() => {
   height: 80px;
   box-sizing: border-box;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
+  border-radius: var(--r-sm);
   overflow: hidden;
-}
-.asset-row:last-child {
-  border-bottom: 0;
 }
 .asset-row:hover {
   background: var(--surface-2);
@@ -448,15 +414,6 @@ onMounted(() => {
   font-size: var(--fs-sm);
   text-align: center;
 }
-.asset-more {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
 @media (max-width: 760px) {
   .asset-row {
     grid-template-columns: 30px minmax(0, 1fr) auto;
@@ -467,9 +424,6 @@ onMounted(() => {
   }
   .asset-root-filter {
     width: 100%;
-  }
-  .asset-more {
-    justify-content: space-between;
   }
 }
 </style>

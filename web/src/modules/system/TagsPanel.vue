@@ -325,8 +325,8 @@ onActivated(() => {
 .tp-bar .stats { display: flex; flex-wrap: wrap; gap: 6px; }
 .tp-bar :deep(.ui-search) { margin-left: auto; width: 220px; }
 .tp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
-.tp-card { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
-.tp-card-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.tp-card { border: 0; border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
+.tp-card-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 0; background: var(--surface-2); }
 .tone-dot { width: 8px; height: 8px; border-radius: var(--r-full); background: var(--text-3); flex: none; }
 .tone-accent { background: var(--accent); }
 .tone-info { background: var(--info); }
@@ -343,7 +343,7 @@ onActivated(() => {
 .tp-tag :deep(.ui-select-trigger) { height: var(--h-xs); }
 .tp-tag > .tp-count { margin-left: auto; }
 .tp-uncat { border-style: dashed; }
-.tp-create { display: flex; flex-wrap: wrap; gap: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.tp-create { display: flex; flex-wrap: wrap; gap: 16px; border-top: 0; padding-top: 12px; }
 .tp-form { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .tp-form-title { color: var(--text-3); font-size: var(--fs-xs); }
 </style>

@@ -110,9 +110,9 @@ async function toggle(item: PluginInfo, enabled: boolean) {
   align-items: center;
   gap: 14px;
   padding: 14px 16px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-md);
-  background: var(--surface);
+  background: var(--surface-2);
 }
 
 .plugin-item.is-off {

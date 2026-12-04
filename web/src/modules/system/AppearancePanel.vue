@@ -90,8 +90,8 @@ function applyHex() {
   gap: 8px;
   padding: 12px 18px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 0;
+  background: var(--surface-2);
   color: var(--text-2);
   font-size: 13px;
   cursor: pointer;

@@ -829,11 +829,15 @@ watch(currentId, (id) => {
 .work-page {
   --work-max: 1120px;
   container-type: inline-size;
+  height: auto;
+  min-height: 100%;
+  padding: var(--pad-t) var(--pad-x) var(--pad-b);
   gap: 20px;
 }
 /* 被文件夹页内嵌时，外层已经提供页面留白，这里不再重复 */
 .page.is-embedded {
   padding: 0;
+  min-height: 0;
 }
 
 /* ---------- 加载 / 错误 ---------- */

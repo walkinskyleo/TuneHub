@@ -285,7 +285,7 @@ async function remove(t: ExtType) {
 .tablewrap {
   max-height: calc(100vh - 320px);
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-lg);
   background: var(--surface);
 }

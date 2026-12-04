@@ -170,7 +170,7 @@ onActivated(() => {
 .ap-list {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-md);
   background: var(--surface);
   overflow: hidden;
@@ -180,10 +180,10 @@ onActivated(() => {
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
 }
-.ap-row:last-child {
-  border-bottom: 0;
+.ap-row:hover {
+  background: var(--surface-2);
 }
 .ap-name {
   width: 220px;

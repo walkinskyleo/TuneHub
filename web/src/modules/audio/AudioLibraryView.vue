@@ -1,14 +1,8 @@
 <template>
   <section class="page audio-page">
-    <div class="stats audio-stats">
-      <span>音频 <b>{{ stats.count }}</b></span>
-      <span>总时长 <b>{{ stats.count ? fmtDuration(stats.duration) : '—' }}</b></span>
-      <span>占用 <b>{{ fmtSize(stats.size) }}</b></span>
-      <span>艺人 <b>{{ stats.artists }}</b></span>
-      <span v-if="stats.missing"><b class="warn">{{ stats.missing }}</b> 个无元数据</span>
-    </div>
+    <PageHeader title="音频" :meta="headerMeta" />
 
-    <div class="toolbar">
+    <div class="page-toolbar">
       <UiSearchInput v-model="q" size="sm" placeholder="搜索音频 / 作品 / 艺人…" @update:model-value="onSearchInput" />
       <UiSelect v-model="artist" :options="artistOptions" aria-label="艺人" title="按所属作品筛选" @update:model-value="onFilterChange" />
       <UiSelect v-model="status" :options="statusOptions" aria-label="分类" @update:model-value="onFilterChange" />
@@ -17,7 +11,6 @@
       <UiSelect v-model="sort" :options="sortOptions" aria-label="排序" @select="onSortSelect">
         <template #default="{ option }">{{ option?.label }} {{ sortDir === 'asc' ? '↑' : '↓' }}</template>
       </UiSelect>
-      <span class="count-hint">{{ total }} 个结果</span>
     </div>
 
     <div v-if="err" class="audio-err">{{ err }}</div>
@@ -30,7 +23,7 @@
       </p>
     </UiEmpty>
 
-    <ScrollArea v-else ref="sa" class="audio-sa">
+    <ScrollArea v-else ref="sa" class="audio-sa page-body">
       <div v-bind="wrapperProps" class="alist">
         <div
           v-for="item in list"
@@ -141,12 +134,13 @@ import IconPlay from '~icons/ph/play';
 import IconPause from '~icons/ph/pause';
 import IconListPlus from '~icons/ph/list-plus';
 import { api, type ArtistCount, type AudioListItem, type AudioStats, type Tag, type TagCategory } from '../../api';
-import { audioName, fmtDuration, fmtSize } from '../../utils';
+import { audioName, fmtDuration } from '../../utils';
 import { usePlayerStore } from '../../stores/player';
 import { pushToast } from '../../stores/toast';
 import { libraryNav } from '../library/nav';
 import { useKeepScroll } from '../../composables/useKeepScroll';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
+import PageHeader from '../../components/layout/PageHeader.vue';
 import UiEmpty from '../../components/ui/UiEmpty.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
@@ -182,6 +176,9 @@ const tagCategories = ref<TagCategory[]>([]);
 const items = ref<AudioListItem[]>([]);
 const total = ref(0);
 const stats = ref<AudioStats>({ count: 0, duration: 0, size: 0, missing: 0, artists: 0 });
+const headerMeta = computed(
+  () => `${stats.value.count} 音频 · 总时长 ${stats.value.count ? fmtDuration(stats.value.duration) : '—'}`,
+);
 const loading = ref(true);
 const loadingMore = ref(false);
 const offset = ref(0);
@@ -401,21 +398,6 @@ useKeepScroll(() => scrollView.value);
   padding: 0;
   height: 100%;
 }
-.audio-stats {
-  padding: var(--pad-t) var(--pad-x) 0;
-}
-.audio-stats .warn {
-  color: var(--text);
-}
-.toolbar {
-  padding: 0 var(--pad-x);
-}
-.count-hint {
-  margin-left: auto;
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-  white-space: nowrap;
-}
 .scope-hint {
   color: var(--text-3);
   font-size: var(--fs-xs);
@@ -427,7 +409,7 @@ useKeepScroll(() => scrollView.value);
   min-height: 0;
 }
 .audio-page :deep(.sarea-view) {
-  padding: 0 var(--pad-x) var(--pad-b);
+  padding: var(--pad-t) var(--pad-x) var(--pad-b);
 }
 .empty-t {
   margin: 0;
@@ -442,7 +424,7 @@ useKeepScroll(() => scrollView.value);
   line-height: 1.7;
 }
 .audio-err {
-  margin: 12px var(--pad-x) 0;
+  margin: 8px var(--pad-x) 0;
   padding: 10px 12px;
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
@@ -468,11 +450,10 @@ useKeepScroll(() => scrollView.value);
   box-sizing: border-box;
   height: 78px;
   padding: 0 10px;
-  border-bottom: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
 .arow:hover {
-  background: var(--surface);
+  background: var(--surface-2);
 }
 .aplay {
   width: 28px;

@@ -98,9 +98,9 @@ async function scan() {
 }
 .roots li {
   padding: 6px 10px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-md);
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--text-2);
   font-size: var(--fs-xs);
   overflow: hidden;
