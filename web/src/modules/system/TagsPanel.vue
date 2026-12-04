@@ -34,7 +34,7 @@ const toneOptions: { value: TagTone; label: string }[] = [
 ];
 
 const categoryOptions = computed(() => [
-  { value: '0', label: '未分类' },
+  { value: '0', label: '未分组' },
   ...data.value.categories.map((c) => ({ value: String(c.id), label: c.name })),
 ]);
 
@@ -53,7 +53,7 @@ const uncategorized = computed(() => {
   return data.value.tags.filter((t) => t.categoryId === null && (!key || t.name.toLowerCase().includes(key)));
 });
 
-const totalUses = computed(() => data.value.tags.reduce((s, t) => s + t.count, 0));
+const totalUses = computed(() => data.value.tags.reduce((s, t) => s + t.count + t.assetCount, 0));
 
 function tagsOf(c: TagCategory): Tag[] {
   const key = q.value.trim().toLowerCase();
@@ -99,7 +99,7 @@ function addCategory() {
   void run(async () => {
     await api.createTagCategory({ name, tone: newCategoryTone.value });
     newCategoryName.value = '';
-  }, '分类已创建');
+  }, '标签分组已创建');
 }
 
 function renameCategory(c: TagCategory, event: Event) {
@@ -108,21 +108,21 @@ function renameCategory(c: TagCategory, event: Event) {
     (event.target as HTMLInputElement).value = c.name;
     return;
   }
-  void run(() => api.updateTagCategory(c.id, { name }), '分类已改名');
+  void run(() => api.updateTagCategory(c.id, { name }), '标签分组已改名');
 }
 
 function recolorCategory(c: TagCategory, tone: string) {
   if (tone === c.tone) return;
-  void run(() => api.updateTagCategory(c.id, { tone: tone as TagTone }), '分类颜色已更新');
+  void run(() => api.updateTagCategory(c.id, { tone: tone as TagTone }), '标签分组颜色已更新');
 }
 
 function removeCategory(c: TagCategory) {
   const count = tagsOf(c).length;
   const tip = count
-    ? `删除分类「${c.name}」后，其中 ${count} 个标签会移到「未分类」。继续？`
-    : `删除空分类「${c.name}」？`;
+    ? `删除标签分组「${c.name}」后，其中 ${count} 个标签会移到「未分组」。继续？`
+    : `删除空标签分组「${c.name}」？`;
   if (!window.confirm(tip)) return;
-  void run(() => api.deleteTagCategory(c.id), '分类已删除');
+  void run(() => api.deleteTagCategory(c.id), '标签分组已删除');
 }
 
 function moveCategory(c: TagCategory, delta: number) {
@@ -164,17 +164,17 @@ function moveTag(t: Tag, value: string) {
 }
 
 function removeTag(t: Tag) {
-  if (!window.confirm(`删除标签「${t.name}」？它会从 ${t.count} 个作品上移除。`)) return;
+  if (!window.confirm(`删除标签「${t.name}」？它会从 ${t.count} 个作品、${t.assetCount} 个资产上移除。`)) return;
   void run(() => api.deleteTag(t.id), '标签已删除');
 }
 
 function restoreDefaults() {
-  if (!window.confirm('恢复默认分类与种子标签？只会补齐缺失项，不会覆盖你的改名或删除自定义内容。')) return;
+  if (!window.confirm('恢复默认标签分组与种子标签？只会补齐缺失项，不会覆盖你的改名或删除自定义内容。')) return;
   void run(async () => {
     const res = await api.restoreDefaultTags();
     data.value = res;
     pushToast(
-      `恢复完成：分类 +${res.categoriesAdded}/接管 ${res.categoriesAdopted}，标签 +${res.tagsAdded}/接管 ${res.tagsAdopted}/移回 ${res.tagsMoved}`,
+      `恢复完成：标签分组 +${res.categoriesAdded}/接管 ${res.categoriesAdopted}，标签 +${res.tagsAdded}/接管 ${res.tagsAdopted}/移回 ${res.tagsMoved}`,
       'success',
     );
   });
@@ -195,12 +195,12 @@ onActivated(() => {
   <div class="tags-panel" :aria-busy="loading">
     <div class="tp-bar">
       <div class="stats">
-        <UiBadge pill>{{ data.categories.length }} 个分类</UiBadge>
+        <UiBadge pill>{{ data.categories.length }} 个标签分组</UiBadge>
         <UiBadge pill>{{ data.tags.length }} 个标签</UiBadge>
         <UiBadge pill>{{ totalUses }} 次使用</UiBadge>
-        <UiBadge v-if="uncategorized.length" pill tone="warn">{{ uncategorized.length }} 个未分类</UiBadge>
+        <UiBadge v-if="uncategorized.length" pill tone="warn">{{ uncategorized.length }} 个未分组</UiBadge>
       </div>
-      <UiSearchInput v-model="q" size="sm" placeholder="筛选分类 / 标签" />
+      <UiSearchInput v-model="q" size="sm" placeholder="筛选标签分组 / 标签" />
       <UiButton size="sm" variant="ghost" :disabled="busy" @click="restoreDefaults">恢复默认标签</UiButton>
     </div>
 
@@ -213,23 +213,23 @@ onActivated(() => {
           <input
             class="ui-input ui-input--xs cat-name"
             :value="c.name"
-            aria-label="分类名"
+            aria-label="标签分组名"
             @change="renameCategory(c, $event)"
           />
           <UiSelect
             :model-value="c.tone"
             :options="toneOptions"
             size="xs"
-            aria-label="分类颜色"
+            aria-label="标签分组颜色"
             @update:model-value="(v) => recolorCategory(c, v)"
           />
           <span class="tp-count">{{ tagsOf(c).length }}</span>
           <span class="tp-order">
-            <UiIconButton label="上移分类" size="sm" ghost :disabled="busy || i === 0" @click="moveCategory(c, -1)">
+            <UiIconButton label="上移标签分组" size="sm" ghost :disabled="busy || i === 0" @click="moveCategory(c, -1)">
               <IconArrowUp />
             </UiIconButton>
             <UiIconButton
-              label="下移分类"
+              label="下移标签分组"
               size="sm"
               ghost
               :disabled="busy || i === filteredCategories.length - 1"
@@ -238,7 +238,7 @@ onActivated(() => {
               <IconArrowDown />
             </UiIconButton>
           </span>
-          <UiIconButton label="删除分类" size="sm" ghost :disabled="busy" @click="removeCategory(c)">
+          <UiIconButton label="删除标签分组" size="sm" ghost :disabled="busy" @click="removeCategory(c)">
             <IconTrash />
           </UiIconButton>
         </div>
@@ -250,10 +250,12 @@ onActivated(() => {
               :model-value="t.categoryId === null ? '0' : String(t.categoryId)"
               :options="categoryOptions"
               size="xs"
-              aria-label="标签分类"
+              aria-label="标签分组"
               @update:model-value="(v) => moveTag(t, v)"
             />
-            <span class="tp-count" :title="`${t.count} 个作品使用`">{{ t.count }}</span>
+            <span class="tp-count" :title="`${t.count} 个作品 · ${t.assetCount} 个资产使用`">
+              {{ t.count }}<template v-if="t.assetCount"> +{{ t.assetCount }}</template>
+            </span>
             <UiIconButton label="删除标签" size="sm" ghost :disabled="busy" @click="removeTag(t)">
               <IconTrash />
             </UiIconButton>
@@ -265,7 +267,7 @@ onActivated(() => {
       <section v-if="!q.trim() || uncategorized.length" class="tp-card tp-uncat">
         <div class="tp-card-head">
           <span class="tone-dot" aria-hidden="true" />
-          <span class="cat-name static">未分类</span>
+          <span class="cat-name static">未分组</span>
           <span class="tp-count">{{ uncategorized.length }}</span>
         </div>
         <div class="tp-tags">
@@ -275,32 +277,34 @@ onActivated(() => {
               :model-value="'0'"
               :options="categoryOptions"
               size="xs"
-              aria-label="标签分类"
+              aria-label="标签分组"
               @update:model-value="(v) => moveTag(t, v)"
             />
-            <span class="tp-count" :title="`${t.count} 个作品使用`">{{ t.count }}</span>
+            <span class="tp-count" :title="`${t.count} 个作品 · ${t.assetCount} 个资产使用`">
+              {{ t.count }}<template v-if="t.assetCount"> +{{ t.assetCount }}</template>
+            </span>
             <UiIconButton label="删除标签" size="sm" ghost :disabled="busy" @click="removeTag(t)">
               <IconTrash />
             </UiIconButton>
           </div>
-          <p v-if="!uncategorized.length" class="ui-dim">没有未分类标签</p>
+          <p v-if="!uncategorized.length" class="ui-dim">没有未分组标签</p>
         </div>
       </section>
     </div>
 
     <div class="tp-create">
       <form class="tp-form" @submit.prevent="addCategory">
-        <span class="tp-form-title">新建分类</span>
-        <UiInput v-model="newCategoryName" size="sm" placeholder="分类名" />
-        <UiSelect v-model="newCategoryTone" :options="toneOptions" size="sm" aria-label="新分类颜色" />
+        <span class="tp-form-title">新建标签分组</span>
+        <UiInput v-model="newCategoryName" size="sm" placeholder="标签分组名" />
+        <UiSelect v-model="newCategoryTone" :options="toneOptions" size="sm" aria-label="新标签分组颜色" />
         <UiButton size="sm" variant="primary" type="submit" :disabled="busy || !newCategoryName.trim()">
           <IconPlus />新建
         </UiButton>
       </form>
       <form class="tp-form" @submit.prevent="addTag">
         <span class="tp-form-title">新建标签</span>
-        <UiInput v-model="newTagName" size="sm" placeholder="标签名（同分类内不可重名）" />
-        <UiSelect v-model="newTagCategory" :options="categoryOptions" size="sm" aria-label="新标签分类" />
+        <UiInput v-model="newTagName" size="sm" placeholder="标签名（同标签分组内不可重名）" />
+        <UiSelect v-model="newTagCategory" :options="categoryOptions" size="sm" aria-label="新标签分组" />
         <UiButton size="sm" variant="primary" type="submit" :disabled="busy || !newTagName.trim()">
           <IconPlus />新建
         </UiButton>
@@ -308,8 +312,9 @@ onActivated(() => {
     </div>
 
     <UiHint>
-      分类和标签都是可编辑的数据，没有固定项：改分类名会同步到作品详情；删除分类会把其中标签移到「未分类」；删除标签会从所有作品上移除。
-      「恢复默认标签」只补齐缺失的默认分类/标签，不覆盖你改过的名字，也不删除你自建的内容。
+      标签分组只用来整理标签，不是作品分类；作品分类请在作品详情里填写。平台用「发行渠道」标签记录。
+      标签属于作品，作品内资产共享。改标签分组名会同步到作品详情；删除分组会把其中标签移到「未分组」；删除标签会从所有作品和资产上移除。
+      「恢复默认标签」只补齐缺失的默认标签分组/标签，不覆盖你改过的名字，也不删除你自建的内容。默认的「制作状态」是补充标签，主值仍用分类。
     </UiHint>
   </div>
 </template>

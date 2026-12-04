@@ -39,7 +39,7 @@ const props = withDefaults(
   {
     label: '',
     openLabel: '',
-    ariaLabel: '按标签筛选',
+    ariaLabel: '按作品标签筛选',
     variant: 'default',
     searchable: false,
     clearable: true,
@@ -63,7 +63,7 @@ const groups = computed(() => {
   for (const c of props.categories) {
     out.push({ id: c.id, name: c.name, tags: props.tags.filter((t) => t.categoryId === c.id && match(t.name)) });
   }
-  out.push({ id: null, name: '未分类', tags: props.tags.filter((t) => t.categoryId === null && match(t.name)) });
+  out.push({ id: null, name: '未分组', tags: props.tags.filter((t) => t.categoryId === null && match(t.name)) });
   return out.filter((g) => g.tags.length);
 });
 

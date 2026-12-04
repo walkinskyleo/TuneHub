@@ -3,8 +3,14 @@ import type { Store } from '../core/db.js';
 
 export function registerText(app: FastifyInstance, store: Store) {
   app.get('/api/text', async (req) => {
-    const q = ((req.query as Record<string, string | undefined>).q || '').toString().trim();
-    return store.listTextAssets(q || undefined);
+    const q = (req.query as { q?: string; limit?: string; offset?: string }) ?? {};
+    const search = (q.q || '').toString().trim() || undefined;
+    const limit = Math.min(Math.max(parseInt(String(q.limit ?? '100'), 10) || 100, 1), 500);
+    const offset = Math.max(parseInt(String(q.offset ?? '0'), 10) || 0, 0);
+    return {
+      total: store.countTextAssets(search),
+      items: store.listTextAssets(search, limit, offset),
+    };
   });
 
   app.get('/api/text/:id', async (req, reply) => {

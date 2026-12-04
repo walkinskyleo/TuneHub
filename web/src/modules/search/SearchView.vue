@@ -1,8 +1,6 @@
 <template>
   <section class="page">
-    <div class="big-search">
-      <UiSearchInput v-model="q" placeholder="全局搜索：作品名 / 歌词 / 笔记 / 提示词…" />
-    </div>
+    <p v-if="query" class="search-note">包含「{{ query }}」的搜索结果</p>
     <template v-if="result">
       <h3>作品 ({{ result.works.length }})</h3>
       <div class="cards">
@@ -11,7 +9,7 @@
           <div class="cover" v-else>♪</div>
           <div class="meta">
             <div class="title">{{ w.title }}</div>
-            <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未填状态' }}</div>
+            <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未分类' }}</div>
           </div>
         </router-link>
       </div>
@@ -21,58 +19,56 @@
         <div class="tname">{{ t.work_title || t.path }}</div>
         <div class="snippet">{{ t.snippet }}</div>
       </div>
-      <div class="empty" v-if="!result.works.length && !result.textHits.length && q">没有匹配结果。</div>
+      <div class="empty" v-if="!result.works.length && !result.textHits.length">没有匹配结果。</div>
     </template>
+    <div v-else class="empty">在上方搜索框输入作品、艺人、歌词或提示词。</div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, type TextHit, type WorkRow } from '../../api';
-import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 
 const router = useRouter();
 const route = useRoute();
-const q = ref('');
+const query = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim() : ''));
 const result = ref<{ works: WorkRow[]; textHits: TextHit[] } | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
 
 function run() {
   clearTimeout(timer);
+  const v = query.value;
+  const my = ++seq;
+  if (!v) {
+    result.value = null;
+    return;
+  }
   timer = setTimeout(async () => {
-    const my = ++seq;
-    const v = q.value.trim();
-    const res = v ? await api.search(v) : null;
+    const res = await api.search(v);
     // 只认最后一次查询：慢请求返回时用户可能已经改了词
     if (my === seq) result.value = res;
   }, 250);
 }
 
 onBeforeUnmount(() => clearTimeout(timer));
-
-onMounted(() => {
-  const initial = typeof route.query.q === 'string' ? route.query.q : '';
-  if (initial) {
-    q.value = initial;
-    run();
-  }
-});
+onMounted(run);
 
 watch(
   () => route.query.q,
-  (v) => {
-    if (typeof v === 'string' && v !== q.value) {
-      q.value = v;
-      run();
-    }
-  },
+  () => run(),
 );
 
 function openText(id: number) {
   router.push(`/text?open=${id}`);
 }
-
-watch(q, run);
 </script>
+
+<style scoped>
+.search-note {
+  margin: 0 0 14px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+</style>

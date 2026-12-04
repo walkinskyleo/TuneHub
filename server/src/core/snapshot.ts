@@ -5,7 +5,7 @@ import type { AssetRole, AudioMeta } from './types.js';
  *
  * 它是新旧内核之间的**共同语言**：`extract` 从磁盘生成快照，`store` 从数据库
  * 反序列化成同一形状，`diffIndexes` 才能判断两者是否收敛。
- * 快照里不包含 id、updated_at、artist/platform 这类「数据库侧或用户侧」字段——
+ * 快照里不包含 id、updated_at、artist 这类「数据库侧或用户侧」字段——
  * 它们不是磁盘的派生物，混进来会让「收敛」失去意义。
  */
 

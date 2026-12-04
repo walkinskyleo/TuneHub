@@ -5,7 +5,7 @@ import { isWithin } from './roots.js';
 import type { FolderLevel } from './types.js';
 import { extractWork } from './extract.js';
 import type { MetaCache } from './extract.js';
-import { indexWorkCount, listIndexWorkKeys, metaCacheFromIndex, reconcileAll, reconcileTree, reconcileWork, removeIndexWork } from './reconcile.js';
+import { indexWorkCount, listIndexWorkKeys, metaCacheFromIndex, reconcileAll, reconcileAssetRoots, reconcileTree, reconcileWork, removeAssetRoot, removeIndexWork } from './reconcile.js';
 import { ensureSchema, EXTRACTOR_VERSION, INDEX_LAST_RECONCILE_KEY } from './schema.js';
 
 /**
@@ -24,7 +24,9 @@ export type IndexScope =
   | { kind: 'roots'; roots: string[] }
   | { kind: 'tree'; dir: string; status: string | null }
   | { kind: 'work'; folderPath: string }
-  | { kind: 'remove-work'; folderPath: string };
+  | { kind: 'remove-work'; folderPath: string }
+  | { kind: 'asset-root'; root: string }
+  | { kind: 'remove-asset-root'; root: string };
 
 export interface IndexProgress {
   phase: 'reconcile' | 'done';
@@ -209,6 +211,22 @@ export class IndexQueue {
             report(scope.folderPath);
             break;
           }
+          case 'asset-root': {
+            await reconcileAssetRoots(store, {
+              roots: [scope.root],
+              levels: levels(),
+              types,
+              cache,
+              scopeDir: scope.root,
+            });
+            report(scope.root);
+            break;
+          }
+          case 'remove-asset-root': {
+            removeAssetRoot(store, scope.root);
+            report(scope.root);
+            break;
+          }
           case 'remove-work': {
             removeIndexWork(store, scope.folderPath);
             report(scope.folderPath);
@@ -286,6 +304,9 @@ function pathOf(scope: IndexScope): string {
     case 'work':
     case 'remove-work':
       return scope.folderPath;
+    case 'asset-root':
+    case 'remove-asset-root':
+      return scope.root;
     case 'roots':
       return scope.roots[0] ?? '';
     default:
@@ -317,12 +338,17 @@ export function covers(broader: IndexScope, narrow: IndexScope): boolean {
   if (broader.kind === 'work') {
     return (narrow.kind === 'work' || narrow.kind === 'remove-work') && narrow.folderPath === broader.folderPath;
   }
+  if (broader.kind === 'asset-root') {
+    return (
+      (narrow.kind === 'asset-root' || narrow.kind === 'remove-asset-root') && narrow.root === broader.root
+    );
+  }
   return false;
 }
 
 /** 宽 scope 先执行，窄 scope 后执行；同宽按路径排序，保证批次内顺序稳定。 */
 export function sortScopes(scopes: readonly IndexScope[]): IndexScope[] {
-  const rank = { all: 0, roots: 1, tree: 2, work: 3, 'remove-work': 4 } as const;
+  const rank = { all: 0, roots: 1, tree: 2, work: 3, 'asset-root': 3, 'remove-work': 4, 'remove-asset-root': 4 } as const;
   return [...scopes].sort((a, b) => {
     if (rank[a.kind] !== rank[b.kind]) return rank[a.kind] - rank[b.kind];
     return pathOf(a).localeCompare(pathOf(b));
@@ -345,7 +371,7 @@ export function statusForWork(folderPath: string, levels: Record<string, FolderL
 }
 
 function estimateScopeWorks(store: Store, scope: IndexScope): number {
-  if (scope.kind === 'work' || scope.kind === 'remove-work') return 1;
+  if (scope.kind === 'work' || scope.kind === 'remove-work' || scope.kind === 'asset-root' || scope.kind === 'remove-asset-root') return 1;
   const keys = listIndexWorkKeys(store).map((r) => r.workKey);
   if (scope.kind === 'all') return indexWorkCount(store);
   if (scope.kind === 'roots') return keys.filter((k) => scope.roots.some((r) => isWithin(k, r))).length;

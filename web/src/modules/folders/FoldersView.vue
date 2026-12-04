@@ -58,46 +58,42 @@
           </UiButton>
         </div>
 
-        <div class="batch-bar" v-if="selCount > 0 && !atLocal && !locked">
-          <span class="dim">已选 <b class="sel-n">{{ selCount }}</b> 项</span>
-          <UiButton size="sm" :disabled="scanning" @click="batchSet('category')">标为分类</UiButton>
-          <UiButton size="sm" :disabled="scanning" @click="batchSet('song')">标为歌曲</UiButton>
-          <UiButton size="sm" :disabled="scanning" @click="batchSet('sub')">标为素材</UiButton>
-          <UiButton size="sm" :disabled="scanning" @click="batchSet('unmarked')">取消标记</UiButton>
-          <UiButton size="sm" variant="ghost" @click="clearSel">清空选择</UiButton>
-        </div>
-
         <template v-if="virtualMode">
-          <div class="toolbar" v-if="dirsInView.length">
-        <label class="allsel">
-          <UiCheckbox
-            v-if="!locked"
-            size="sm"
-            :model-value="allSelected"
-            aria-label="全选当前目录"
-            @update:model-value="toggleAll"
-          />
-          <span class="cnt">
-            {{ dirsInView.length }} 个文件夹<template v-if="fileCount"> · {{ fileCount }} 个文件</template>
-          </span>
-        </label>
+          <div class="toolbar" v-if="list?.entries?.length">
+        <span class="dir-count">
+          {{ visibleDirs.length }} 个文件夹<template v-if="visibleFileCount"> · {{ visibleFileCount }} 个文件</template>
+        </span>
 
         <div class="levels" role="note" aria-label="层级图例">
           <span class="lvchip lv-root" title="你添进来的文件夹，可以有多个"><i class="dot"></i>资料库</span>
           <span class="lvchip lv-category" title="分组文件夹，如「已发布」"><i class="dot"></i>分类</span>
           <span class="lvchip lv-song" title="一首歌一个文件夹"><i class="dot"></i>歌曲</span>
-          <span class="lvchip lv-sub" title="歌里的歌词、封面、分轨、工程"><i class="dot"></i>素材</span>
+          <span class="lvchip lv-sub" title="作品内的资产分组"><i class="dot"></i>资产组</span>
+          <span v-if="features.assetLibrary" class="lvchip lv-asset" title="不属于作品的独立资产"><i class="dot"></i>资产库</span>
         </div>
 
         <div class="filter">
           <UiSearchInput v-model="filter" size="sm" placeholder="筛选当前目录" />
         </div>
+
+        <UiButton
+          class="folders-edit"
+          size="sm"
+          :variant="editing ? 'primary' : 'default'"
+          :aria-pressed="editing"
+          :disabled="locked || (!visibleDirs.length && !editing)"
+          @click="toggleEdit"
+        >
+          <IconCheck v-if="editing" />
+          <IconPencilSimple v-else />
+          {{ editing ? '完成' : '编辑' }}
+        </UiButton>
       </div>
 
       <div class="notice lock-notice" v-if="locked">
         <IconLock />
         <span>
-          这个文件夹属于作品「<b>{{ songLock ? shortPath(songLock.path) : '' }}</b>」，里面的内容不能再单独标记。
+          这个文件夹属于{{ ownerLabel }}「<b>{{ ownerLock ? shortPath(ownerLock.path) : '' }}</b>」，里面的内容不能再单独标记。
         </span>
       </div>
 
@@ -124,9 +120,10 @@
             @click="onRowClick(e)"
           >
             <UiCheckbox
-              v-if="e.isDir && !locked"
+              v-if="editing && e.isDir && !locked"
               size="sm"
               :model-value="selected.has(e.path)"
+              :aria-label="`选择 ${e.name}`"
               @click.stop
               @update:model-value="(v) => toggleSel(e.path, v)"
             />
@@ -162,9 +159,9 @@
                 class="sug"
                 v-if="!locked && e.level === 'unmarked' && suggestionMap[e.path]"
                 :title="suggestionMap[e.path].reason"
-                @click.stop="markPath(e.path, suggestionMap[e.path].kind === 'song' ? 'song' : 'category')"
+                @click.stop="markPath(e.path, 'song')"
               >
-                疑似{{ suggestionMap[e.path].kind === 'song' ? '歌曲' : '分类' }}
+                疑似歌曲
               </span>
             </template>
 
@@ -245,7 +242,7 @@
         <div class="notice lock-notice" v-if="locked && !workHere">
           <IconLock />
           <span>
-            这个文件夹属于作品「<b>{{ songLock ? shortPath(songLock.path) : '' }}</b>」，里面的内容不能再单独标记。
+            这个文件夹属于{{ ownerLabel }}「<b>{{ ownerLock ? shortPath(ownerLock.path) : '' }}</b>」，里面的内容不能再单独标记。
           </span>
         </div>
 
@@ -288,6 +285,13 @@
           @copy="copyPath(detailFile.file.path)"
         />
 
+        <div v-else-if="assetHere" class="asset-root-panel">
+          <IconStack class="asset-root-ico" />
+          <b>资产库目录</b>
+          <span>这里的文件会作为独立资产索引，不会生成作品。</span>
+          <router-link to="/assets" class="link">打开资产库</router-link>
+        </div>
+
         <UiEmpty v-else class="detail-empty">
           <template #icon><IconMusicNotes class="ui-empty-ico" /></template>
           <b>作品详情页</b>
@@ -295,6 +299,20 @@
         </UiEmpty>
       </SplitterPanel>
     </SplitterGroup>
+    </div>
+
+    <div v-if="editing && !atLocal && !locked" class="batch-bar" role="toolbar" aria-label="批量编辑">
+      <UiCheckbox
+        size="sm"
+        :model-value="allSelected ? true : selCount ? 'indeterminate' : false"
+        :aria-label="allSelected ? '取消全选当前目录' : '全选当前目录'"
+        @update:model-value="toggleAll"
+      />
+      <span class="batch-dim">已选 <b>{{ selCount }}</b> / {{ visibleDirs.length }}</span>
+      <UiButton size="sm" variant="primary" :disabled="!selCount || scanning" @click="batchSet('song')">标为歌曲</UiButton>
+      <UiButton size="sm" :disabled="!selCount || scanning" @click="batchSet('sub')">标为资产组</UiButton>
+      <UiButton size="sm" :disabled="!selCount || scanning" @click="batchSet('unmarked')">取消标记</UiButton>
+      <UiButton size="sm" variant="ghost" :disabled="!selCount" @click="clearSel">清空选择</UiButton>
     </div>
 
     <PathPicker
@@ -319,9 +337,12 @@ import IconHome from '~icons/ph/house';
 import IconScan from '~icons/ph/arrows-clockwise';
 import IconWarn from '~icons/ph/warning-circle';
 import IconLock from '~icons/ph/lock-simple';
+import IconCheck from '~icons/ph/check';
+import IconPencilSimple from '~icons/ph/pencil-simple';
 import { useKeepScroll } from '../../composables/useKeepScroll';
 import IconPick from '~icons/ph/folder-open';
 import IconMusicNotes from '~icons/ph/music-notes';
+import IconStack from '~icons/ph/stack';
 import IconCopy from '~icons/ph/copy';
 import IconTrash from '~icons/ph/trash';
 import IconDotsThreeVertical from '~icons/ph/dots-three-vertical';
@@ -349,6 +370,7 @@ import {
   type ScanResult,
 } from '../../api';
 import { pushToast } from '../../stores/toast';
+import { features } from '../../features';
 import { fmtSize } from '../../utils';
 import { useBlockingStore } from '../../stores/blocking';
 import { trackScanProgress } from '../../composables/scanProgress';
@@ -365,6 +387,7 @@ const scanning = ref(false);
 const scanOpen = ref(false);
 const scanResult = ref<ScanResult | null>(null);
 const selected = reactive(new Set<string>());
+const editing = ref(false);
 const pickOpen = ref(false);
 /** 选目录对话框的用途：'root' = 添加资料库（留在本地），'browse' = 直接打开 */
 const pickMode = ref<'root' | 'browse'>('browse');
@@ -377,7 +400,8 @@ const LEVEL_LABEL: Record<string, string> = {
   root: '资料库',
   category: '分类',
   song: '歌曲',
-  sub: '素材',
+  sub: '资产组',
+  asset: '资产库',
   unmarked: '未标记',
 };
 
@@ -422,15 +446,14 @@ const crumbs = computed(() => {
   return out;
 });
 
-const dirsInView = computed(() => (list.value?.entries ?? []).filter((e) => e.isDir));
-
-const fileCount = computed(() => (list.value?.entries ?? []).filter((e) => !e.isDir).length);
-
 const visible = computed(() => {
   const kw = filter.value.trim().toLowerCase();
   const items = list.value?.entries ?? [];
   return kw ? items.filter((e) => e.name.toLowerCase().includes(kw)) : items;
 });
+
+const visibleDirs = computed(() => visible.value.filter((e) => e.isDir));
+const visibleFileCount = computed(() => visible.value.length - visibleDirs.value.length);
 
 /** 与 `.row` 的 height 保持一致；改行高时必须同时改这里，否则虚拟滚动会漂移 */
 const ROW_H = 46;
@@ -453,18 +476,21 @@ useEventListener(listView, 'scroll', () => containerProps.onScroll(), { passive:
 
 /** 切目录/改筛选回到顶部；同目录刷新（扫描/标记）保留滚动位置 */
 watch([current, filter], () => nextTick(() => scrollTo(0)));
+watch(filter, () => {
+  if (editing.value) clearSel();
+});
 
 const selCount = computed(() => selected.size);
 
 const allSelected = computed(() => {
-  const dirs = dirsInView.value;
+  const dirs = visibleDirs.value;
   if (!dirs.length) return false;
   return dirs.every((e) => selected.has(e.path));
 });
 
 const suggestionMap = computed<Record<string, HierarchySuggestion>>(() => {
   const map: Record<string, HierarchySuggestion> = {};
-  for (const s of info.value?.suggestions ?? []) map[s.path] = s;
+  for (const s of info.value?.suggestions ?? []) if (s.kind === 'song') map[s.path] = s;
   return map;
 });
 
@@ -484,18 +510,28 @@ const currentMark = computed(() => (info.value?.marks ?? []).find((m) => norm(m.
  * 当前目录若在某个「歌曲」标记之内（含本身），里面的内容就不能再标记：
  * 一整个文件夹就是一部作品，作品内部的层级不再参与曲库组织。
  */
-const songLock = computed(() => {
+/**
+ * 作品和资产库都是边界；内部不能再标记。
+ */
+const ownerLock = computed(() => {
   if (!current.value) return null;
-  return (info.value?.marks ?? []).find((m) => m.level === 'song' && isUnder(current.value, m.path)) ?? null;
+  return (
+    (info.value?.marks ?? []).find(
+      (m) => (m.level === 'song' || m.level === 'asset') && isUnder(current.value, m.path),
+    ) ?? null
+  );
 });
-
-const locked = computed(() => songLock.value !== null);
+const ownerLabel = computed(() => (ownerLock.value?.level === 'asset' ? '资产库' : '作品'));
+const locked = computed(() => ownerLock.value !== null);
 
 /** 当前目录本身就是一个分类目录 */
 const catHere = computed(() => currentMark.value?.level === 'category');
 
 /** 当前目录本身就是一部作品（「歌曲」标记） */
 const songHere = computed(() => currentMark.value?.level === 'song');
+
+/** 当前目录本身就是一个资产库 */
+const assetHere = computed(() => currentMark.value?.level === 'asset');
 
 /** 作品 id：目录是 song 且索引已生成时，用它渲染作品详情模板 */
 const workHere = computed(() => (songHere.value ? (list.value?.workId ?? null) : null));
@@ -558,6 +594,7 @@ async function loadList(path: string) {
 
 /** 空路径 = 回到「本地」视图；workIdHint 用于索引刚生成、list 还没带 workId 的情况 */
 async function go(path: string, workIdHint: number | null = null) {
+  editing.value = false;
   clearSel();
   filter.value = '';
   if (!path) {
@@ -578,6 +615,10 @@ async function go(path: string, workIdHint: number | null = null) {
 
 /** 目录进入；文件只切换右栏详情，不导航 */
 function onRowClick(entry: FsEntry) {
+  if (editing.value && entry.isDir && !locked.value) {
+    toggleSel(entry.path, !selected.has(entry.path));
+    return;
+  }
   if (entry.isDir) {
     go(entry.path, entry.workId).catch((e) => pushToast(errText(e), 'error'));
     return;
@@ -672,8 +713,11 @@ function entryMenu(entry: FsEntry): DropdownMenuItem[] {
       items.push(
         { label: '标为分类', onSelect: () => markPath(entry.path, 'category') },
         { label: '标为歌曲', onSelect: () => markPath(entry.path, 'song') },
-        { label: '标为素材', onSelect: () => markPath(entry.path, 'sub') },
+        { label: '标为资产组', onSelect: () => markPath(entry.path, 'sub') },
       );
+      if (features.assetLibrary) {
+        items.push({ label: '标为资产库', onSelect: () => markPath(entry.path, 'asset') });
+      }
     } else if (entry.level && entry.level !== 'unmarked') {
       items.push({ label: '取消标记', onSelect: () => unmark(entry.path) });
     }
@@ -824,6 +868,11 @@ async function adoptOrphan(path: string) {
   await afterChange();
 }
 
+function toggleEdit() {
+  editing.value = !editing.value;
+  clearSel();
+}
+
 function toggleSel(path: string, v: boolean | 'indeterminate') {
   if (v === true) selected.add(path);
   else selected.delete(path);
@@ -831,7 +880,7 @@ function toggleSel(path: string, v: boolean | 'indeterminate') {
 
 function toggleAll(v: boolean | 'indeterminate') {
   if (v === true) {
-    for (const e of dirsInView.value) selected.add(e.path);
+    for (const e of visibleDirs.value) selected.add(e.path);
   } else {
     selected.clear();
   }
@@ -973,6 +1022,30 @@ useKeepScroll(() => listView.value);
   flex: 1;
   margin: 0;
 }
+.asset-root-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 32px 20px;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+.asset-root-ico {
+  margin-bottom: 2px;
+  font-size: 34px;
+}
+.asset-root-panel b {
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.asset-root-panel span {
+  max-width: 32em;
+  line-height: 1.5;
+}
 .list-sa :deep(.sarea-view) {
   padding: 0;
 }
@@ -1088,16 +1161,11 @@ useKeepScroll(() => listView.value);
   flex-wrap: wrap;
   margin: 4px 2px 10px;
 }
-.allsel {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
+.dir-count {
   font-size: var(--fs-xs);
   color: var(--text-3);
-}
-.allsel .cnt {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .levels {
   display: flex;
@@ -1132,6 +1200,9 @@ useKeepScroll(() => listView.value);
   margin-left: auto;
   flex: none;
   width: 180px;
+}
+.folders-edit {
+  flex: none;
 }
 
 /* ---------- 列表 ---------- */
@@ -1218,6 +1289,9 @@ useKeepScroll(() => listView.value);
 }
 .lv-sub .dot {
   background: #8b5cf6;
+}
+.lv-asset .dot {
+  background: #f59e0b;
 }
 .sug {
   flex: none;
@@ -1381,63 +1455,4 @@ useKeepScroll(() => listView.value);
   width: 16px;
 }
 
-/* ---------- 批量条（深色毛玻璃胶囊） ---------- */
-.batch-bar {
-  position: fixed;
-  left: calc(50% + 110px);
-  transform: translateX(-50%);
-  z-index: var(--z-popover);
-  max-width: min(860px, calc(100vw - 40px));
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 9px 14px;
-  border-radius: 999px;
-  background: rgba(24, 27, 33, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38), 0 2px 8px rgba(0, 0, 0, 0.22);
-  backdrop-filter: blur(16px) saturate(1.5);
-  -webkit-backdrop-filter: blur(16px) saturate(1.5);
-  color: #fff;
-}
-.batch-bar .dim {
-  color: rgba(255, 255, 255, 0.86);
-}
-.batch-bar .sel-n {
-  color: #fff;
-}
-.batch-bar :deep(.ui-btn) {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.3);
-  color: #fff;
-}
-.batch-bar :deep(.ui-btn:hover:not(:disabled)) {
-  background: rgba(255, 255, 255, 0.3);
-  color: #fff;
-}
-.batch-bar :deep(.ui-btn--ghost) {
-  background: transparent;
-  border-color: rgba(255, 255, 255, 0.5);
-}
-.batch-bar :deep(.ui-btn--ghost:hover:not(:disabled)) {
-  background: rgba(255, 255, 255, 0.18);
-  color: #fff;
-}
-@media (max-width: 900px) {
-  .batch-bar {
-    left: 50%;
-  }
-}
-.folders-list-pane > .batch-bar {
-  position: static;
-  left: auto;
-  transform: none;
-  z-index: auto;
-  max-width: none;
-  margin: 0 0 10px;
-  padding: 8px 10px;
-  border-radius: var(--r-md);
-  box-shadow: none;
-}
 </style>

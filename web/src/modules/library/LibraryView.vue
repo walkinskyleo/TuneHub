@@ -3,15 +3,15 @@
     <!-- 不放标题：库的规模信息本身就是要看的东西，压成一行小字放在筛选行上方 -->
     <div class="stats lib-stats">
       <span>作品 <b>{{ stats.works }}</b></span>
-      <span>素材 <b>{{ stats.assets }}</b></span>
-      <span>音乐人 <b>{{ stats.artists }}</b></span>
+      <span>资产 <b>{{ stats.assets }}</b></span>
+      <span>艺人 <b>{{ stats.artists }}</b></span>
       <span>文本 <b>{{ stats.textAssets }}</b></span>
       <span v-if="stats.lastScan">上次扫描 {{ new Date(stats.lastScan).toLocaleString() }}</span>
     </div>
 
     <div class="toolbar">
-      <UiSearchInput v-model="q" size="sm" placeholder="搜索作品名 / 音乐人…" @update:model-value="onSearchInput" />
-      <UiSelect v-model="artist" :options="artistOptions" aria-label="音乐人" @update:model-value="onFilterChange" />
+      <UiSearchInput v-model="q" size="sm" placeholder="搜索作品名 / 艺人…" @update:model-value="onSearchInput" />
+      <UiSelect v-model="artist" :options="artistOptions" aria-label="艺人" title="按作品筛选" @update:model-value="onFilterChange" />
       <UiTagMenu v-model="tag" :categories="tagCategories" :tags="tags" @update:model-value="onFilterChange" />
       <UiSelect v-model="sort" :options="sortOptions" aria-label="排序" @select="onSortSelect">
         <template #default="{ option }">{{ option?.label }} {{ sortDir === 'asc' ? '↑' : '↓' }}</template>
@@ -19,6 +19,7 @@
       <TabsRoot v-model="status" @update:model-value="onFilterChange">
         <UiTabsList aria-label="分类筛选">
           <UiTabsTrigger value="all">全部</UiTabsTrigger>
+          <UiTabsTrigger value="__none__">未分类</UiTabsTrigger>
           <UiTabsTrigger v-for="s in statuses" :key="s" :value="s">{{ s }}</UiTabsTrigger>
         </UiTabsList>
       </TabsRoot>
@@ -93,8 +94,7 @@
               </div>
               <div class="info">
                 <div class="title">{{ w.title }}</div>
-                <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未分类' }}</div>
-                <div class="sub">{{ w.asset_count }} 个素材</div>
+                <div class="sub">{{ w.artist || '未署艺人' }}</div>
                 <div v-if="w.tags.length" class="tagrow">
                   <span v-for="t in w.tags.slice(0, 3)" :key="t.id" class="card-tag">{{ t.name }}</span>
                   <span v-if="w.tags.length > 3" class="card-tag card-tag--more">+{{ w.tags.length - 3 }}</span>
@@ -141,7 +141,7 @@
               <span v-if="item.data.tags.length > 3" class="card-tag card-tag--more">+{{ item.data.tags.length - 3 }}</span>
             </div>
           </div>
-          <div class="wcount">{{ item.data.asset_count }} 个素材</div>
+          <div class="wcount">{{ item.data.asset_count }} 个资产</div>
           <div class="wdur">{{ fmtDuration(item.data.total_duration) }}</div>
         </component>
       </div>
@@ -158,10 +158,14 @@
       <UiButton size="sm" variant="primary" :disabled="!selCount" @click="batchOpen = true">
         <IconTag />批量编辑标签
       </UiButton>
+      <UiButton size="sm" :disabled="!selCount" @click="artistBatchOpen = true">
+        <IconUser />批量设置艺人
+      </UiButton>
       <UiButton size="sm" variant="ghost" :disabled="!selCount" @click="clearSelection">清空选择</UiButton>
     </div>
 
     <BatchTagDialog v-model:open="batchOpen" :works="selectedWorks" @saved="onBatchSaved" />
+    <BatchArtistDialog v-model:open="artistBatchOpen" :works="selectedWorks" @saved="onBatchArtistSaved" />
   </section>
 </template>
 
@@ -176,13 +180,15 @@ import IconList from '~icons/ph/list-dashes';
 import IconCheck from '~icons/ph/check';
 import IconPencilSimple from '~icons/ph/pencil-simple';
 import IconTag from '~icons/ph/tag';
-import { api, type BatchTagsResult, type Stats, type Tag, type TagCategory, type WorkRow } from '../../api';
+import IconUser from '~icons/ph/user';
+import { api, type ArtistCount, type BatchTagsResult, type Stats, type Tag, type TagCategory, type WorkRow } from '../../api';
 import { PREF, readPref, writePref } from '../../storage';
 import { fmtDuration } from '../../utils';
 import { pushToast } from '../../stores/toast';
 import { libraryNav } from './nav';
 import { useKeepScroll } from '../../composables/useKeepScroll';
 import BatchTagDialog from './BatchTagDialog.vue';
+import BatchArtistDialog from './BatchArtistDialog.vue';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
@@ -206,9 +212,10 @@ function readView(): 'grid' | 'list' {
  */
 const MIN_CARD_W = 160;
 const GAP = 4;
-const INFO_H = 100;
+const INFO_H = 72;
 /** 列表行同样固定高度，间距为 0 */
 const ROW_H = 68;
+const PAGE_SIZE = 100;
 
 const statuses = ref<string[]>([]);
 const view = ref<'grid' | 'list'>(readView());
@@ -229,7 +236,7 @@ const sortOptions = [
   { value: 'updated', label: '最近更新' },
   { value: 'name', label: '名称' },
   { value: 'created', label: '创建时间' },
-  { value: 'assets', label: '素材数量' },
+  { value: 'assets', label: '资产数量' },
 ];
 /** 同一排序项再次点击时翻转方向；换项时回到该项的默认方向。 */
 const sortDir = ref<'asc' | 'desc'>('desc');
@@ -243,7 +250,10 @@ let lastSort = 'updated';
 const works = ref<WorkRow[]>([]);
 /** 首次数据是否已就位：未就位时不渲染「还没有作品」，避免空态先闪一下 */
 const loading = ref(true);
-const artists = ref<{ name: string; count: number }[]>([]);
+const loadingMore = ref(false);
+const total = ref(0);
+const offset = ref(0);
+const artists = ref<ArtistCount[]>([]);
 const tags = ref<Tag[]>([]);
 const tagCategories = ref<TagCategory[]>([]);
 const stats = ref<Stats>({ works: 0, assets: 0, artists: 0, textAssets: 0, lastScan: null });
@@ -252,6 +262,7 @@ const stats = ref<Stats>({ works: 0, assets: 0, artists: 0, textAssets: 0, lastS
 const editing = ref(false);
 const selected = ref<Set<number>>(new Set());
 const batchOpen = ref(false);
+const artistBatchOpen = ref(false);
 const selectedWorks = computed(() => works.value.filter((w) => selected.value.has(w.id)));
 const selCount = computed(() => selectedWorks.value.length);
 const allSelected = computed(
@@ -259,17 +270,24 @@ const allSelected = computed(
 );
 
 const artistOptions = computed(() => [
-  { value: 'all', label: '全部音乐人' },
-  ...artists.value.map((a) => ({ value: a.name, label: `${a.name} (${a.count})` })),
+  { value: 'all', label: '全部艺人' },
+  { value: '__none__', label: '未署艺人' },
+  ...artists.value
+    .filter((a) => a.workCount > 0)
+    .map((a) => ({ value: a.name, label: `${a.name} (${a.workCount})` })),
 ]);
 
-
-
 function artistQuery() {
-  return artist.value === 'all' ? '' : artist.value;
+  return artist.value === 'all' || artist.value === '__none__' ? '' : artist.value;
+}
+function artistMissing() {
+  return artist.value === '__none__' ? 1 : undefined;
 }
 function statusQuery() {
-  return status.value === 'all' ? '' : status.value;
+  return status.value === 'all' || status.value === '__none__' ? '' : status.value;
+}
+function statusMissing() {
+  return status.value === '__none__' ? 1 : undefined;
 }
 function tagQuery() {
   return tag.value.join(',');
@@ -366,36 +384,55 @@ useResizeObserver(scrollView, () => syncWidth());
 useEventListener(
   scrollView,
   'scroll',
-  () => (view.value === 'grid' ? gridContainer.onScroll() : rowsContainer.onScroll()),
+  () => {
+    if (view.value === 'grid') gridContainer.onScroll();
+    else rowsContainer.onScroll();
+    const el = scrollView.value;
+    if (!el || loading.value || loadingMore.value || works.value.length >= total.value) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 240) void load({ append: true });
+  },
   { passive: true },
 );
 
 /** 请求序号：只认最后一次发出的请求，避免慢请求盖掉新结果（打字/切筛选时常见） */
 let loadSeq = 0;
-async function load() {
+async function load(opts: { append?: boolean } = {}) {
   const seq = ++loadSeq;
+  if (opts.append) loadingMore.value = true;
+  else {
+    loading.value = true;
+    loadingMore.value = false;
+    offset.value = 0;
+  }
   try {
-    const items = (
-      await api.works({
-        q: q.value,
-        artist: artistQuery(),
-        status: statusQuery(),
-        tag: tagQuery() || undefined,
-        sort: sort.value,
-        dir: sortDir.value,
-      })
-    ).items;
+    const res = await api.works({
+      q: q.value,
+      artist: artistQuery(),
+      artistMissing: artistMissing(),
+      status: statusQuery(),
+      statusMissing: statusMissing(),
+      tag: tagQuery() || undefined,
+      sort: sort.value,
+      dir: sortDir.value,
+      limit: PAGE_SIZE,
+      offset: opts.append ? offset.value : 0,
+    });
     if (seq !== loadSeq) return;
-    works.value = items;
+    works.value = opts.append ? [...works.value, ...res.items] : res.items;
+    offset.value = (opts.append ? offset.value : 0) + res.items.length;
+    total.value = res.total;
     // 已经不在当前结果里的作品不再保留选中，避免对看不见的作品批量改标签
     if (editing.value) {
-      const ids = new Set(items.map((w) => w.id));
+      const ids = new Set(works.value.map((w) => w.id));
       selected.value = new Set([...selected.value].filter((id) => ids.has(id)));
     }
     // 详情页「上一个 / 下一个」按屏幕上的顺序走
-    libraryNav.ids = items.map((w) => w.id);
+    libraryNav.ids = works.value.map((w) => w.id);
   } finally {
-    if (seq === loadSeq) loading.value = false;
+    if (seq === loadSeq) {
+      loading.value = false;
+      loadingMore.value = false;
+    }
   }
 }
 
@@ -405,11 +442,30 @@ async function refreshTags() {
   tagCategories.value = t.categories;
 }
 
+/** 刷新筛选项/统计；失效的选中项回到「全部」，避免编辑后卡在空列表。 */
+async function refreshMeta() {
+  try {
+    const [a, s, opts] = await Promise.all([api.artists(), api.stats(), api.workOptions()]);
+    artists.value = a;
+    stats.value = s;
+    statuses.value = opts.statuses;
+    if (artist.value !== 'all' && artist.value !== '__none__' && !a.some((x) => x.name === artist.value && x.workCount > 0)) {
+      artist.value = 'all';
+    }
+    if (status.value !== 'all' && status.value !== '__none__' && !opts.statuses.includes(status.value)) {
+      status.value = 'all';
+    }
+  } catch {
+    /* 筛选项刷新失败不阻塞作品列表 */
+  }
+}
+
 function toggleEdit() {
   if (editing.value) {
     editing.value = false;
     clearSelection();
     batchOpen.value = false;
+    artistBatchOpen.value = false;
   } else {
     editing.value = true;
     clearSelection();
@@ -469,6 +525,17 @@ function onBatchSaved(res: BatchTagsResult) {
   void Promise.all([load(), refreshTags()]);
 }
 
+function onBatchArtistSaved(res: { updated: number; artist: string | null }) {
+  artistBatchOpen.value = false;
+  editing.value = false;
+  clearSelection();
+  pushToast(
+    res.artist ? `已将 ${res.updated} 个作品的艺人设为「${res.artist}」` : `已清空 ${res.updated} 个作品的艺人`,
+    'success',
+  );
+  void Promise.all([load(), refreshMeta()]);
+}
+
 /** 搜索框逐字输入：250ms 静默后才查，别让每个按键都打一次库 */
 const loadDebounced = useDebounceFn(load, 250);
 
@@ -496,23 +563,18 @@ watch(
     if (p !== '/') {
       editing.value = false;
       batchOpen.value = false;
+      artistBatchOpen.value = false;
       clearSelection();
     }
     if (p === '/' && prev !== '/') {
-      void load();
+      void refreshMeta().then(() => load());
       void refreshTags();
     }
   },
 );
 
 onMounted(async () => {
-  const [a, s, opts, t] = await Promise.all([api.artists(), api.stats(), api.workOptions(), api.tags()]);
-  artists.value = a;
-  stats.value = s;
-  tags.value = t.tags;
-  tagCategories.value = t.categories;
-  // 状态不再是内置枚举：标签只列「库里已经出现过的值」，由用户自己命名
-  statuses.value = opts.statuses;
+  await Promise.all([refreshMeta(), refreshTags()]);
   await load();
 });
 
@@ -637,7 +699,7 @@ useKeepScroll(() => scrollView.value);
 .info {
   flex: none;
   height: var(--lib-info-h);
-  padding: 6px 8px;
+  padding: 6px 8px 4px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -694,73 +756,6 @@ useKeepScroll(() => scrollView.value);
 }
 .card-tag--more {
   color: var(--text-3);
-}
-
-/* ---------- 批量操作条 ---------- */
-.batch-bar {
-  position: fixed;
-  left: calc(50% + 110px);
-  bottom: calc(78px + var(--sp-4));
-  z-index: var(--z-popover);
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-width: min(760px, calc(100vw - 32px));
-  padding: 8px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: var(--r-full);
-  background: rgba(24, 27, 33, 0.78);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
-  color: #fff;
-  backdrop-filter: blur(14px) saturate(1.1);
-  transform: translateX(-50%);
-}
-.batch-dim {
-  color: rgba(255, 255, 255, 0.82);
-  font-size: var(--fs-xs);
-  white-space: nowrap;
-}
-.batch-dim b {
-  color: #fff;
-}
-.batch-bar :deep(.ui-checkbox) {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.55);
-}
-.batch-bar :deep(.ui-checkbox[data-state='checked']),
-.batch-bar :deep(.ui-checkbox[data-state='indeterminate']) {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.batch-bar :deep(.ui-btn) {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.24);
-  color: #fff;
-}
-.batch-bar :deep(.ui-btn:hover:not(:disabled)) {
-  background: rgba(255, 255, 255, 0.26);
-  color: #fff;
-}
-.batch-bar :deep(.ui-btn--primary) {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.batch-bar :deep(.ui-btn--primary:hover:not(:disabled)) {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
-}
-.batch-bar :deep(.ui-btn:disabled) {
-  opacity: 0.45;
-}
-.batch-bar :deep(svg) {
-  font-size: 15px;
-}
-
-@media (max-width: 900px) {
-  .batch-bar {
-    left: 50%;
-  }
 }
 
 @media (max-width: 720px) {

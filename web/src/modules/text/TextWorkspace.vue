@@ -35,10 +35,14 @@
             <div class="tmeta">
               <div class="tname">{{ row.data.base_title || fileName(row.data) }}</div>
               <div class="tsub">{{ row.data.work_title || '未关联作品' }} · {{ roleLabel(row.data.role) }} · {{ fmtSize(row.data.size) }}</div>
+              <div v-if="row.data.tags?.length" class="ttags">
+                <span v-for="t in row.data.tags.slice(0, 4)" :key="t.id" class="ttag">{{ t.name }}</span>
+                <span v-if="row.data.tags.length > 4" class="ttag ttag--more">+{{ row.data.tags.length - 4 }}</span>
+              </div>
             </div>
           </div>
         </div>
-        <div class="empty" v-if="loaded && !list.length">没有文本素材，先扫描一次。</div>
+        <div class="empty" v-if="loaded && !list.length">没有文本资产，先扫描一次。</div>
       </ScrollArea>
     </div>
 
@@ -73,11 +77,15 @@ import { fileName, fmtSize, roleLabel } from '../../utils';
 import { useKeepScroll } from '../../composables/useKeepScroll';
 
 /** 行高必须与 styles.css 里 .text-item 的 height 一致，否则滚动会漂移。 */
-const ROW_H = 54;
+const ROW_H = 68;
 
 const route = useRoute();
 const q = ref('');
 const list = ref<TextListItem[]>([]);
+const total = ref(0);
+const offset = ref(0);
+const loading = ref(false);
+const loadingMore = ref(false);
 /** 首次列表是否已返回：未返回前不显示「没有文本素材」 */
 const loaded = ref(false);
 const selected = ref<Set<number>>(new Set());
@@ -99,26 +107,52 @@ watchEffect(() => {
   const el = itemsSa.value?.view;
   if (el && containerProps.ref.value !== el) containerProps.ref.value = el;
 });
-useEventListener(() => itemsSa.value?.view ?? null, 'scroll', () => containerProps.onScroll(), { passive: true });
+useEventListener(
+  () => itemsSa.value?.view ?? null,
+  'scroll',
+  () => {
+    containerProps.onScroll();
+    const el = itemsSa.value?.view;
+    if (!el || loading.value || loadingMore.value || list.value.length >= total.value) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 240) void load({ append: true });
+  },
+  { passive: true },
+);
 
 /** 请求序号：快速改关键词时，只让最后一次请求的结果落地 */
 let loadSeq = 0;
-async function load(opts: { preserve?: boolean } = {}) {
+async function load(opts: { preserve?: boolean; append?: boolean } = {}) {
   const seq = ++loadSeq;
-  const rows = await api.textList(q.value || undefined);
-  if (seq !== loadSeq) return;
-  list.value = rows;
-  loaded.value = true;
-  if (opts.preserve) {
-    // 后台刷新：保留仍然存在的勾选，不打断正在看的文本
-    const ids = new Set(rows.map((r) => r.id));
-    selected.value = new Set([...selected.value].filter((id) => ids.has(id)));
-    return;
+  if (opts.append) loadingMore.value = true;
+  else loading.value = true;
+  try {
+    const res = await api.textList(q.value || undefined, 100, opts.append ? offset.value : 0);
+    if (seq !== loadSeq) return;
+    if (opts.append) {
+      list.value = [...list.value, ...res.items];
+    } else {
+      list.value = res.items;
+      scrollTo(0);
+    }
+    offset.value = (opts.append ? offset.value : 0) + res.items.length;
+    total.value = res.total;
+    loaded.value = true;
+    if (opts.preserve) {
+      // 后台刷新：保留仍然存在的勾选，不打断正在看的文本
+      const ids = new Set(res.items.map((r) => r.id));
+      selected.value = new Set([...selected.value].filter((id) => ids.has(id)));
+      return;
+    }
+    if (opts.append) return;
+    // 换了一批结果，之前勾选的条目多半已不在列表里：勾选和对比一起清掉，避免拿旧 id 对比
+    selected.value = new Set();
+    compareItems.value = [];
+  } finally {
+    if (seq === loadSeq) {
+      loading.value = false;
+      loadingMore.value = false;
+    }
   }
-  // 换了一批结果，之前勾选的条目多半已不在列表里：勾选和对比一起清掉，避免拿旧 id 对比
-  selected.value = new Set();
-  compareItems.value = [];
-  scrollTo(0);
 }
 
 /** 逐字输入 250ms 防抖，避免每个按键都查一次文本表 */

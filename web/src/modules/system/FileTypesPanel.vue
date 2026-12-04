@@ -15,7 +15,7 @@
     <div v-if="!loading && list.unknown.length" class="unknown">
       <div class="uh">
         <IconWarn />
-        库里有 {{ list.unknown.length }} 个字典中不存在的扩展名，收录后即可参与分类与统计
+        库里有 {{ list.unknown.length }} 个字典中不存在的扩展名，收录后即可参与资产归类与统计
       </div>
       <ul class="ul">
         <li v-for="u in list.unknown" :key="u.ext">
@@ -106,7 +106,7 @@
     </ScrollArea>
 
     <UiHint>
-      只有「中文名」和「忽略」可以改；扩展名、角色、可播放、可编辑、MIME、图标名由系统字典维护，避免改坏分类或媒体类型。
+      只有「中文名」和「忽略」可以改；扩展名、角色、可播放、可编辑、MIME、图标名由系统字典维护，避免改坏资产类型或媒体类型。
       新扩展名在「未登记」里收录时选择角色并补中文名，收录后角色锁定；「忽略」= 扫描时跳过该扩展名（内置的缓存/预设类默认忽略）。把带文件的音频类型设为忽略会二次确认；改动即时保存，重新扫描后生效。
     </UiHint>
 

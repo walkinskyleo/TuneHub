@@ -13,6 +13,7 @@
               <router-link to="/" class="nav-item"><span class="nav-ico"><IconMusic /></span>作品库</router-link>
               <router-link to="/audio" class="nav-item"><span class="nav-ico"><IconWaveform /></span>音频库</router-link>
               <router-link to="/text" class="nav-item"><span class="nav-ico"><IconNotebook /></span>文本库</router-link>
+              <router-link v-if="features.assetLibrary" to="/assets" class="nav-item"><span class="nav-ico"><IconStack /></span>资产库</router-link>
               <router-link to="/folders" class="nav-item"><span class="nav-ico"><IconFolder /></span>文件夹</router-link>
               <UiDropdownMenu :items="toolItems" side="right" align="start" :side-offset="8">
                 <template #default="{ open }">
@@ -51,7 +52,7 @@
             </UiTooltip>
           </div>
           <div class="tb-search">
-            <UiSearchInput v-model="q" placeholder="搜索作品 / 音乐人 / 歌词 / 提示词…" @enter="goSearch" />
+            <UiSearchInput v-model="q" placeholder="搜索作品 / 艺人 / 歌词 / 提示词…" @enter="goSearch" />
           </div>
           <div class="tb-right">
             <UiTooltip :text="isDark ? '浅色模式' : '深色模式'">
@@ -137,6 +138,7 @@ import { TooltipProvider } from 'reka-ui';
 import IconMusic from '~icons/ph/music-notes';
 import IconWaveform from '~icons/ph/waveform';
 import IconFolder from '~icons/ph/folders';
+import IconStack from '~icons/ph/stack';
 import IconTasks from '~icons/ph/list-checks';
 import IconNotebook from '~icons/ph/notebook';
 import IconGear from '~icons/ph/gear-six';
@@ -159,6 +161,7 @@ import UiTooltip from './components/ui/UiTooltip.vue';
 import UiDropdownMenu from './components/ui/UiDropdownMenu/UiDropdownMenu.vue';
 import type { DropdownMenuItem } from './components/ui/UiDropdownMenu/types';
 import { isDesktop } from './desktop';
+import { features } from './features';
 import { theme, toggleTheme } from './theme';
 import { usePluginsStore } from './stores/plugins';
 import { libraryNav } from './modules/library/nav';
@@ -167,6 +170,14 @@ const router = useRouter();
 const route = useRoute();
 const plugins = usePluginsStore();
 const q = ref('');
+// 搜索结果页只保留顶栏搜索框；直接打开 /search?q=... 或前进后退时同步回顶栏。
+watch(
+  () => route.query.q,
+  (v) => {
+    if (typeof v === 'string') q.value = v;
+  },
+  { immediate: true },
+);
 const isDark = computed(() => theme.value === 'dark');
 const isPluginRoute = computed(() => route.path.startsWith('/plugin/'));
 const pluginNav = computed(() => plugins.items.filter((item) => item.enabled && item.uiUrl));

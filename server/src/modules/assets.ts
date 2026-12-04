@@ -9,7 +9,7 @@ export function registerAssets(app: FastifyInstance, store: Store) {
   function locate(id: number, reply: FastifyReply): AssetRow | null {
     const a = store.getAsset(id);
     if (!a) {
-      reply.code(404).send({ error: '素材不存在（可能已被删除，重新扫描一下）' });
+      reply.code(404).send({ error: '资产不存在（可能已被删除，重新扫描一下）' });
       return null;
     }
     if (!existsSync(a.path)) {
@@ -20,6 +20,60 @@ export function registerAssets(app: FastifyInstance, store: Store) {
   }
 
   const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+  /** 资产库列表：默认所有资产；source=asset/work 只看独立资产/作品内资产。 */
+  app.get('/api/assets', async (req) => {
+    const q = req.query as Record<string, string | string[] | undefined>;
+    const text = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+    const sourceRaw = text(q.source);
+    const source: 'all' | 'asset' | 'work' =
+      sourceRaw === 'asset' || sourceRaw === 'work' ? sourceRaw : 'all';
+    const role = text(q.role)?.trim() || undefined;
+    const root = text(q.root)?.trim() || undefined;
+    const rawTags = q.tag === undefined ? [] : Array.isArray(q.tag) ? q.tag : [q.tag];
+    const tagIds = [
+      ...new Set(
+        rawTags
+          .flatMap((v) => String(v).split(','))
+          .map((v) => Number(v))
+          .filter((v) => Number.isInteger(v) && v > 0),
+      ),
+    ];
+    const limit = Math.min(Math.max(parseInt(String(q.limit ?? '100'), 10) || 100, 1), 2000);
+    const offset = Math.max(parseInt(String(q.offset ?? '0'), 10) || 0, 0);
+    const filter = {
+      q: text(q.q)?.trim() || undefined,
+      role,
+      source,
+      root,
+      tagIds,
+      limit,
+      offset,
+    };
+    return {
+      total: store.countAssets(filter),
+      items: store.listAssets(filter),
+      roots: store.listAssetRoots(),
+    };
+  });
+
+  /** 整体替换某个资产的标签；资产按 path 定位，重扫后 id 变化也不影响。 */
+  app.put('/api/assets/tags', async (req, reply) => {
+    const body = (req.body ?? {}) as { path?: unknown; tagIds?: unknown };
+    const path = typeof body.path === 'string' ? body.path.trim() : '';
+    if (!path) return reply.code(400).send({ error: 'path 必填' });
+    if (!Array.isArray(body.tagIds) || body.tagIds.some((v) => !Number.isInteger(v) || (v as number) <= 0)) {
+      return reply.code(400).send({ error: 'tagIds 必须是正整数数组' });
+    }
+    try {
+      const tags = store.setAssetTags(path, body.tagIds as number[]);
+      if (!tags) return reply.code(404).send({ error: '资产不存在（可能已被删除，重新扫描一下）' });
+      return { ok: true, tags };
+    } catch (e) {
+      if (e instanceof Error && e.message === 'tag not found') return reply.code(400).send({ error: '标签不存在' });
+      throw e;
+    }
+  });
 
   /** 播放器队列启动重解析：asset id 会随重扫变化，按 path/旧 id 找回当前行。 */
   app.post('/api/assets/resolve', async (req, reply) => {

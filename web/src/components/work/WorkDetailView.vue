@@ -38,13 +38,12 @@
         <div class="kicker">
           <UiBadge v-if="work.status" tone="accent" pill>{{ work.status }}</UiBadge>
           <UiBadge v-else pill plain>未分类</UiBadge>
-          <UiBadge v-if="work.platform" pill plain>{{ work.platform }}</UiBadge>
         </div>
         <h1 class="hero-title">{{ work.title }}</h1>
         <p class="hero-artist">{{ work.artist || '未署艺人' }}</p>
 
         <div class="hero-stats">
-          <span class="stat"><IconStack />{{ work.asset_count }} 个素材</span>
+          <span class="stat"><IconStack />{{ work.asset_count }} 个资产</span>
           <span v-if="audioAssets.length" class="stat"><IconWaveform />{{ audioAssets.length }} 首音频</span>
           <span v-if="work.total_duration" class="stat"><IconClock />{{ fmtDuration(work.total_duration) }}</span>
           <span v-if="totalSize" class="stat"><IconHardDrives />{{ fmtSize(totalSize) }}</span>
@@ -102,7 +101,7 @@
     <form v-if="editing" class="edit-panel" @submit.prevent="save">
       <div class="edit-head">
         <h2 class="edit-title">编辑信息</h2>
-        <p class="edit-hint">留空＝未填；改过的字段重新扫描不会被覆盖。</p>
+        <p class="edit-hint">留空＝未填；分类留空会恢复文件夹分类；改过的字段重新扫描不会被覆盖。</p>
       </div>
       <div class="edit-grid">
         <label class="field">
@@ -111,25 +110,29 @@
         </label>
         <label class="field">
           <span class="field-label">艺人</span>
-          <UiInput v-model="form.artist" list="opt-artists" placeholder="留空表示未填" />
-          <datalist id="opt-artists">
-            <option v-for="v in options.artists" :key="v" :value="v" />
-          </datalist>
+          <UiInputMenu
+            v-model="form.artist"
+            :options="options.artists"
+            :maxlength="200"
+            placeholder="留空表示未填"
+            aria-label="艺人"
+          />
+          <span class="field-hint">
+            新名字会自动加入；可在
+            <router-link to="/settings/artists" class="link">设置 → 艺人</router-link>
+            管理
+          </span>
         </label>
         <label class="field">
           <span class="field-label">分类</span>
-          <UiInput v-model="form.status" list="opt-statuses" placeholder="已发布 / demo / 待混音…" />
-          <datalist id="opt-statuses">
-            <option v-for="v in options.statuses" :key="v" :value="v" />
-          </datalist>
-          <span class="field-hint">默认取自所在文件夹的分类标签</span>
-        </label>
-        <label class="field">
-          <span class="field-label">平台</span>
-          <UiInput v-model="form.platform" list="opt-platforms" placeholder="网易云 / 汽水 / 抖音…" />
-          <datalist id="opt-platforms">
-            <option v-for="v in options.platforms" :key="v" :value="v" />
-          </datalist>
+          <UiInputMenu
+            v-model="form.status"
+            :options="options.statuses"
+            :maxlength="200"
+            placeholder="已发布 / demo / 待混音…"
+            aria-label="分类"
+          />
+          <span class="field-hint">默认取自所在文件夹分类；手填后覆盖，留空恢复</span>
         </label>
       </div>
       <p class="err" v-if="saveError">{{ saveError }}</p>
@@ -142,9 +145,10 @@
     <!-- 素材：一张卡里按角色分组，顶部按类型筛选 -->
     <section class="assets" aria-labelledby="assets-title">
       <header class="assets-head">
-        <h2 id="assets-title" class="assets-title">素材 <span class="assets-n">{{ work.asset_count }}</span></h2>
+        <h2 id="assets-title" class="assets-title">资产 <span class="assets-n">{{ work.asset_count }}</span></h2>
+        <span class="assets-tag-hint">作品标签自动继承；行内可加资产标签</span>
         <TabsRoot v-if="groups.length > 1" v-model="roleFilter" class="assets-tabs">
-          <UiTabsList aria-label="按类型筛选素材">
+          <UiTabsList aria-label="按类型筛选资产">
             <UiTabsTrigger value="all">全部</UiTabsTrigger>
             <UiTabsTrigger v-for="g in groups" :key="g.role" :value="g.role">
               {{ roleLabel(g.role) }}<span class="tab-n">{{ g.items.length }}</span>
@@ -155,7 +159,7 @@
 
       <div v-if="!work.assets.length" class="assets-empty">
         <IconFolderOpen class="assets-empty-ico" />
-        <p class="assets-empty-t">这个作品目录里还没有索引到素材</p>
+        <p class="assets-empty-t">这个作品目录里还没有索引到资产</p>
         <UiButton size="sm" variant="ghost" :disabled="scanning" @click="rescanWork">重扫本作品</UiButton>
       </div>
 
@@ -235,6 +239,14 @@
                   <span v-if="a.version_tag" class="chip chip--soft">{{ a.version_tag }}</span>
                 </div>
                 <div v-if="rowSub(a)" class="row-sub" :title="rowSub(a)">{{ rowSub(a) }}</div>
+                <AssetTagEditor
+                  class="row-tags"
+                  :path="a.path"
+                  :tags="a.tags ?? []"
+                  :categories="tagData.categories"
+                  :options="tagData.tags"
+                  @updated="(tags) => onAssetTagsUpdated(a, tags)"
+                />
               </div>
 
               <span v-if="a.role === 'audio' && a.duration" class="row-dur">{{ fmtDuration(a.duration) }}</span>
@@ -327,14 +339,16 @@
 <script setup lang="ts">
 import { computed, onDeactivated, onMounted, reactive, ref, watch, type Component } from 'vue';
 import { TabsRoot } from 'reka-ui';
-import { api, type AssetRow, type TagRef, type WorkOptions, type WorkPatch, type WorkRow } from '../../api';
+import { api, type AssetRow, type TagRef, type TagsData, type WorkOptions, type WorkPatch, type WorkRow } from '../../api';
 import { usePlayerStore } from '../../stores/player';
 import { pushToast } from '../../stores/toast';
 import { appBus } from '../../core/events';
+import AssetTagEditor from '../asset/AssetTagEditor.vue';
 import UiBadge from '../ui/UiBadge.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiIconButton from '../ui/UiIconButton.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiInputMenu from '../ui/UiInputMenu.vue';
 import UiTabsList from '../ui/UiTabsList.vue';
 import UiTabsTrigger from '../ui/UiTabsTrigger.vue';
 import WorkTagEditor from './WorkTagEditor.vue';
@@ -371,6 +385,7 @@ const player = usePlayerStore();
 const props = defineProps<{ workId: number; embedded?: boolean }>();
 
 const work = ref<(WorkRow & { assets: AssetRow[] }) | null>(null);
+const tagData = ref<TagsData>({ categories: [], tags: [] });
 const loading = ref(false);
 const scanning = ref(false);
 const error = ref('');
@@ -458,15 +473,27 @@ async function rescanWork() {
   }
 }
 
-/* ---------- 编辑：艺人 / 分类 / 平台 / 标题 ---------- */
+/* ---------- 编辑：艺人 / 分类 / 标题 ---------- */
 const editing = ref(false);
 const saving = ref(false);
 const saveError = ref('');
-const options = ref<WorkOptions>({ artists: [], statuses: [], platforms: [] });
-const form = reactive({ title: '', artist: '', status: '', platform: '' });
+const options = ref<WorkOptions>({ artists: [], statuses: [] });
+const form = reactive({ title: '', artist: '', status: '' });
 
 function onTagsUpdated(tags: TagRef[]) {
   if (work.value) work.value = { ...work.value, tags };
+}
+
+function onAssetTagsUpdated(a: AssetRow, tags: TagRef[]) {
+  a.tags = tags;
+}
+
+async function loadAssetTagData() {
+  try {
+    tagData.value = await api.tags();
+  } catch {
+    /* 标签数据失败不影响素材列表 */
+  }
 }
 
 function fillForm() {
@@ -474,7 +501,6 @@ function fillForm() {
   form.title = w?.title ?? '';
   form.artist = w?.artist ?? '';
   form.status = w?.status ?? '';
-  form.platform = w?.platform ?? '';
 }
 
 function toggleEdit() {
@@ -497,7 +523,6 @@ async function save() {
       title: form.title.trim(),
       artist: form.artist.trim() || null,
       status: form.status.trim() || null,
-      platform: form.platform.trim() || null,
     };
     const res = await api.updateWork(w.id, patch);
     work.value = { ...res.work, assets: w.assets };
@@ -775,6 +800,7 @@ function addToList(a: AssetRow) {
 
 onMounted(async () => {
   await loadWork();
+  void loadAssetTagData();
   try {
     const ext = await api.extTypes();
     const map: Record<string, number> = {};
@@ -958,7 +984,7 @@ button.cover:focus-visible .cover-edit { opacity: 1; }
   align-items: center;
   gap: 6px;
 }
-/* 分类 / 平台是自由文本，太长时换行而不是把信息区撑破 */
+/* 分类是自由文本，太长时换行而不是把信息区撑破 */
 .kicker .ui-badge {
   max-width: 100%;
   white-space: normal;
@@ -1162,6 +1188,10 @@ button.cover:focus-visible .cover-edit { opacity: 1; }
   font-size: var(--fs-md);
   font-weight: var(--fw-bold);
 }
+.assets-tag-hint {
+  color: var(--text-3);
+  font-size: 11px;
+}
 .assets-n {
   color: var(--text-3);
   font-size: var(--fs-xs);
@@ -1189,7 +1219,6 @@ button.cover:focus-visible .cover-edit { opacity: 1; }
   flex-direction: column;
 }
 .sec { padding: 14px 16px; }
-.sec + .sec { border-top: 1px solid var(--border); }
 .sec-head {
   display: flex;
   align-items: center;
@@ -1398,6 +1427,9 @@ button.cover:focus-visible .cover-edit { opacity: 1; }
   line-height: 1.45;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.row-tags {
+  margin-top: 3px;
 }
 .row-dur {
   min-width: 38px;

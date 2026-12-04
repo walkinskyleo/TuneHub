@@ -49,6 +49,17 @@ export function innermostSongAncestor(filePath: string, levels: Record<string, F
   return null;
 }
 
+function innermostAssetRootAncestor(filePath: string, levels: Record<string, FolderLevel>): string | null {
+  let p = filePath;
+  for (;;) {
+    if (levels[p] === 'asset') return p;
+    const parent = dirname(p);
+    if (parent === p) break;
+    p = parent;
+  }
+  return null;
+}
+
 function statusOfCategory(dir: string): string | null {
   const level = dir.split(sep).pop() ?? '';
   return level ? stripOrderPrefix(level) : null;
@@ -74,6 +85,10 @@ export function createIndexWatcher(options: WatcherOptions): WatcherHandle {
         return `work:${s.folderPath}`;
       case 'remove-work':
         return `remove:${s.folderPath}`;
+      case 'asset-root':
+        return `asset:${s.root}`;
+      case 'remove-asset-root':
+        return `remove-asset:${s.root}`;
     }
   };
 
@@ -136,6 +151,15 @@ export function createIndexWatcher(options: WatcherOptions): WatcherHandle {
 
   const classify = (fullPath: string): void => {
     const lv = levels();
+    if (lv[fullPath] === 'asset') {
+      push({ kind: 'asset-root', root: fullPath });
+      return;
+    }
+    const assetRoot = innermostAssetRootAncestor(fullPath, lv);
+    if (assetRoot) {
+      push({ kind: 'asset-root', root: assetRoot });
+      return;
+    }
     if (lv[fullPath] === 'song') {
       push({ kind: 'work', folderPath: fullPath });
       return;
@@ -145,7 +169,7 @@ export function createIndexWatcher(options: WatcherOptions): WatcherHandle {
       push({ kind: 'work', folderPath: work });
       return;
     }
-    // 文件直接位于 category/root 下且没有 song 标记：严格模式下不索引，忽略
+    // 文件直接位于 category/root 下且没有 song/asset 标记：严格模式下不索引，忽略
   };
 
   const handleEvent = async (fullPath: string, eventType: string): Promise<void> => {
@@ -165,6 +189,11 @@ export function createIndexWatcher(options: WatcherOptions): WatcherHandle {
         unwatchUnder(fullPath);
         return;
       }
+      if (lv[fullPath] === 'asset') {
+        push({ kind: 'remove-asset-root', root: fullPath });
+        unwatchUnder(fullPath);
+        return;
+      }
       if (lv[fullPath] === 'category' || lv[fullPath] === 'root') {
         push({ kind: 'tree', dir: fullPath, status: lv[fullPath] === 'category' ? statusOfCategory(fullPath) : null });
         unwatchUnder(fullPath);
@@ -179,6 +208,9 @@ export function createIndexWatcher(options: WatcherOptions): WatcherHandle {
         // 目录新增：标记过的目录整棵树入队，未标记的不展开
         if (lv[fullPath] === 'song') {
           push({ kind: 'work', folderPath: fullPath });
+          await watchTree(fullPath);
+        } else if (lv[fullPath] === 'asset') {
+          push({ kind: 'asset-root', root: fullPath });
           await watchTree(fullPath);
         } else if (lv[fullPath] === 'category' || lv[fullPath] === 'root') {
           push({ kind: 'tree', dir: fullPath, status: lv[fullPath] === 'category' ? statusOfCategory(fullPath) : null });

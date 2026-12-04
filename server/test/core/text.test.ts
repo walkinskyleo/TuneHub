@@ -38,6 +38,9 @@ test('文本：getAssetText 返回完整素材字段与正文', async () => {
     assert.equal(row.role, 'lyric');
     assert.equal(row.text_content, '第一行\n第二行');
     assert.equal(row.work_title, '文本作品');
+    assert.equal(store.countTextAssets(), 1);
+    assert.equal(store.listTextAssets(undefined, 1, 0).length, 1);
+    assert.equal(store.listTextAssets(undefined, 1, 1).length, 0);
   } finally {
     store.db.close();
     await rmTemp(root);

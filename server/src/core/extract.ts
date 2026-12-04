@@ -169,6 +169,9 @@ async function walk(ctx: WalkCtx, dir: string, cat: string | null, isRoot: boole
   ctx.dirs++;
   const level = ctx.levels[dir] ?? (isRoot ? 'root' : 'unmarked');
 
+  // 资产库是独立资产的边界，不属于作品发现；由 discoverAssetRoots 单独处理。
+  if (level === 'asset' && !isRoot) return;
+
   if (level === 'song' && !isRoot) {
     // 作品边界：拥有本目录（含未标记子目录）的文件，但不再把内层作品并进来。
     ctx.works.push({ dir, status: cat });
@@ -447,4 +450,97 @@ export interface BuildTreeIndexInput {
 export async function buildTreeIndex(input: BuildTreeIndexInput): Promise<BuildIndexResult> {
   const discovery = await discoverUnder(input.dir, input.status, input.levels, input.types);
   return await assemble(discovery, input.types, input.cache, input.reparseAudio, input.levels);
+}
+
+/* ------------------------------------------------------------------ *
+ * 资产库：不属于作品的独立资产
+ * ------------------------------------------------------------------ */
+
+export interface AssetRootSnapshot {
+  root: string;
+  files: FileSnapshot[];
+}
+
+export interface AssetRootBuildInput {
+  roots: string[];
+  levels: Record<string, FolderLevel>;
+  types?: Map<string, ExtType>;
+  cache?: MetaCache;
+  reparseAudio?: boolean;
+}
+
+export interface AssetRootBuildResult {
+  roots: AssetRootSnapshot[];
+  errors: { path: string; message: string }[];
+}
+
+/** 找出所有「资产库」目录；资产库内部不再向下找嵌套资产库。 */
+export async function discoverAssetRoots(
+  roots: string[],
+  levelsIn: Record<string, FolderLevel>,
+): Promise<{ roots: string[]; errors: { path: string; message: string }[] }> {
+  const levels = { ...levelsIn };
+  for (const root of roots) levels[root] = 'root';
+  const out: string[] = [];
+  const errors: { path: string; message: string }[] = [];
+  const walk = async (dir: string, isRoot: boolean): Promise<void> => {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch (e) {
+      errors.push({ path: dir, message: (e as Error).message });
+      return;
+    }
+    const level = levels[dir] ?? (isRoot ? 'root' : 'unmarked');
+    if (level === 'asset') {
+      out.push(dir);
+      return;
+    }
+    if (level === 'song') return;
+    const childDirs = entries
+      .filter((e) => e.isDirectory() && !SKIP_DIRS.has(e.name.toLowerCase()))
+      .map((e) => join(dir, e.name));
+    await mapLimit(childDirs, DIR_CONCURRENCY, async (d) => walk(d, false));
+  };
+  for (const root of roots) await walk(root, true);
+  out.sort((a, b) => a.localeCompare(b));
+  return { roots: [...new Set(out)], errors };
+}
+
+/** 读取一个资产库目录下的文件；复用作品抽取的文件分类/元数据规则，但不创建作品。 */
+export async function extractAssetRoot(
+  root: string,
+  types: Map<string, ExtType> | undefined,
+  levels: Record<string, FolderLevel>,
+): Promise<AssetRootSnapshot> {
+  const work = await extractWork(root, null, types, levels);
+  return { root, files: work.files };
+}
+
+/** 构建资产库快照；音频元数据和文本正文与作品共用缓存。 */
+export async function buildAssetRoots(input: AssetRootBuildInput): Promise<AssetRootBuildResult> {
+  const discovered = await discoverAssetRoots(input.roots, input.levels);
+  const roots: AssetRootSnapshot[] = [];
+  const errors = [...discovered.errors];
+  await mapLimit(discovered.roots, WORK_CONCURRENCY, async (root) => {
+    try {
+      roots.push(await extractAssetRoot(root, input.types, input.levels));
+    } catch (e) {
+      errors.push({ path: root, message: (e as Error).message });
+    }
+  });
+  roots.sort((a, b) => a.root.localeCompare(b.root));
+
+  // enrichWorks 接收作品快照；这里借用同一套音频/文本补全逻辑，结果只取 files。
+  const wrappers: WorkSnapshot[] = roots.map((r) => ({
+    folderPath: r.root,
+    workKey: r.root,
+    title: basename(r.root),
+    status: null,
+    files: r.files,
+  }));
+  await enrichWorks(wrappers, input.cache ?? new Map<string, MetaCacheEntry>(), {
+    reparseAudio: input.reparseAudio,
+  });
+  return { roots, errors };
 }

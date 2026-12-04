@@ -111,7 +111,7 @@ const groups = computed(() => {
     tags: byCategory.get(c.id) ?? [],
   }));
   const uncategorized = byCategory.get(0) ?? [];
-  if (uncategorized.length) list.push({ id: 0, name: '未分类', tags: uncategorized });
+  if (uncategorized.length) list.push({ id: 0, name: '未分组', tags: uncategorized });
   return list.filter((g) => g.tags.length);
 });
 

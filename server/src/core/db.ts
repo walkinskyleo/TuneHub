@@ -21,13 +21,18 @@ export interface WorkTag {
   categoryId: number | null;
 }
 
+export interface ArtistRow {
+  id: number;
+  name: string;
+  created_at: string | null;
+}
+
 /** 作品行：对外的 `title/status/folder_path` 是派生值与用户覆盖值的合并结果。 */
 export interface WorkRow {
   id: number;
   artist: string | null;
   title: string;
   status: string | null;
-  platform: string | null;
   work_key: string;
   folder_path: string;
   asset_count: number;
@@ -46,7 +51,7 @@ export interface TagCategory {
   name: string;
   tone: TagTone;
   sort: number;
-  /** 该分类下的标签数量 */
+  /** 该标签分组下的标签数量 */
   count: number;
 }
 
@@ -56,6 +61,8 @@ export interface Tag {
   categoryId: number | null;
   /** 使用该标签的作品数量 */
   count: number;
+  /** 使用该标签的资产数量（按路径） */
+  assetCount: number;
 }
 
 export interface TagsData {
@@ -64,13 +71,14 @@ export interface TagsData {
 }
 
 /** PATCH /api/works/:id 允许改的字段。 */
-export const EDITABLE_WORK_FIELDS = ['title', 'artist', 'status', 'platform'] as const;
+export const EDITABLE_WORK_FIELDS = ['title', 'artist', 'status'] as const;
 export type EditableWorkField = (typeof EDITABLE_WORK_FIELDS)[number];
 export type WorkPatch = Partial<Record<EditableWorkField, string | null>>;
 
 export interface AssetRow {
   id: number;
   work_id: number;
+  asset_root: string | null;
   path: string;
   rel_path: string;
   ext: string;
@@ -88,6 +96,8 @@ export interface AssetRow {
   codec: string | null;
   channels: number | null;
   text_content: string | null;
+  /** 仅有资产标签时由读取层补齐 */
+  tags?: WorkTag[];
 }
 
 /** 播放器队列重解析结果：当前 asset + 作品上下文。 */
@@ -97,8 +107,8 @@ export interface ResolvedAsset {
   rel_path: string | null;
   base_title: string | null;
   duration: number | null;
-  work_id: number;
-  work_title: string;
+  work_id: number | null;
+  work_title: string | null;
   artist: string | null;
   cover_asset_id: number | null;
 }
@@ -124,24 +134,63 @@ export interface TextListItem {
   work_id: number | null;
   text_len: number;
   work_title: string | null;
+  tags?: WorkTag[];
 }
 
 export type AudioSort = 'updated' | 'name' | 'duration' | 'size';
 
+/** 资产库列表项：独立资产与作品内资产共用同一条读取路径。 */
+export interface AssetListItem {
+  id: number;
+  work_id: number | null;
+  asset_root: string | null;
+  source: 'work' | 'asset';
+  path: string;
+  rel_path: string | null;
+  ext: string | null;
+  role: string | null;
+  stem: number;
+  master: number;
+  version_tag: string | null;
+  base_title: string | null;
+  size: number | null;
+  mtime: number | null;
+  duration: number | null;
+  work_title: string | null;
+  artist: string | null;
+  cover_asset_id: number | null;
+  tags: WorkTag[];
+}
+
+export interface AssetFilter {
+  q?: string;
+  role?: string;
+  source?: 'all' | 'work' | 'asset';
+  root?: string;
+  tagIds?: number[];
+  limit?: number;
+  offset?: number;
+}
+
 export interface AudioFilter {
   q?: string;
   artist?: string;
+  artistMissing?: boolean;
+  status?: string;
+  statusMissing?: boolean;
   tag?: number;
   tags?: number[];
   sort?: AudioSort;
   dir?: SortDir;
   limit?: number;
+  offset?: number;
 }
 
-/** 音频库列表项：音频字段 + 所属作品上下文 + 作品标签。 */
+/** 音频库列表项：音频字段 + 所属作品上下文 + 作品标签 / 资产标签。 */
 export interface AudioListItem {
   id: number;
-  work_id: number;
+  work_id: number | null;
+  asset_root: string | null;
   path: string;
   rel_path: string | null;
   ext: string | null;
@@ -158,12 +207,12 @@ export interface AudioListItem {
   duration: number | null;
   codec: string | null;
   channels: number | null;
-  work_title: string;
+  work_title: string | null;
   artist: string | null;
   cover_asset_id: number | null;
   work_status: string | null;
-  platform: string | null;
   tags: WorkTag[];
+  assetTags: WorkTag[];
 }
 
 export interface AudioStats {
@@ -184,7 +233,6 @@ const WORK_COLS = `
   id, artist,
   COALESCE(manual_title, title) AS title,
   COALESCE(manual_status, derived_status) AS status,
-  platform,
   work_key,
   work_key AS folder_path,
   asset_count, cover_asset_id, total_duration, updated_at, created_at`;
@@ -197,6 +245,7 @@ export class Store {
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('synchronous = NORMAL');
     this.migrate();
+    this.seedArtists();
     this.seedTags();
   }
 
@@ -247,6 +296,31 @@ export class Store {
     );
   }
 
+  /** 把作品上的艺人补进注册表，并把大小写/空白归一到同一名称。 */
+  private seedArtists(): void {
+    const rows = this.db
+      .prepare(
+        `SELECT TRIM(artist) name FROM works
+          WHERE artist IS NOT NULL AND TRIM(artist) <> ''
+          GROUP BY TRIM(artist) COLLATE NOCASE`,
+      )
+      .all() as { name: string }[];
+    if (!rows.length) return;
+    const tx = this.db.transaction(() => {
+      const ins = this.db.prepare(
+        "INSERT OR IGNORE INTO artists(name, created_at) VALUES(?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+      );
+      for (const r of rows) ins.run(r.name);
+      this.db
+        .prepare(
+          `UPDATE works SET artist = (SELECT a.name FROM artists a WHERE a.name = TRIM(works.artist) COLLATE NOCASE)
+            WHERE artist IS NOT NULL AND TRIM(artist) <> ''`,
+        )
+        .run();
+    });
+    tx();
+  }
+
   // ---- meta ----
   setMeta(key: string, value: string): void {
     this.db.prepare('INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
@@ -293,8 +367,9 @@ export class Store {
     filter: {
       q?: string;
       artist?: string;
+      artistMissing?: boolean;
       status?: string;
-      platform?: string;
+      statusMissing?: boolean;
       tag?: number;
       tags?: number[];
       sort?: WorksSort;
@@ -309,17 +384,17 @@ export class Store {
       where.push("(COALESCE(manual_title, title) LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')");
       args.push(likeArg(filter.q), likeArg(filter.q));
     }
-    if (filter.artist) {
+    if (filter.artistMissing) {
+      where.push("(artist IS NULL OR artist = '')");
+    } else if (filter.artist) {
       where.push('artist = ?');
       args.push(filter.artist);
     }
-    if (filter.status) {
+    if (filter.statusMissing) {
+      where.push("(COALESCE(manual_status, derived_status) IS NULL OR COALESCE(manual_status, derived_status) = '')");
+    } else if (filter.status) {
       where.push('COALESCE(manual_status, derived_status) = ?');
       args.push(filter.status);
-    }
-    if (filter.platform) {
-      where.push('platform = ?');
-      args.push(filter.platform);
     }
     // 多选标签取交集：作品必须同时带上所有选中标签
     const tagIds = filter.tags?.length ? filter.tags : filter.tag ? [filter.tag] : [];
@@ -344,7 +419,15 @@ export class Store {
   }
 
   countWorks(
-    filter: { q?: string; artist?: string; status?: string; platform?: string; tag?: number; tags?: number[] } = {},
+    filter: {
+      q?: string;
+      artist?: string;
+      artistMissing?: boolean;
+      status?: string;
+      statusMissing?: boolean;
+      tag?: number;
+      tags?: number[];
+    } = {},
   ): number {
     const where: string[] = [];
     const args: (string | number)[] = [];
@@ -352,17 +435,17 @@ export class Store {
       where.push("(COALESCE(manual_title, title) LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')");
       args.push(likeArg(filter.q), likeArg(filter.q));
     }
-    if (filter.artist) {
+    if (filter.artistMissing) {
+      where.push("(artist IS NULL OR artist = '')");
+    } else if (filter.artist) {
       where.push('artist = ?');
       args.push(filter.artist);
     }
-    if (filter.status) {
+    if (filter.statusMissing) {
+      where.push("(COALESCE(manual_status, derived_status) IS NULL OR COALESCE(manual_status, derived_status) = '')");
+    } else if (filter.status) {
       where.push('COALESCE(manual_status, derived_status) = ?');
       args.push(filter.status);
-    }
-    if (filter.platform) {
-      where.push('platform = ?');
-      args.push(filter.platform);
     }
     const tagIds = filter.tags?.length ? filter.tags : filter.tag ? [filter.tag] : [];
     for (const tagId of tagIds) {
@@ -384,14 +467,25 @@ export class Store {
       const like = likeArg(filter.q);
       args.push(like, like, like, like);
     }
-    if (filter.artist) {
+    if (filter.artistMissing) {
+      where.push("(w.artist IS NULL OR w.artist = '')");
+    } else if (filter.artist) {
       where.push('w.artist = ?');
       args.push(filter.artist);
     }
+    if (filter.statusMissing) {
+      where.push("(COALESCE(w.manual_status, w.derived_status) IS NULL OR COALESCE(w.manual_status, w.derived_status) = '')");
+    } else if (filter.status) {
+      where.push('COALESCE(w.manual_status, w.derived_status) = ?');
+      args.push(filter.status);
+    }
     const tagIds = filter.tags?.length ? filter.tags : filter.tag ? [filter.tag] : [];
     for (const tagId of tagIds) {
-      where.push('EXISTS (SELECT 1 FROM work_tags wt WHERE wt.work_id = w.id AND wt.tag_id = ?)');
-      args.push(tagId);
+      where.push(
+        `(EXISTS (SELECT 1 FROM work_tags wt WHERE wt.work_id = a.work_id AND wt.tag_id = ?)
+          OR EXISTS (SELECT 1 FROM asset_tags at WHERE at.asset_path = a.path AND at.tag_id = ?))`,
+      );
+      args.push(tagId, tagId);
     }
     return { where, args };
   }
@@ -408,28 +502,28 @@ export class Store {
             ? `a.size ${dir}, a.id ${dir}`
             : `a.mtime ${dir}, a.id ${dir}`;
     const limit = Math.min(Math.max(filter.limit ?? 2000, 1), 5000);
+    const offset = Math.max(filter.offset ?? 0, 0);
     const rows = this.db
       .prepare(
-        `SELECT a.id, a.work_id, a.path, a.rel_path, a.ext, a.role, a.stem, a.master, a.version_tag,
+        `SELECT a.id, a.work_id, a.asset_root, a.path, a.rel_path, a.ext, a.role, a.stem, a.master, a.version_tag,
                 a.base_title, a.size, a.mtime, a.sample_rate, a.bit_depth, a.bitrate, a.duration,
                 a.codec, a.channels,
                 COALESCE(w.manual_title, w.title) AS work_title,
                 w.artist, w.cover_asset_id,
-                COALESCE(w.manual_status, w.derived_status) AS work_status,
-                w.platform
-           FROM assets a JOIN works w ON w.id = a.work_id
+                COALESCE(w.manual_status, w.derived_status) AS work_status
+           FROM assets a LEFT JOIN works w ON w.id = a.work_id
           WHERE ${where.join(' AND ')}
           ORDER BY ${orderBy}
-          LIMIT ?`,
+          LIMIT ? OFFSET ?`,
       )
-      .all(...args, limit) as Omit<AudioListItem, 'tags'>[];
+      .all(...args, limit, offset) as Omit<AudioListItem, 'tags' | 'assetTags'>[];
     return this.attachAudioTags(rows);
   }
 
   countAudio(filter: AudioFilter = {}): number {
     const { where, args } = this.audioWhere(filter);
     const r = this.db
-      .prepare(`SELECT COUNT(*) c FROM assets a JOIN works w ON w.id = a.work_id WHERE ${where.join(' AND ')}`)
+      .prepare(`SELECT COUNT(*) c FROM assets a LEFT JOIN works w ON w.id = a.work_id WHERE ${where.join(' AND ')}`)
       .get(...args) as { c: number };
     return r.c;
   }
@@ -452,31 +546,54 @@ export class Store {
     return { ...r, missing: Number(r.missing), artists: artists.c };
   }
 
-  private attachAudioTags(rows: Omit<AudioListItem, 'tags'>[]): AudioListItem[] {
+  private attachAudioTags(rows: Omit<AudioListItem, 'tags' | 'assetTags'>[]): AudioListItem[] {
     if (!rows.length) return [];
-    const ids = [...new Set(rows.map((r) => r.work_id))];
-    const tagRows = this.db
-      .prepare(
-        `SELECT wt.work_id, t.id, t.name, t.category_id
-           FROM work_tags wt JOIN tags t ON t.id = wt.tag_id
-          WHERE wt.work_id IN (${ids.map(() => '?').join(',')})
-          ORDER BY wt.work_id, wt.rowid`,
-      )
-      .all(...ids) as { work_id: number; id: number; name: string; category_id: number | null }[];
-    const map = new Map<number, WorkTag[]>();
-    for (const t of tagRows) {
-      const list = map.get(t.work_id) ?? [];
-      list.push({ id: t.id, name: t.name, categoryId: t.category_id });
-      map.set(t.work_id, list);
+    const workIds = [...new Set(rows.map((r) => r.work_id).filter((id): id is number => id != null))];
+    const workMap = new Map<number, WorkTag[]>();
+    if (workIds.length) {
+      const tagRows = this.db
+        .prepare(
+          `SELECT wt.work_id, t.id, t.name, t.category_id
+             FROM work_tags wt JOIN tags t ON t.id = wt.tag_id
+            WHERE wt.work_id IN (${workIds.map(() => '?').join(',')})
+            ORDER BY wt.work_id, wt.rowid`,
+        )
+        .all(...workIds) as { work_id: number; id: number; name: string; category_id: number | null }[];
+      for (const t of tagRows) {
+        const list = workMap.get(t.work_id) ?? [];
+        list.push({ id: t.id, name: t.name, categoryId: t.category_id });
+        workMap.set(t.work_id, list);
+      }
     }
-    return rows.map((r) => ({ ...r, tags: map.get(r.work_id) ?? [] }));
+
+    const paths = [...new Set(rows.map((r) => r.path))];
+    const assetMap = new Map<string, WorkTag[]>();
+    const assetRows = this.db
+      .prepare(
+        `SELECT at.asset_path, t.id, t.name, t.category_id
+           FROM asset_tags at JOIN tags t ON t.id = at.tag_id
+          WHERE at.asset_path IN (${paths.map(() => '?').join(',')})
+          ORDER BY at.asset_path, at.rowid`,
+      )
+      .all(...paths) as { asset_path: string; id: number; name: string; category_id: number | null }[];
+    for (const t of assetRows) {
+      const list = assetMap.get(t.asset_path) ?? [];
+      list.push({ id: t.id, name: t.name, categoryId: t.category_id });
+      assetMap.set(t.asset_path, list);
+    }
+
+    return rows.map((r) => ({
+      ...r,
+      tags: r.work_id != null ? (workMap.get(r.work_id) ?? []) : [],
+      assetTags: assetMap.get(r.path) ?? [],
+    }));
   }
 
   getWork(id: number): (WorkRow & { assets: AssetRow[] }) | null {
     const w = this.db.prepare(`SELECT ${WORK_COLS} FROM works WHERE id=?`).get(id) as WorkRow | undefined;
     if (!w) return null;
     const assets = this.db.prepare('SELECT * FROM assets WHERE work_id=? ORDER BY role, mtime DESC').all(id) as AssetRow[];
-    return { ...this.attachTags([w])[0], assets };
+    return { ...this.attachTags([w])[0], assets: this.attachAssetTags(assets) };
   }
 
   workIdByFolder(folderPath: string): number | null {
@@ -490,8 +607,8 @@ export class Store {
       .all() as { id: number; folder_path: string | null; status: string | null }[];
   }
 
-  /** 编辑页的候选值（库里已有的艺人 / 状态 / 平台去重），不维护配置词典。 */
-  workOptions(): { artists: string[]; statuses: string[]; platforms: string[] } {
+  /** 编辑页的候选值（库里已有的艺人 / 状态去重），不维护配置词典。 */
+  workOptions(): { artists: string[]; statuses: string[] } {
     const distinct = (expr: string) =>
       (
         this.db.prepare(`SELECT DISTINCT ${expr} v FROM works WHERE ${expr} IS NOT NULL AND ${expr} <> '' ORDER BY v`).all() as {
@@ -499,23 +616,108 @@ export class Store {
         }[]
       ).map((r) => r.v);
     return {
-      artists: distinct('artist'),
+      artists: (this.db.prepare('SELECT name FROM artists ORDER BY name').all() as { name: string }[]).map((r) => r.name),
       statuses: distinct('COALESCE(manual_status, derived_status)'),
-      platforms: distinct('platform'),
     };
   }
 
-  listArtists(): { name: string; count: number }[] {
+  getArtist(id: number): ArtistRow | null {
+    return (this.db.prepare('SELECT * FROM artists WHERE id=?').get(id) as ArtistRow | undefined) ?? null;
+  }
+
+  artistByName(name: string): ArtistRow | null {
+    return (
+      (this.db.prepare('SELECT * FROM artists WHERE name=? COLLATE NOCASE').get(name) as ArtistRow | undefined) ?? null
+    );
+  }
+
+  /** 新增艺人；同名（忽略大小写）返回 null。 */
+  createArtist(raw: string): ArtistRow | null {
+    const name = raw.trim();
+    if (!name || this.artistByName(name)) return null;
+    const info = this.db
+      .prepare("INSERT INTO artists(name, created_at) VALUES(?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))")
+      .run(name);
+    return this.getArtist(Number(info.lastInsertRowid));
+  }
+
+  /** 作品保存时使用：存在则返回规范名称，不存在则自动登记。 */
+  ensureArtist(raw: string): string | null {
+    const name = raw.trim();
+    if (!name) return null;
+    const found = this.artistByName(name);
+    if (found) return found.name;
+    return this.createArtist(name)?.name ?? name;
+  }
+
+  /** 艺人改名，并同步所有使用旧名的作品。 */
+  updateArtist(id: number, raw: string): { item: ArtistRow; updatedWorks: number } | null {
+    const name = raw.trim();
+    const current = this.getArtist(id);
+    if (!name || !current) return null;
+    const duplicate = this.artistByName(name);
+    if (duplicate && duplicate.id !== id) return null;
+    const tx = this.db.transaction(() => {
+      this.db.prepare('UPDATE artists SET name=? WHERE id=?').run(name, id);
+      const info = this.db
+        .prepare('UPDATE works SET artist=? WHERE artist=? COLLATE NOCASE')
+        .run(name, current.name);
+      return Number(info.changes);
+    });
+    const updatedWorks = tx();
+    return { item: this.getArtist(id)!, updatedWorks };
+  }
+
+  /** 删除艺人并清空使用它的作品；作品本身不删除。 */
+  deleteArtist(id: number): { item: ArtistRow; clearedWorks: number } | null {
+    const current = this.getArtist(id);
+    if (!current) return null;
+    const tx = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM artists WHERE id=?').run(id);
+      const info = this.db.prepare('UPDATE works SET artist=NULL WHERE artist=? COLLATE NOCASE').run(current.name);
+      return Number(info.changes);
+    });
+    const clearedWorks = tx();
+    return { item: current, clearedWorks };
+  }
+
+  listArtists(): { id: number; name: string; workCount: number; audioCount: number }[] {
     return this.db
-      .prepare("SELECT artist name, COUNT(*) count FROM works WHERE artist IS NOT NULL GROUP BY artist ORDER BY count DESC")
-      .all() as { name: string; count: number }[];
+      .prepare(
+        `SELECT ar.id, ar.name,
+                COUNT(DISTINCT w.id) workCount,
+                COUNT(a.id) audioCount
+           FROM artists ar
+           LEFT JOIN works w ON w.artist = ar.name
+           LEFT JOIN assets a ON a.work_id = w.id AND a.role = 'audio'
+          GROUP BY ar.id
+          ORDER BY workCount DESC, ar.name`,
+      )
+      .all() as { id: number; name: string; workCount: number; audioCount: number }[];
+  }
+
+  /** 批量设置/清空一组作品的艺人；新名字会自动登记。 */
+  setWorksArtist(ids: number[], raw: string | null): { updated: number; artist: string | null } {
+    const artist = raw && raw.trim() ? this.ensureArtist(raw) : null;
+    let updated = 0;
+    const stamp = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+    for (let i = 0; i < ids.length; i += 400) {
+      const chunk = ids.slice(i, i + 400);
+      if (!chunk.length) continue;
+      const info = this.db
+        .prepare(`UPDATE works SET artist=?, updated_at=${stamp} WHERE id IN (${chunk.map(() => '?').join(',')})`)
+        .run(artist, ...chunk);
+      updated += Number(info.changes);
+    }
+    return { updated, artist };
   }
 
   /**
-   * 改作品：title/status 写 manual_*（清空 = 恢复派生值），artist/platform 直接写列。
+   * 改作品：title/status 写 manual_*（清空 = 恢复派生值），artist 直接写列。
    * 派生列不会被手填值覆盖，重扫只刷新派生列，因此「改过就丢」的问题不存在。
    */
-  updateWork(id: number, patch: WorkPatch): WorkRow | null {
+  updateWork(id: number, patch: WorkPatch): WorkRow | null {    const exists = this.db.prepare('SELECT 1 FROM works WHERE id=?').get(id);
+    if (!exists) return null;
     const sets: string[] = [];
     const vals: (string | null)[] = [];
     if ('title' in patch) {
@@ -528,11 +730,7 @@ export class Store {
     }
     if ('artist' in patch) {
       sets.push('artist = ?');
-      vals.push(patch.artist ?? null);
-    }
-    if ('platform' in patch) {
-      sets.push('platform = ?');
-      vals.push(patch.platform ?? null);
+      vals.push(patch.artist ? this.ensureArtist(patch.artist) : null);
     }
     if (!sets.length) return null;
     sets.push("updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')");
@@ -566,7 +764,7 @@ export class Store {
     tx();
   }
 
-  // ---- 标签：分类 / 标签 / 作品关联 ----
+  // ---- 标签：分组 / 标签 / 作品关联 ----
   private attachTags<T extends WorkRow>(works: T[]): T[] {
     if (!works.length) return works;
     const ids = works.map((w) => w.id);
@@ -599,6 +797,53 @@ export class Store {
       .all(workId) as WorkTag[];
   }
 
+  assetTags(path: string): WorkTag[] {
+    return this.db
+      .prepare(
+        `SELECT t.id, t.name, t.category_id categoryId
+           FROM asset_tags at JOIN tags t ON t.id = at.tag_id
+          WHERE at.asset_path = ?
+          ORDER BY at.rowid`,
+      )
+      .all(path) as WorkTag[];
+  }
+
+  private attachAssetTags<T extends { path: string; tags?: WorkTag[] }>(rows: T[]): T[] {
+    if (!rows.length) return rows;
+    const paths = [...new Set(rows.map((r) => r.path))];
+    const tagRows = this.db
+      .prepare(
+        `SELECT at.asset_path, t.id, t.name, t.category_id
+           FROM asset_tags at JOIN tags t ON t.id = at.tag_id
+          WHERE at.asset_path IN (${paths.map(() => '?').join(',')})
+          ORDER BY at.asset_path, at.rowid`,
+      )
+      .all(...paths) as { asset_path: string; id: number; name: string; category_id: number | null }[];
+    const map = new Map<string, WorkTag[]>();
+    for (const r of tagRows) {
+      const list = map.get(r.asset_path) ?? [];
+      list.push({ id: r.id, name: r.name, categoryId: r.category_id });
+      map.set(r.asset_path, list);
+    }
+    for (const r of rows) r.tags = map.get(r.path) ?? [];
+    return rows;
+  }
+
+  /** 整体替换资产标签；资产不存在返回 null。 */
+  setAssetTags(path: string, tagIds: number[]): WorkTag[] | null {
+    if (!this.db.prepare('SELECT 1 FROM assets WHERE path=?').get(path)) return null;
+    const ids = [...new Set(tagIds)].filter((id) => Number.isInteger(id) && id > 0);
+    if (!this.tagsExist(ids)) throw new Error('tag not found');
+    const tx = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM asset_tags WHERE asset_path=?').run(path);
+      const ins = this.db.prepare('INSERT INTO asset_tags(asset_path, tag_id, created_at) VALUES(?, ?, ?)');
+      const now = new Date().toISOString();
+      for (const id of ids) ins.run(path, id, now);
+    });
+    tx();
+    return this.assetTags(path);
+  }
+
   listTagCategories(): TagCategory[] {
     const rows = this.db
       .prepare(
@@ -613,10 +858,11 @@ export class Store {
   listTags(): Tag[] {
     return this.db
       .prepare(
-        `SELECT t.id, t.name, t.category_id categoryId, COUNT(wt.work_id) count
+        `SELECT t.id, t.name, t.category_id categoryId,
+                (SELECT COUNT(*) FROM work_tags wt WHERE wt.tag_id = t.id) count,
+                (SELECT COUNT(*) FROM asset_tags at WHERE at.tag_id = t.id) assetCount
            FROM tags t
            LEFT JOIN tag_categories c ON c.id = t.category_id
-           LEFT JOIN work_tags wt ON wt.tag_id = t.id
           GROUP BY t.id
           ORDER BY COALESCE(c.sort, 999999), t.name COLLATE NOCASE`,
       )
@@ -709,6 +955,7 @@ export class Store {
     if (!cur) return false;
     const tx = this.db.transaction(() => {
       this.db.prepare('DELETE FROM work_tags WHERE tag_id=?').run(id);
+      this.db.prepare('DELETE FROM asset_tags WHERE tag_id=?').run(id);
       this.db.prepare('DELETE FROM tags WHERE id=?').run(id);
     });
     tx();
@@ -783,7 +1030,7 @@ export class Store {
     return TAGS_BACKUP;
   }
 
-  /** 首次启动播种默认分类/标签；只执行一次，用户删掉后不会自动复活。 */
+  /** 首次启动播种默认标签分组/标签；只执行一次，用户删掉后不会自动复活。 */
   private seedTags(): void {
     if (!this.getMeta(TAGS_SEED_META)) {
       const tx = this.db.transaction(() => {
@@ -831,8 +1078,8 @@ export class Store {
   }
 
   /**
-   * 非破坏性恢复默认：只补缺失项、接管同名项，不改用户已有名字/分类。
-   * 删除分类后被移到未分类的默认标签，会回到默认分类。
+   * 非破坏性恢复默认：只补缺失项、接管同名项，不改用户已有名字/标签分组。
+   * 删除标签分组后被移到未分组的默认标签，会回到默认标签分组。
    */
   restoreDefaultTags(): {
     categoriesAdded: number;
@@ -926,7 +1173,7 @@ export class Store {
       .prepare(
         `SELECT a.id, a.path, a.rel_path, a.base_title, a.duration, a.work_id,
                 COALESCE(w.manual_title, w.title) AS work_title, w.artist, w.cover_asset_id
-           FROM assets a JOIN works w ON w.id = a.work_id
+           FROM assets a LEFT JOIN works w ON w.id = a.work_id
           WHERE ${clauses.join(' OR ')}`,
       )
       .all(...args) as ResolvedAsset[];
@@ -943,23 +1190,107 @@ export class Store {
     return r;
   }
 
-  listTextAssets(q?: string): TextListItem[] {
+  listTextAssets(q?: string, limit = 100, offset = 0): TextListItem[] {
+    const { where, args } = this.textWhere(q);
     const cols = `SELECT a.id, a.path, a.rel_path, a.base_title, a.ext, a.role, a.size, a.mtime, a.work_id,
                          length(a.text_content) text_len, COALESCE(w.manual_title, w.title) work_title
                   FROM assets a LEFT JOIN works w ON w.id=a.work_id
-                  WHERE a.text_content IS NOT NULL`;
+                  WHERE ${where.join(' AND ')}
+                  ORDER BY a.mtime DESC LIMIT ? OFFSET ?`;
+    const rows = this.db
+      .prepare(cols)
+      .all(...args, Math.min(Math.max(limit, 1), 5000), Math.max(offset, 0)) as TextListItem[];
+    return this.attachAssetTags(rows);
+  }
+
+  countTextAssets(q?: string): number {
+    const { where, args } = this.textWhere(q);
+    const r = this.db
+      .prepare(`SELECT COUNT(*) c FROM assets a LEFT JOIN works w ON w.id=a.work_id WHERE ${where.join(' AND ')}`)
+      .get(...args) as { c: number };
+    return r.c;
+  }
+
+  private textWhere(q?: string): { where: string[]; args: (string | number)[] } {
+    const where = ['a.text_content IS NOT NULL'];
+    const args: (string | number)[] = [];
     if (q) {
       // 也搜正文：前端搜索框写的是「搜索歌词 / 笔记 / 提示词」，只搜路径会让人以为没结果
-      return this.db
-        .prepare(
-          `${cols}
-             AND (a.rel_path LIKE ? ESCAPE '\\' OR a.base_title LIKE ? ESCAPE '\\'
-                  OR COALESCE(w.manual_title, w.title) LIKE ? ESCAPE '\\' OR a.text_content LIKE ? ESCAPE '\\')
-           ORDER BY a.mtime DESC LIMIT 500`,
-        )
-        .all(likeArg(q), likeArg(q), likeArg(q), likeArg(q)) as TextListItem[];
+      where.push(
+        `(a.rel_path LIKE ? ESCAPE '\\' OR a.base_title LIKE ? ESCAPE '\\'
+          OR COALESCE(w.manual_title, w.title) LIKE ? ESCAPE '\\' OR a.text_content LIKE ? ESCAPE '\\')`,
+      );
+      args.push(likeArg(q), likeArg(q), likeArg(q), likeArg(q));
     }
-    return this.db.prepare(`${cols} ORDER BY a.mtime DESC LIMIT 500`).all() as TextListItem[];
+    return { where, args };
+  }
+
+  listAssets(filter: AssetFilter = {}): AssetListItem[] {
+    const { where, args } = this.assetWhere(filter);
+    const limit = Math.min(Math.max(filter.limit ?? 100, 1), 5000);
+    const offset = Math.max(filter.offset ?? 0, 0);
+    const rows = this.db
+      .prepare(
+        `SELECT a.id, a.work_id, a.asset_root,
+                CASE WHEN a.work_id IS NULL THEN 'asset' ELSE 'work' END AS source,
+                a.path, a.rel_path, a.ext, a.role, a.stem, a.master, a.version_tag, a.base_title,
+                a.size, a.mtime, a.duration,
+                COALESCE(w.manual_title, w.title) AS work_title, w.artist, w.cover_asset_id
+           FROM assets a LEFT JOIN works w ON w.id = a.work_id
+          ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+          ORDER BY a.mtime DESC, a.id DESC
+          LIMIT ? OFFSET ?`,
+      )
+      .all(...args, limit, offset) as AssetListItem[];
+    return this.attachAssetTags(rows);
+  }
+
+  countAssets(filter: AssetFilter = {}): number {
+    const { where, args } = this.assetWhere(filter);
+    const r = this.db
+      .prepare(`SELECT COUNT(*) c FROM assets a LEFT JOIN works w ON w.id = a.work_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''}`)
+      .get(...args) as { c: number };
+    return r.c;
+  }
+
+  private assetWhere(filter: AssetFilter): { where: string[]; args: (string | number)[] } {
+    const where: string[] = [];
+    const args: (string | number)[] = [];
+    if (filter.q) {
+      where.push(
+        `(a.path LIKE ? ESCAPE '\\' OR a.rel_path LIKE ? ESCAPE '\\' OR a.base_title LIKE ? ESCAPE '\\'
+          OR COALESCE(w.manual_title, w.title) LIKE ? ESCAPE '\\')`,
+      );
+      const like = likeArg(filter.q);
+      args.push(like, like, like, like);
+    }
+    if (filter.role) {
+      where.push('a.role = ?');
+      args.push(filter.role);
+    }
+    if (filter.source === 'asset') where.push('a.work_id IS NULL');
+    else if (filter.source === 'work') where.push('a.work_id IS NOT NULL');
+    if (filter.root) {
+      where.push('a.asset_root = ?');
+      args.push(filter.root);
+    }
+    for (const tagId of filter.tagIds ?? []) {
+      where.push('EXISTS (SELECT 1 FROM asset_tags at WHERE at.asset_path = a.path AND at.tag_id = ?)');
+      args.push(tagId);
+    }
+    return { where, args };
+  }
+
+  listAssetRoots(): { path: string; count: number }[] {
+    return this.db
+      .prepare(
+        `SELECT asset_root AS path, COUNT(*) count
+           FROM assets
+          WHERE asset_root IS NOT NULL
+          GROUP BY asset_root
+          ORDER BY asset_root`,
+      )
+      .all() as { path: string; count: number }[];
   }
 
   search(q: string, limit = 100): { works: WorkRow[]; textHits: TextHit[] } {
@@ -1030,7 +1361,7 @@ export class Store {
     return {
       works: c('SELECT COUNT(*) c FROM works'),
       assets: c('SELECT COUNT(*) c FROM assets'),
-      artists: c('SELECT COUNT(DISTINCT artist) c FROM works WHERE artist IS NOT NULL'),
+      artists: c("SELECT COUNT(DISTINCT artist) c FROM works WHERE artist IS NOT NULL AND artist <> ''"),
       textAssets: c('SELECT COUNT(*) c FROM assets WHERE text_content IS NOT NULL'),
       lastScan: this.getMeta('last_scan'),
     };
@@ -1047,7 +1378,7 @@ export class Store {
 
   countOrphanAssets(): number {
     const r = this.db
-      .prepare('SELECT COUNT(*) c FROM assets a LEFT JOIN works w ON w.id=a.work_id WHERE w.id IS NULL')
+      .prepare('SELECT COUNT(*) c FROM assets WHERE work_id IS NULL AND asset_root IS NULL')
       .get() as { c: number };
     return r.c;
   }

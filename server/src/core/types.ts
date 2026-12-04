@@ -20,8 +20,8 @@ export type AssetRole =
 export type WorkStatus = string;
 
 
-/** 文件夹层级标记：root=资料库，category=分类，song=歌曲，sub=素材，unmarked=未标记 */
-export type FolderLevel = 'root' | 'category' | 'song' | 'sub' | 'unmarked';
+/** 文件夹层级标记：root=资料库，category=分类，song=歌曲，sub=资产组，asset=资产库，unmarked=未标记 */
+export type FolderLevel = 'root' | 'category' | 'song' | 'sub' | 'asset' | 'unmarked';
 
 export interface FolderMark {
   path: string;

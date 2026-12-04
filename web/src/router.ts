@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import FoldersView from './modules/folders/FoldersView.vue';
 import AudioLibraryView from './modules/audio/AudioLibraryView.vue';
+import AssetLibraryView from './modules/assets/AssetLibraryView.vue';
 import LibraryView from './modules/library/LibraryView.vue';
 import WorkDetailPage from './modules/library/WorkDetailPage.vue';
 import SearchView from './modules/search/SearchView.vue';
@@ -8,6 +9,7 @@ import SettingsView from './modules/system/SettingsView.vue';
 import GeneralPanel from './modules/system/GeneralPanel.vue';
 import FileTypesPanel from './modules/system/FileTypesPanel.vue';
 import TagsPanel from './modules/system/TagsPanel.vue';
+import ArtistsPanel from './modules/system/ArtistsPanel.vue';
 import AppearancePanel from './modules/system/AppearancePanel.vue';
 import AboutPanel from './modules/system/AboutPanel.vue';
 import PluginsPanel from './modules/system/PluginsPanel.vue';
@@ -22,6 +24,7 @@ export const router = createRouter({
     // 列表与滚动位置不重建），详情走 overlay 命名视图，由 App.vue 渲染在内容区之上。
     { path: '/', components: { default: LibraryView } },
     { path: '/audio', component: AudioLibraryView },
+    { path: '/assets', component: AssetLibraryView },
     { path: '/folders', component: FoldersView },
     { path: '/work/:id', components: { default: LibraryView, overlay: WorkDetailPage }, meta: { overlay: true } },
     { path: '/search', component: SearchView },
@@ -37,6 +40,7 @@ export const router = createRouter({
         { path: 'general', component: GeneralPanel },
         { path: 'filetypes', component: FileTypesPanel },
         { path: 'tags', component: TagsPanel },
+        { path: 'artists', component: ArtistsPanel },
         { path: 'appearance', component: AppearancePanel },
         { path: 'plugins', component: PluginsPanel },
         { path: 'about', component: AboutPanel },

@@ -22,13 +22,18 @@ export function registerAudio(app: FastifyInstance, store: Store) {
       ),
     ];
     const limit = Math.min(parseInt(String(q.limit || String(MAX_AUDIO_LIMIT)), 10) || MAX_AUDIO_LIMIT, MAX_AUDIO_LIMIT);
+    const offset = Math.max(parseInt(String(q.offset || '0'), 10) || 0, 0);
     const filter = {
       q: text(q.q)?.trim() || undefined,
       artist: text(q.artist)?.trim() || undefined,
+      artistMissing: text(q.artistMissing) === '1',
+      status: text(q.status)?.trim() || undefined,
+      statusMissing: text(q.statusMissing) === '1',
       tags,
       sort,
       dir,
       limit,
+      offset,
     };
     return {
       total: store.countAudio(filter),

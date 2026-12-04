@@ -120,6 +120,6 @@ try {
 if (cfg.startup.prewarm !== false) {
   setTimeout(() => {
     const st = prewarm.start();
-    console.log(`   缩略图预热: 后台开始（${st.total} 张图片素材，128/384 两档）`);
+    console.log(`   缩略图预热: 后台开始（${st.total} 张图片资产，128/384 两档）`);
   }, 3000);
 }

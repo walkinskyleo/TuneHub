@@ -7,7 +7,7 @@ export interface TagCategory {
   name: string;
   tone: TagTone;
   sort: number;
-  /** 该分类下的标签数量 */
+  /** 该标签分组下的标签数量 */
   count: number;
 }
 
@@ -20,6 +20,8 @@ export interface TagRef {
 export interface Tag extends TagRef {
   /** 使用该标签的作品数量 */
   count: number;
+  /** 使用该标签的资产数量 */
+  assetCount: number;
 }
 
 export interface TagsData {
@@ -42,8 +44,6 @@ export interface WorkRow {
   title: string;
   /** 自由文本，null = 未填 */
   status: string | null;
-  /** 发布/分发平台，自由文本 */
-  platform: string | null;
   work_key: string;
   folder_path: string | null;
   asset_count: number;
@@ -54,7 +54,7 @@ export interface WorkRow {
 }
 
 /** 作品上允许用户手改的字段 */
-export type WorkPatch = Partial<Record<'title' | 'artist' | 'status' | 'platform', string | null>>;
+export type WorkPatch = Partial<Record<'title' | 'artist' | 'status', string | null>>;
 
 /** 批量增删标签的结果：added/removed 是实际变化的作品-标签对数 */
 export interface BatchTagsResult {
@@ -67,7 +67,20 @@ export interface BatchTagsResult {
 export interface WorkOptions {
   artists: string[];
   statuses: string[];
-  platforms: string[];
+}
+
+/** 艺人筛选项：作品数与音频文件数分开统计。 */
+export interface ArtistCount {
+  id: number;
+  name: string;
+  workCount: number;
+  audioCount: number;
+}
+
+export interface Artist {
+  id: number;
+  name: string;
+  created_at?: string | null;
 }
 
 export interface AssetRow {
@@ -90,6 +103,7 @@ export interface AssetRow {
   codec: string | null;
   channels: number | null;
   text_content: string | null;
+  tags?: TagRef[];
 }
 
 export type WorkDetail = WorkRow & { assets: AssetRow[] };
@@ -122,9 +136,38 @@ export interface TextHit {
 }
 
 /** 音频库列表项：音频字段 + 所属作品上下文 + 作品标签。 */
+export interface AssetListItem {
+  id: number;
+  work_id: number | null;
+  asset_root: string | null;
+  source: 'work' | 'asset';
+  path: string;
+  rel_path: string | null;
+  ext: string | null;
+  role: string | null;
+  stem: number;
+  master: number;
+  version_tag: string | null;
+  base_title: string | null;
+  size: number | null;
+  mtime: number | null;
+  duration: number | null;
+  work_title: string | null;
+  artist: string | null;
+  cover_asset_id: number | null;
+  tags: TagRef[];
+}
+
+export interface AssetLibraryResult {
+  total: number;
+  items: AssetListItem[];
+  roots: { path: string; count: number }[];
+}
+
 export interface AudioListItem {
   id: number;
-  work_id: number;
+  work_id: number | null;
+  asset_root: string | null;
   path: string;
   rel_path: string | null;
   ext: string | null;
@@ -141,12 +184,12 @@ export interface AudioListItem {
   duration: number | null;
   codec: string | null;
   channels: number | null;
-  work_title: string;
+  work_title: string | null;
   artist: string | null;
   cover_asset_id: number | null;
   work_status: string | null;
-  platform: string | null;
   tags: TagRef[];
+  assetTags: TagRef[];
 }
 
 export interface AudioStats {
@@ -164,8 +207,8 @@ export interface ResolvedAsset {
   rel_path: string | null;
   base_title: string | null;
   duration: number | null;
-  work_id: number;
-  work_title: string;
+  work_id: number | null;
+  work_title: string | null;
   artist: string | null;
   cover_asset_id: number | null;
 }
@@ -223,7 +266,7 @@ export interface ScanProgress {
   running: boolean;
 }
 
-export type FolderLevel = 'root' | 'category' | 'song' | 'sub' | 'unmarked';
+export type FolderLevel = 'root' | 'category' | 'song' | 'sub' | 'asset' | 'unmarked';
 
 export interface FolderMark {
   path: string;
@@ -423,6 +466,18 @@ export const api = {
   work(id: number) {
     return fetch(`/api/works/${id}`).then((r) => j<WorkDetail>(r));
   },
+  assets(q: Record<string, unknown> = {}) {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== null && v !== '') p.set(k, String(v));
+    return fetch(`/api/assets?${p.toString()}`).then((r) => j<AssetLibraryResult>(r));
+  },
+  setAssetTags(path: string, tagIds: number[]) {
+    return fetch('/api/assets/tags', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, tagIds }),
+    }).then((r) => j<{ ok: true; tags: TagRef[] }>(r));
+  },
   audio(q: Record<string, unknown> = {}) {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v));
@@ -462,7 +517,7 @@ export const api = {
       body: JSON.stringify({ assetId }),
     }).then((r) => j<{ ok: true; work: WorkDetail }>(r));
   },
-  /** 全部标签定义（分类 + 标签 + 使用计数）。 */
+  /** 全部标签定义（标签分组 + 标签 + 使用计数）。 */
   tags() {
     return fetch('/api/tags').then((r) => j<TagsData>(r));
   },
@@ -517,6 +572,14 @@ export const api = {
       body: JSON.stringify({ tagIds }),
     }).then((r) => j<{ ok: true; tags: TagRef[] }>(r));
   },
+  /** 批量设置艺人；artist=null 表示清空，新名字自动登记。 */
+  setWorksArtist(workIds: number[], artist: string | null) {
+    return fetch('/api/works/batch-artist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workIds, artist }),
+    }).then((r) => j<{ ok: true; updated: number; artist: string | null }>(r));
+  },
   /** 批量增删标签：保留每个作品原有标签，只动 add/remove 指定的标签。 */
   setWorksTags(workIds: number[], addTagIds: number[], removeTagIds: number[]) {
     return fetch('/api/works/batch-tags', {
@@ -529,7 +592,26 @@ export const api = {
     return fetch('/api/works/options').then((r) => j<WorkOptions>(r));
   },
   artists() {
-    return fetch('/api/artists').then((r) => j<{ name: string; count: number }[]>(r));
+    return fetch('/api/artists').then((r) => j<ArtistCount[]>(r));
+  },
+  createArtist(name: string) {
+    return fetch('/api/artists', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    }).then((r) => j<{ ok: true; item: Artist }>(r));
+  },
+  updateArtist(id: number, name: string) {
+    return fetch(`/api/artists/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    }).then((r) => j<{ ok: true; item: Artist; updatedWorks: number }>(r));
+  },
+  deleteArtist(id: number) {
+    return fetch(`/api/artists/${id}`, { method: 'DELETE' }).then((r) =>
+      j<{ ok: true; item: Artist; clearedWorks: number }>(r),
+    );
   },
   stats() {
     return fetch('/api/stats').then((r) => j<Stats>(r));
@@ -548,8 +630,14 @@ export const api = {
   search(q: string) {
     return fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => j<{ works: WorkRow[]; textHits: TextHit[] }>(r));
   },
-  textList(q?: string) {
-    return fetch(`/api/text${q ? `?q=${encodeURIComponent(q)}` : ''}`).then((r) => j<TextListItem[]>(r));
+  textList(q?: string, limit = 100, offset = 0) {
+    const p = new URLSearchParams();
+    if (q) p.set('q', q);
+    p.set('limit', String(limit));
+    p.set('offset', String(offset));
+    return fetch(`/api/text?${p.toString()}`).then((r) =>
+      j<{ total: number; items: TextListItem[] }>(r),
+    );
   },
   text(id: number) {
     return fetch(`/api/text/${id}`).then((r) => j<TextAsset>(r));

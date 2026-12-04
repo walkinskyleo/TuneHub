@@ -4,14 +4,16 @@
       <span>音频 <b>{{ stats.count }}</b></span>
       <span>总时长 <b>{{ stats.count ? fmtDuration(stats.duration) : '—' }}</b></span>
       <span>占用 <b>{{ fmtSize(stats.size) }}</b></span>
-      <span>音乐人 <b>{{ stats.artists }}</b></span>
+      <span>艺人 <b>{{ stats.artists }}</b></span>
       <span v-if="stats.missing"><b class="warn">{{ stats.missing }}</b> 个无元数据</span>
     </div>
 
     <div class="toolbar">
-      <UiSearchInput v-model="q" size="sm" placeholder="搜索音频 / 作品 / 音乐人…" @update:model-value="onSearchInput" />
-      <UiSelect v-model="artist" :options="artistOptions" aria-label="音乐人" @update:model-value="onFilterChange" />
-      <UiTagMenu v-model="tag" :categories="tagCategories" :tags="tags" @update:model-value="onFilterChange" />
+      <UiSearchInput v-model="q" size="sm" placeholder="搜索音频 / 作品 / 艺人…" @update:model-value="onSearchInput" />
+      <UiSelect v-model="artist" :options="artistOptions" aria-label="艺人" title="按所属作品筛选" @update:model-value="onFilterChange" />
+      <UiSelect v-model="status" :options="statusOptions" aria-label="分类" @update:model-value="onFilterChange" />
+      <UiTagMenu v-model="tag" :categories="tagCategories" :tags="tags" aria-label="按标签筛选" title="标签包括作品标签和资产标签" @update:model-value="onFilterChange" />
+      <span class="scope-hint" title="艺人、分类来自作品；标签同时匹配作品和资产">作品 / 资产</span>
       <UiSelect v-model="sort" :options="sortOptions" aria-label="排序" @select="onSortSelect">
         <template #default="{ option }">{{ option?.label }} {{ sortDir === 'asc' ? '↑' : '↓' }}</template>
       </UiSelect>
@@ -22,7 +24,7 @@
 
     <UiEmpty v-if="!loading && !items.length">
       <template #icon><IconWaveform class="ui-empty-ico" /></template>
-      <p class="empty-t">{{ total ? '没有匹配的音频' : '还没有音频素材' }}</p>
+      <p class="empty-t">{{ total ? '没有匹配的音频' : '还没有音频资产' }}</p>
       <p class="empty-d">
         {{ total ? '换个关键词或筛选条件试试。' : '去「文件夹」把歌曲目录标成「歌曲」并扫描，音频就会出现在这里。' }}
       </p>
@@ -47,7 +49,7 @@
             <IconPlay v-else />
           </button>
 
-          <router-link class="acover" :to="`/work/${item.data.work_id}`" :aria-label="`打开作品 ${item.data.work_title}`">
+          <router-link v-if="item.data.work_id" class="acover" :to="`/work/${item.data.work_id}`" :aria-label="`打开作品 ${item.data.work_title}`">
             <img
               v-if="item.data.cover_asset_id"
               :src="api.thumbUrl(item.data.cover_asset_id, 128)"
@@ -57,10 +59,12 @@
             />
             <IconMusicNotes v-else />
           </router-link>
+          <span v-else class="acover"><IconMusicNotes /></span>
 
           <div class="amain">
-            <router-link class="atitle" :to="`/work/${item.data.work_id}`">{{ titleOf(item.data) }}</router-link>
-            <div class="asub">{{ item.data.artist || '未署艺人' }} · {{ item.data.work_title }}</div>
+            <router-link v-if="item.data.work_id" class="atitle" :to="`/work/${item.data.work_id}`">{{ titleOf(item.data) }}</router-link>
+            <span v-else class="atitle">{{ titleOf(item.data) }}</span>
+            <div class="asub">{{ item.data.artist || '未署艺人' }} · {{ item.data.work_title || '独立资产' }}</div>
           </div>
 
           <button
@@ -84,17 +88,32 @@
               <span v-if="item.data.bitrate" class="ameta-dim">{{ Math.round(item.data.bitrate / 1000) }} kbps</span>
             </div>
             <div class="atags">
+              <span class="astatus">
+                {{ item.data.work_status || (item.data.work_id ? '未分类' : '独立资产') }}
+              </span>
               <button
                 v-for="t in item.data.tags.slice(0, 3)"
-                :key="t.id"
+                :key="`w-${t.id}`"
                 type="button"
                 class="atag"
+                :title="`作品标签：${t.name}`"
                 @click.stop="filterTag(t.id)"
               >
                 {{ t.name }}
               </button>
-              <span v-if="item.data.tags.length > 3" class="atag atag--more">+{{ item.data.tags.length - 3 }}</span>
-              <span v-if="!item.data.tags.length" class="astatus">{{ item.data.work_status || item.data.platform || '未分类' }}</span>
+              <button
+                v-for="t in item.data.assetTags.slice(0, 3)"
+                :key="`a-${t.id}`"
+                type="button"
+                class="atag atag--asset"
+                :title="`资产标签：${t.name}`"
+                @click.stop="filterTag(t.id)"
+              >
+                {{ t.name }}
+              </button>
+              <span v-if="item.data.tags.length + item.data.assetTags.length > 6" class="atag atag--more">
+                +{{ item.data.tags.length + item.data.assetTags.length - 6 }}
+              </span>
             </div>
           </div>
 
@@ -121,7 +140,7 @@ import IconMusicNotes from '~icons/ph/music-notes';
 import IconPlay from '~icons/ph/play';
 import IconPause from '~icons/ph/pause';
 import IconListPlus from '~icons/ph/list-plus';
-import { api, type AudioListItem, type AudioStats, type Tag, type TagCategory } from '../../api';
+import { api, type ArtistCount, type AudioListItem, type AudioStats, type Tag, type TagCategory } from '../../api';
 import { audioName, fmtDuration, fmtSize } from '../../utils';
 import { usePlayerStore } from '../../stores/player';
 import { pushToast } from '../../stores/toast';
@@ -138,6 +157,7 @@ const player = usePlayerStore();
 
 const q = ref('');
 const artist = ref('all');
+const status = ref('all');
 const tag = ref<string[]>([]);
 const sort = ref('updated');
 const sortOptions = [
@@ -155,24 +175,45 @@ const sortDefaultDir: Record<string, 'asc' | 'desc'> = {
   size: 'desc',
 };
 let lastSort = 'updated';
-const artists = ref<{ name: string; count: number }[]>([]);
+const artists = ref<ArtistCount[]>([]);
+const statuses = ref<string[]>([]);
 const tags = ref<Tag[]>([]);
 const tagCategories = ref<TagCategory[]>([]);
 const items = ref<AudioListItem[]>([]);
 const total = ref(0);
 const stats = ref<AudioStats>({ count: 0, duration: 0, size: 0, missing: 0, artists: 0 });
 const loading = ref(true);
+const loadingMore = ref(false);
+const offset = ref(0);
 /** 首次数据是否已就位：之后的刷新一律静默，不再碰空态/遮罩 */
 const ready = ref(false);
 const err = ref('');
 
 const artistOptions = computed(() => [
-  { value: 'all', label: '全部音乐人' },
-  ...artists.value.map((a) => ({ value: a.name, label: `${a.name} (${a.count})` })),
+  { value: 'all', label: '全部艺人' },
+  { value: '__none__', label: '未署艺人' },
+  ...artists.value
+    .filter((a) => a.audioCount > 0)
+    .map((a) => ({ value: a.name, label: `${a.name} (${a.audioCount})` })),
+]);
+
+const statusOptions = computed(() => [
+  { value: 'all', label: '全部分类' },
+  { value: '__none__', label: '未分类' },
+  ...statuses.value.map((s) => ({ value: s, label: s })),
 ]);
 
 function artistQuery() {
-  return artist.value === 'all' ? '' : artist.value;
+  return artist.value === 'all' || artist.value === '__none__' ? '' : artist.value;
+}
+function artistMissing() {
+  return artist.value === '__none__' ? 1 : undefined;
+}
+function statusQuery() {
+  return status.value === 'all' || status.value === '__none__' ? '' : status.value;
+}
+function statusMissing() {
+  return status.value === '__none__' ? 1 : undefined;
 }
 function tagQuery() {
   return tag.value.join(',');
@@ -197,6 +238,9 @@ useEventListener(
   'scroll',
   () => {
     containerProps.onScroll();
+    const el = scrollView.value;
+    if (!el || !ready.value || loading.value || loadingMore.value || items.value.length >= total.value) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 240) void load({ append: true });
   },
   { passive: true },
 );
@@ -223,7 +267,7 @@ function waveBars(a: AudioListItem): number[] {
 
 function play(a: AudioListItem) {
   player.playTrack(a, {
-    title: a.work_title,
+    title: a.work_title || titleOf(a),
     artist: a.artist,
     coverAssetId: a.cover_asset_id,
   });
@@ -242,7 +286,7 @@ function toggle(a: AudioListItem) {
 /** 只加入播放列表，不打断当前播放 */
 function addToList(a: AudioListItem) {
   const added = player.addTrack(a, {
-    title: a.work_title,
+    title: a.work_title || titleOf(a),
     artist: a.artist,
     coverAssetId: a.cover_asset_id,
   });
@@ -258,30 +302,41 @@ function filterTag(id: number) {
 }
 
 let seq = 0;
-async function load() {
+async function load(opts: { append?: boolean } = {}) {
   const my = ++seq;
-  if (!ready.value) loading.value = true;
+  if (opts.append) loadingMore.value = true;
+  else {
+    loading.value = true;
+    loadingMore.value = false;
+    offset.value = 0;
+  }
   err.value = '';
   try {
     const res = await api.audio({
       q: q.value.trim(),
       artist: artistQuery(),
+      artistMissing: artistMissing(),
+      status: statusQuery(),
+      statusMissing: statusMissing(),
       tag: tagQuery() || undefined,
       sort: sort.value,
       dir: sortDir.value,
-      limit: 2000,
+      limit: 100,
+      offset: opts.append ? offset.value : 0,
     });
     if (my !== seq) return;
-    items.value = res.items;
+    items.value = opts.append ? [...items.value, ...res.items] : res.items;
+    offset.value = (opts.append ? offset.value : 0) + res.items.length;
     total.value = res.total;
     stats.value = res.stats;
-    libraryNav.ids = [...new Set(res.items.map((a) => a.work_id))];
+    libraryNav.ids = [...new Set(items.value.map((a) => a.work_id).filter((id): id is number => id != null))];
   } catch (e) {
     if (my !== seq) return;
     err.value = e instanceof Error ? e.message : String(e);
   } finally {
     if (my === seq) {
       loading.value = false;
+      loadingMore.value = false;
       ready.value = true;
     }
   }
@@ -308,22 +363,34 @@ function onFilterChange() {
   void load();
 }
 
-onMounted(async () => {
+/** 刷新艺人/分类/标签筛选；失效的选中项回到「全部」。 */
+async function refreshFilters() {
   try {
-    const [a, t] = await Promise.all([api.artists(), api.tags()]);
+    const [a, t, opts] = await Promise.all([api.artists(), api.tags(), api.workOptions()]);
     artists.value = a;
     tags.value = t.tags;
     tagCategories.value = t.categories;
+    statuses.value = opts.statuses;
+    if (artist.value !== 'all' && artist.value !== '__none__' && !a.some((x) => x.name === artist.value && x.audioCount > 0)) {
+      artist.value = 'all';
+    }
+    if (status.value !== 'all' && status.value !== '__none__' && !opts.statuses.includes(status.value)) {
+      status.value = 'all';
+    }
   } catch {
-    // 过滤器加载失败不阻塞音频列表，列表自身会显示错误
+    // 过滤器刷新失败不阻塞音频列表
   }
+}
+
+onMounted(async () => {
+  await refreshFilters();
   await load();
 });
 
-/** 从缓存里回来：旧列表继续显示，后台静默刷新（扫描后新增/删除能反映出来） */
+/** 从缓存里回来：旧列表继续显示，后台刷新筛选和列表 */
 onActivated(() => {
   if (!ready.value) return; // 首次挂载由 onMounted 负责
-  void load();
+  void refreshFilters().then(() => load());
 });
 
 useKeepScroll(() => scrollView.value);
@@ -345,6 +412,11 @@ useKeepScroll(() => scrollView.value);
 }
 .count-hint {
   margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.scope-hint {
   color: var(--text-3);
   font-size: var(--fs-xs);
   white-space: nowrap;
@@ -571,6 +643,9 @@ useKeepScroll(() => scrollView.value);
 .atag:hover {
   color: var(--accent);
   text-decoration: underline;
+}
+.atag--asset {
+  color: var(--accent);
 }
 .atag--more,
 .astatus {

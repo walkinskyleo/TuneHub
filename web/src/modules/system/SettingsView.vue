@@ -5,6 +5,7 @@
         <RouterLink to="/settings/general" class="ui-tabs-trigger" active-class="is-active">常规</RouterLink>
         <RouterLink to="/settings/filetypes" class="ui-tabs-trigger" active-class="is-active">文件类型</RouterLink>
         <RouterLink to="/settings/tags" class="ui-tabs-trigger" active-class="is-active">标签</RouterLink>
+        <RouterLink to="/settings/artists" class="ui-tabs-trigger" active-class="is-active">艺人</RouterLink>
         <RouterLink to="/settings/appearance" class="ui-tabs-trigger" active-class="is-active">外观</RouterLink>
         <RouterLink to="/settings/plugins" class="ui-tabs-trigger" active-class="is-active">插件</RouterLink>
         <RouterLink to="/settings/about" class="ui-tabs-trigger" active-class="is-active">关于</RouterLink>

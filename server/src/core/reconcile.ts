@@ -2,7 +2,7 @@ import type { Store } from './db.js';
 import type { ExtType } from './filetypes.js';
 import { isWithin } from './roots.js';
 import type { FolderLevel } from './types.js';
-import { buildIndex, buildTreeIndex } from './extract.js';
+import { buildIndex, buildAssetRoots, buildTreeIndex } from './extract.js';
 import type { BuildIndexInput, BuildIndexResult, MetaCache } from './extract.js';
 import { ensureSchema, EXTRACTOR_VERSION, INDEX_EXTRACTOR_VERSION_KEY, INDEX_LAST_RECONCILE_KEY } from './schema.js';
 import type { FileSnapshot, IndexSnapshot, WorkSnapshot } from './snapshot.js';
@@ -38,7 +38,6 @@ export interface IndexWorkRow {
   manual_title: string | null;
   manual_status: string | null;
   artist: string | null;
-  platform: string | null;
   asset_count: number;
   cover_asset_id: number | null;
   total_duration: number | null;
@@ -181,6 +180,117 @@ export function indexWorkCount(store: Store): number {
 }
 
 /* ------------------------------------------------------------------ *
+ * 资产库：独立资产不写入 works，只写 assets(work_id = NULL, asset_root)
+ * ------------------------------------------------------------------ */
+
+export interface AssetRootReconcileInput {
+  roots: string[];
+  levels: Record<string, FolderLevel>;
+  types?: Map<string, ExtType>;
+  cache?: MetaCache;
+  reparseAudio?: boolean;
+  /** tree scope：只清理这个目录下的资产库，不碰其它库 */
+  scopeDir?: string;
+}
+
+function deleteAssetTagsForPaths(db: Store['db'], paths: string[]): void {
+  if (!paths.length) return;
+  const del = db.prepare('DELETE FROM asset_tags WHERE asset_path = ?');
+  for (const p of paths) del.run(p);
+}
+
+/** 整组替换一个资产库目录下的独立资产；资产标签按路径保留。 */
+export function reconcileAssetRoot(store: Store, root: string, files: FileSnapshot[]): number {
+  const db = store.db;
+  const tx = db.transaction(() => {
+    const old = db.prepare('SELECT path FROM assets WHERE asset_root = ?').all(root) as { path: string }[];
+    const oldPaths = old.map((r) => r.path);
+    const nextPaths = new Set(files.map((f) => f.path));
+    db.prepare('DELETE FROM assets WHERE asset_root = ?').run(root);
+
+    const ins = db.prepare(
+      `INSERT INTO assets(work_id, asset_root, path, rel_path, ext, role, stem, master, version_tag, base_title,
+                          size, mtime, sample_rate, bit_depth, bitrate, duration, codec, channels, text_content)
+       VALUES(NULL, @asset_root, @path, @rel_path, @ext, @role, @stem, @master, @version_tag, @base_title,
+              @size, @mtime, @sample_rate, @bit_depth, @bitrate, @duration, @codec, @channels, @text_content)`,
+    );
+    for (const f of files) {
+      ins.run({
+        asset_root: root,
+        path: f.path,
+        rel_path: f.rel,
+        ext: f.ext,
+        role: f.role,
+        stem: f.stem ? 1 : 0,
+        master: f.master ? 1 : 0,
+        version_tag: f.versionTag,
+        base_title: f.baseTitle,
+        size: f.size,
+        mtime: f.mtime,
+        sample_rate: f.meta?.sampleRate ?? null,
+        bit_depth: f.meta?.bitDepth ?? null,
+        bitrate: f.meta?.bitrate ?? null,
+        duration: f.meta?.duration ?? null,
+        codec: f.meta?.codec ?? null,
+        channels: f.meta?.channels ?? null,
+        text_content: f.textContent,
+      });
+    }
+    deleteAssetTagsForPaths(
+      db,
+      oldPaths.filter((p) => !nextPaths.has(p)),
+    );
+    return files.length;
+  });
+  return tx();
+}
+
+/** 删除一个资产库目录的独立资产（取消标记/目录消失）。 */
+export function removeAssetRoot(store: Store, root: string): number {
+  const db = store.db;
+  const tx = db.transaction(() => {
+    const paths = db.prepare('SELECT path FROM assets WHERE asset_root = ?').all(root) as { path: string }[];
+    deleteAssetTagsForPaths(
+      db,
+      paths.map((p) => p.path),
+    );
+    const info = db.prepare('DELETE FROM assets WHERE asset_root = ?').run(root);
+    return Number(info.changes);
+  });
+  return tx();
+}
+
+export async function reconcileAssetRoots(
+  store: Store,
+  input: AssetRootReconcileInput,
+): Promise<{ roots: number; removed: number; errors: { path: string; message: string }[] }> {
+  ensureSchema(store.db);
+  const built = await buildAssetRoots({
+    roots: input.roots,
+    levels: input.levels,
+    types: input.types,
+    cache: input.cache,
+    reparseAudio: input.reparseAudio,
+  });
+  for (const root of built.roots) reconcileAssetRoot(store, root.root, root.files);
+
+  // 只清理「已经不再标为资产库」的根；盘符离线/读取失败时标记还在，旧数据保留。
+  const marked = new Set(
+    (store.db.prepare("SELECT path FROM folders WHERE level='asset'").all() as { path: string }[]).map((r) => r.path),
+  );
+  const existing = store.db
+    .prepare("SELECT DISTINCT asset_root FROM assets WHERE work_id IS NULL AND asset_root IS NOT NULL")
+    .all() as { asset_root: string }[];
+  let removed = 0;
+  for (const { asset_root } of existing) {
+    if (marked.has(asset_root)) continue;
+    if (input.scopeDir && !isWithin(asset_root, input.scopeDir)) continue;
+    removed += removeAssetRoot(store, asset_root);
+  }
+  return { roots: built.roots.length, removed, errors: built.errors };
+}
+
+/* ------------------------------------------------------------------ *
  * 全量：用于「手动重建索引」与 oracle 验收
  * ------------------------------------------------------------------ */
 
@@ -215,6 +325,14 @@ export async function reconcileAll(store: Store, input: ReconcileAllInput): Prom
     if (failedRoots.some((root) => isWithin(workKey, root))) continue;
     if (removeIndexWork(store, workKey)) removed++;
   }
+
+  await reconcileAssetRoots(store, {
+    roots: input.roots,
+    levels: input.levels,
+    types: input.types,
+    cache: input.cache,
+    reparseAudio: input.reparseAudio,
+  });
 
   store.setMeta(INDEX_EXTRACTOR_VERSION_KEY, String(version));
   const stamp = new Date().toISOString();
@@ -271,6 +389,15 @@ export async function reconcileTree(store: Store, input: ReconcileTreeInput): Pr
       if (removeIndexWork(store, workKey)) removed++;
     }
   }
+
+  await reconcileAssetRoots(store, {
+    roots: [input.dir],
+    levels: input.levels,
+    types: input.types,
+    cache: input.cache,
+    reparseAudio: input.reparseAudio,
+    scopeDir: input.dir,
+  });
 
   const stamp = new Date().toISOString();
   store.setMeta(INDEX_LAST_RECONCILE_KEY, stamp);

@@ -21,7 +21,7 @@ const newName = ref('');
 const newCategory = ref('0');
 
 const categoryOptions = computed(() => [
-  { value: '0', label: '未分类' },
+  { value: '0', label: '未分组' },
   ...data.value.categories.map((c) => ({ value: String(c.id), label: c.name })),
 ]);
 
@@ -120,9 +120,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="tag-editor">
+  <div class="tag-editor" title="标签作用于整部作品，作品内资产共享；标签分组只用于整理；平台用「发行渠道」标签记录">
     <div class="tag-editor-bar">
-      <span class="tag-editor-label"><IconTag />标签</span>
+      <span class="tag-editor-label"><IconTag />作品标签</span>
       <span v-if="selectedTags.length" class="tag-chips">
         <span v-for="t in selectedTags" :key="t.id" class="tag-chip">
           {{ t.name }}
@@ -157,7 +157,7 @@ onMounted(() => {
         <template #footer>
           <form class="tag-create" @submit.prevent="createTag">
             <UiInput v-model="newName" size="sm" placeholder="新建标签名" />
-            <UiSelect v-model="newCategory" :options="categoryOptions" size="sm" aria-label="新标签分类" />
+            <UiSelect v-model="newCategory" :options="categoryOptions" size="sm" aria-label="新标签分组" />
             <button class="ui-btn ui-btn--ghost" type="submit" :disabled="saving || !newName.trim()">
               <IconPlus />新建
             </button>

@@ -31,15 +31,17 @@ export function registerLibrary(app: FastifyInstance, store: Store) {
       total: store.countWorks({
         q: text(q.q),
         artist: text(q.artist),
+        artistMissing: text(q.artistMissing) === '1',
         status: text(q.status),
-        platform: text(q.platform),
+        statusMissing: text(q.statusMissing) === '1',
         tags,
       }),
       items: store.listWorks({
         q: text(q.q),
         artist: text(q.artist),
+        artistMissing: text(q.artistMissing) === '1',
         status: text(q.status),
-        platform: text(q.platform),
+        statusMissing: text(q.statusMissing) === '1',
         tags,
         sort,
         dir,
@@ -49,7 +51,7 @@ export function registerLibrary(app: FastifyInstance, store: Store) {
     };
   });
 
-  /** 编辑页的候选值（库里已有的艺人 / 状态 / 平台去重），不维护配置词典。 */
+  /** 编辑页的候选值（库里已有的艺人 / 状态去重），不维护配置词典。 */
   app.get('/api/works/options', async () => store.workOptions());
 
   app.get('/api/works/:id', async (req, reply) => {
@@ -158,6 +160,26 @@ export function registerLibrary(app: FastifyInstance, store: Store) {
     }
   });
 
+  /** 批量设置艺人；artist 为空表示清空。新名字会自动登记。 */
+  app.post('/api/works/batch-artist', async (req, reply) => {
+    const body = (req.body ?? {}) as { workIds?: unknown; artist?: unknown };
+    const workIds = Array.isArray(body.workIds)
+      ? [...new Set(body.workIds.filter((x): x is number => Number.isInteger(x) && (x as number) > 0))]
+      : [];
+    if (!workIds.length) return reply.code(400).send({ error: '至少要选一个作品' });
+    if (workIds.length > MAX_BATCH_WORKS) {
+      return reply.code(400).send({ error: `一次最多编辑 ${MAX_BATCH_WORKS} 个作品` });
+    }
+    if (body.artist !== null && body.artist !== undefined && typeof body.artist !== 'string') {
+      return reply.code(400).send({ error: 'artist 必须是字符串或 null' });
+    }
+    const artist = typeof body.artist === 'string' ? body.artist.trim() : null;
+    if (artist && artist.length > MAX_FIELD_LEN) {
+      return reply.code(400).send({ error: `艺人名最长 ${MAX_FIELD_LEN} 字符` });
+    }
+    return { ok: true, ...store.setWorksArtist(workIds, artist || null) };
+  });
+
   /**
    * 改作品：只接受白名单字段，空字符串按「清空」处理（存 null）。
    * 改过的字段会记在 works.overrides 里，重扫不覆盖。
@@ -204,5 +226,44 @@ export function registerLibrary(app: FastifyInstance, store: Store) {
   });
 
   app.get('/api/artists', async () => store.listArtists());
+
+  const artistName = (v: unknown): string | null => {
+    if (typeof v !== 'string') return null;
+    const name = v.trim();
+    return name && name.length <= MAX_FIELD_LEN ? name : null;
+  };
+
+  app.post('/api/artists', async (req, reply) => {
+    const body = (req.body ?? {}) as { name?: unknown };
+    const name = artistName(body.name);
+    if (!name) return reply.code(400).send({ error: `艺人名需为 1–${MAX_FIELD_LEN} 个字符` });
+    const item = store.createArtist(name);
+    if (!item) return reply.code(409).send({ error: '艺人已存在' });
+    return { ok: true, item };
+  });
+
+  app.patch('/api/artists/:id', async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id <= 0) return reply.code(400).send({ error: 'bad id' });
+    const body = (req.body ?? {}) as { name?: unknown };
+    const name = artistName(body.name);
+    if (!name) return reply.code(400).send({ error: `艺人名需为 1–${MAX_FIELD_LEN} 个字符` });
+    const current = store.getArtist(id);
+    if (!current) return reply.code(404).send({ error: '艺人不存在' });
+    const duplicate = store.artistByName(name);
+    if (duplicate && duplicate.id !== id) return reply.code(409).send({ error: '艺人已存在' });
+    const result = store.updateArtist(id, name);
+    if (!result) return reply.code(409).send({ error: '艺人改名失败' });
+    return { ok: true, ...result };
+  });
+
+  app.delete('/api/artists/:id', async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id <= 0) return reply.code(400).send({ error: 'bad id' });
+    const result = store.deleteArtist(id);
+    if (!result) return reply.code(404).send({ error: '艺人不存在' });
+    return { ok: true, ...result };
+  });
+
   app.get('/api/stats', async () => store.stats());
 }

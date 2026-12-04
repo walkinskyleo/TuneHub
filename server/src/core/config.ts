@@ -27,7 +27,7 @@ export interface StartupConfig {
 /**
  * config.json 只放「进程级参数」——进程起来之前就要知道、数据库里装不下的东西。
  *
- * 不在这里的：资料库（真相源是 folders 表的 root 标记）、作品的艺人/状态/平台
+ * 不在这里的：资料库（真相源是 folders 表的 root 标记）、作品的艺人/状态
  * （真相源是 works 表，由用户在作品页维护）。这些都是「内容」，不是「配置」。
  */
 export interface AppConfig {

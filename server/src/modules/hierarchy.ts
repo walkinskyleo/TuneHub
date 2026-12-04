@@ -3,7 +3,7 @@ import type { Store } from '../core/db.js';
 import { isWithin, libraryRoots, withinAnyRoot } from '../core/roots.js';
 import type { FolderLevel } from '../core/types.js';
 
-const LEVELS: FolderLevel[] = ['root', 'category', 'song', 'sub', 'unmarked'];
+const LEVELS: FolderLevel[] = ['root', 'category', 'song', 'sub', 'asset', 'unmarked'];
 
 /** 目录名去掉前面的排序序号，与扫描时写进作品的分类保持一致 */
 function stripOrder(raw: string): string {
@@ -60,14 +60,14 @@ export function registerHierarchy(app: FastifyInstance, store: Store) {
       body.items ??
       (body.path && body.level ? [{ path: body.path, level: body.level, label: body.label ?? null }] : []);
 
-    // 作品内部不能再标记：一个目录一旦是「歌曲」，它下面的一切都属于这部作品
-    const songs = store.listFolders().filter((m) => m.level === 'song');
+    // 作品和资产库都是边界：内部不能再标记别的层级。
+    const boundaries = store.listFolders().filter((m) => m.level === 'song' || m.level === 'asset');
     for (const it of items) {
       if (!it.path || !LEVELS.includes(it.level as FolderLevel) || it.level === 'unmarked') continue;
-      const owner = songs.find((s) => isWithin(it.path, s.path) && !isWithin(s.path, it.path));
+      const owner = boundaries.find((s) => isWithin(it.path, s.path) && !isWithin(s.path, it.path));
       if (owner) {
         return reply.code(400).send({
-          error: `「${baseName(it.path)}」属于作品「${baseName(owner.path)}」的内部，不能再单独标记`,
+          error: `「${baseName(it.path)}」属于${owner.level === 'asset' ? '资产库' : '作品'}「${baseName(owner.path)}」的内部，不能再单独标记`,
         });
       }
     }

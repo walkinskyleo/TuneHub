@@ -105,6 +105,9 @@ test('音频库：只列音频、搜索过滤、标签交集与统计', async ()
 
     assert.deepEqual(store.audioStats(), { count: 3, duration: 60, size: 6000, missing: 0, artists: 2 });
     assert.equal(store.countAudio({ q: 'Beta' }), 1);
+    assert.equal(store.listAudio({ limit: 1, offset: 0 }).length, 1);
+    assert.equal(store.listAudio({ limit: 1, offset: 2 }).length, 1);
+    assert.equal(store.listAudio({ limit: 1, offset: 3 }).length, 0);
   } finally {
     store.db.close();
     await rmTemp(root);
