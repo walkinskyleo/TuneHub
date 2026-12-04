@@ -1,7 +1,5 @@
 <template>
   <section class="page">
-    <PageHeader title="设置" />
-
     <div class="page-toolbar settings-tabs">
       <nav class="tabs-bar" aria-label="设置分区">
         <div class="ui-tabs-list">
@@ -31,7 +29,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import PageHeader from '../../components/layout/PageHeader.vue';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
 
 const route = useRoute();

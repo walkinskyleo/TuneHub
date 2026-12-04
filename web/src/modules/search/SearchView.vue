@@ -1,6 +1,6 @@
 <template>
   <section class="page">
-    <PageHeader title="搜索" :meta="query ? `包含「${query}」` : '输入关键词'" />
+    <PageHeader :meta="query ? `包含「${query}」` : '输入关键词'" />
     <ScrollArea class="page-body">
       <div class="search-body">
         <template v-if="result">

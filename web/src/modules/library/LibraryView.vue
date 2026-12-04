@@ -1,6 +1,6 @@
 <template>
   <section class="page" :style="layout">
-    <PageHeader title="作品" :meta="headerMeta">
+    <PageHeader :meta="headerMeta">
       <template #actions>
         <ToggleGroupRoot type="single" :model-value="view" class="view-switch" aria-label="显示方式" @update:model-value="setView">
           <ToggleGroupItem value="grid" class="vs-item" aria-label="网格视图" title="网格视图">

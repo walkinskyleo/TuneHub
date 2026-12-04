@@ -22,19 +22,20 @@ export const router = createRouter({
   routes: [
     // 详情是「盖在列表上的内容层」：默认视图仍是 LibraryView（同一组件实例被复用，
     // 列表与滚动位置不重建），详情走 overlay 命名视图，由 App.vue 渲染在内容区之上。
-    { path: '/', components: { default: LibraryView } },
-    { path: '/audio', component: AudioLibraryView },
-    { path: '/assets', component: AssetLibraryView },
-    { path: '/folders', component: FoldersView },
-    { path: '/work/:id', components: { default: LibraryView, overlay: WorkDetailPage }, meta: { overlay: true } },
-    { path: '/search', component: SearchView },
-    { path: '/tasks', component: TasksView },
-    { path: '/text', component: TextWorkspace },
+    { path: '/', components: { default: LibraryView }, meta: { title: '作品库' } },
+    { path: '/audio', component: AudioLibraryView, meta: { title: '音频库' } },
+    { path: '/assets', component: AssetLibraryView, meta: { title: '资产库' } },
+    { path: '/folders', component: FoldersView, meta: { title: '文件夹' } },
+    { path: '/work/:id', components: { default: LibraryView, overlay: WorkDetailPage }, meta: { overlay: true, title: '作品详情' } },
+    { path: '/search', component: SearchView, meta: { title: '搜索' } },
+    { path: '/tasks', component: TasksView, meta: { title: '任务' } },
+    { path: '/text', component: TextWorkspace, meta: { title: '文本库' } },
     // 插件页面：iframe 里是插件自己的文档，不参与宿主 KeepAlive（切走即卸载，声音随之停止）。
-    { path: '/plugin/:id', component: PluginView },
+    { path: '/plugin/:id', component: PluginView, meta: { title: '插件' } },
     {
       path: '/settings',
       component: SettingsView,
+      meta: { title: '设置' },
       children: [
         { path: '', redirect: '/settings/general' },
         { path: 'general', component: GeneralPanel },

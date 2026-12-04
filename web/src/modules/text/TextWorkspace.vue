@@ -1,6 +1,6 @@
 <template>
   <section class="page text-page">
-    <PageHeader title="文本" :meta="`${total} 条`" />
+    <PageHeader :meta="`${total} 条`" />
 
     <div class="page-toolbar text-toolbar">
       <UiSearchInput v-model="q" placeholder="搜索歌词 / 笔记 / 提示词…" />

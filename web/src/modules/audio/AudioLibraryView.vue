@@ -1,6 +1,6 @@
 <template>
   <section class="page audio-page">
-    <PageHeader title="音频" :meta="headerMeta" />
+    <PageHeader :meta="headerMeta" />
 
     <div class="page-toolbar">
       <UiSearchInput v-model="q" size="sm" placeholder="搜索音频 / 作品 / 艺人…" @update:model-value="onSearchInput" />

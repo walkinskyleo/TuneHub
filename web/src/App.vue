@@ -59,8 +59,12 @@
               <UiIconButton label="前进" size="sm" ghost @click="router.forward()"><IconCaretRight /></UiIconButton>
             </UiTooltip>
           </div>
+          <h1 v-if="pageTitle" class="tb-title" :title="pageTitle">{{ pageTitle }}</h1>
           <div class="tb-search">
-            <UiSearchInput v-model="q" placeholder="搜索作品 / 艺人 / 歌词 / 提示词…" @enter="goSearch" />
+            <button type="button" class="tb-search-trigger" aria-label="搜索" @click="searchOpen = true">
+              <IconSearch />
+              <span>搜索…</span>
+            </button>
           </div>
           <div class="tb-right">
             <UiTooltip :text="isDark ? '浅色模式' : '深色模式'">
@@ -131,6 +135,7 @@
       <UiToaster />
       <UiNetProgress />
       <UiBlocking />
+      <SearchPalette v-model:open="searchOpen" />
     </div>
   </TooltipProvider>
 </template>
@@ -147,6 +152,7 @@ import IconStack from '~icons/ph/stack';
 import IconTasks from '~icons/ph/list-checks';
 import IconNotebook from '~icons/ph/notebook';
 import IconGear from '~icons/ph/gear-six';
+import IconSearch from '~icons/ph/magnifying-glass';
 import IconCaretLeft from '~icons/ph/caret-left';
 import IconCaretRight from '~icons/ph/caret-right';
 import IconSun from '~icons/ph/sun';
@@ -158,9 +164,9 @@ import UiToaster from './components/ui/UiToast/UiToaster.vue';
 import WindowControls from './components/WindowControls.vue';
 import ScrollArea from './components/ui/ScrollArea.vue';
 import UiBlocking from './components/ui/UiBlocking.vue';
+import SearchPalette from './components/search/SearchPalette.vue';
 import UiNetProgress from './components/ui/UiNetProgress.vue';
 import UiIconButton from './components/ui/UiIconButton.vue';
-import UiSearchInput from './components/ui/UiSearchInput.vue';
 import UiTooltip from './components/ui/UiTooltip.vue';
 import UiDropdownMenu from './components/ui/UiDropdownMenu/UiDropdownMenu.vue';
 import type { DropdownMenuItem } from './components/ui/UiDropdownMenu/types';
@@ -173,15 +179,8 @@ import { libraryNav } from './modules/library/nav';
 const router = useRouter();
 const route = useRoute();
 const plugins = usePluginsStore();
-const q = ref('');
-// 搜索结果页只保留顶栏搜索框；直接打开 /search?q=... 或前进后退时同步回顶栏。
-watch(
-  () => route.query.q,
-  (v) => {
-    if (typeof v === 'string') q.value = v;
-  },
-  { immediate: true },
-);
+const searchOpen = ref(false);
+const pageTitle = computed(() => String(route.meta.title ?? ''));
 const isDark = computed(() => theme.value === 'dark');
 const isPluginRoute = computed(() => route.path.startsWith('/plugin/'));
 const pluginNav = computed(() => plugins.items.filter((item) => item.enabled && item.uiUrl));
@@ -277,12 +276,6 @@ useEventListener(
   },
   { capture: true },
 );
-
-function goSearch() {
-  const v = q.value.trim();
-  if (!v) return;
-  router.push({ path: '/search', query: { q: v } });
-}
 </script>
 
 <style scoped>

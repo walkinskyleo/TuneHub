@@ -1,6 +1,6 @@
 <template>
   <section class="page">
-    <PageHeader title="运行任务" meta="启动检测与手动任务；只读文件系统或维护索引，不改原文件">
+    <PageHeader meta="启动检测与手动任务；只读文件系统或维护索引，不改原文件">
       <template #actions>
         <UiButton :disabled="busy" @click="doStartup">
           <IconPlay /><span>{{ busy ? '执行中…' : '重新执行启动检测' }}</span>

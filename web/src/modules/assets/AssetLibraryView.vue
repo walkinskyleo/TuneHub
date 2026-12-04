@@ -211,7 +211,7 @@ onMounted(() => {
 
 <template>
   <section class="page asset-page">
-    <PageHeader title="资产库" :meta="headerMeta" />
+    <PageHeader :meta="headerMeta" />
 
     <div class="page-toolbar asset-toolbar">
       <UiSearchInput v-model="q" class="asset-search" placeholder="搜索文件、作品或资产库…" />
@@ -319,8 +319,7 @@ onMounted(() => {
   flex: 1 1 0;
   min-height: 0;
   border: 0;
-  border-radius: var(--r-lg);
-  background: var(--surface);
+  background: transparent;
   overflow: hidden;
 }
 .asset-scroll :deep(.sarea-view) {
