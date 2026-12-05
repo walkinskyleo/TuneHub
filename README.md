@@ -11,6 +11,17 @@
 
 **默认只读索引，不移动、不改写你的原始文件。**
 
+## 界面
+
+<p align="center">
+  <img src="docs/screenshots/01-works.png" alt="作品库" width="48%" />
+  <img src="docs/screenshots/02-work-detail.png" alt="作品详情" width="48%" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/03-audio.png" alt="音频库" width="48%" />
+  <img src="docs/screenshots/04-assets.png" alt="资产库" width="48%" />
+</p>
+
 ## 功能
 
 | 模块 | 说明 |
