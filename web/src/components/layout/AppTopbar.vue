@@ -3,29 +3,17 @@
     <div class="tb-left">
       <span class="tb-mark" aria-hidden="true"><BrandMark /></span>
 
-      <!-- 目前只有「查看」是真菜单，其余是外形占位 -->
-      <nav class="tb-menus" aria-label="主菜单">
-        <template v-for="m in MENUS" :key="m.key">
-          <UiDropdownMenu
-            v-if="m.key === 'view'"
-            :items="viewItems"
-            align="start"
-            :side-offset="2"
-          >
-            <template #default="{ open }">
-              <button
-                type="button"
-                class="tb-menu tb-menu--btn"
-                :class="{ 'is-open': open }"
-                aria-label="查看菜单"
-              >
-                {{ m.label }}
-              </button>
-            </template>
-          </UiDropdownMenu>
-          <span v-else class="tb-menu">{{ m.label }}</span>
-        </template>
-      </nav>
+      <!-- 菜单定义在 menus.ts；顶栏用 Menubar，键盘左右切菜单 -->
+      <MenubarRoot class="tb-menus" aria-label="主菜单" :loop="true">
+        <MenubarMenu v-for="m in menus" :key="m.key" :value="m.key">
+          <MenubarTrigger class="tb-menu tb-menu--btn" :aria-label="`${m.label}菜单`">
+            {{ m.label }}
+          </MenubarTrigger>
+          <MenubarPortal>
+            <UiMenubarContent :items="m.items" />
+          </MenubarPortal>
+        </MenubarMenu>
+      </MenubarRoot>
 
       <div class="tb-nav">
         <UiTooltip text="后退">
@@ -104,6 +92,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { MenubarMenu, MenubarPortal, MenubarRoot, MenubarTrigger } from 'reka-ui';
 import IconCaretLeft from '~icons/ph/caret-left';
 import IconCaretRight from '~icons/ph/caret-right';
 import IconSearch from '~icons/ph/magnifying-glass';
@@ -115,71 +104,27 @@ import IconPanelRight from '~icons/ph/columns-plus-right';
 import IconPanelBottom from '~icons/ph/rows-plus-bottom';
 import BrandMark from '../BrandMark.vue';
 import WindowControls from '../WindowControls.vue';
-import UiDropdownMenu from '../ui/UiDropdownMenu/UiDropdownMenu.vue';
-import type { DropdownMenuItem } from '../ui/UiDropdownMenu/types';
+import UiMenubarContent from '../ui/UiMenubar/UiMenubarContent.vue';
 import UiIconButton from '../ui/UiIconButton.vue';
 import UiTooltip from '../ui/UiTooltip.vue';
+import { buildMenus, type AppMenu } from './menus';
 import { isDesktop } from '../../desktop';
 import { theme, toggleTheme } from '../../theme';
 import {
   back,
-  formatKeybinding,
   forward,
-  getCommand,
   go,
   isRegionOn,
   openSearch,
   runCommand,
 } from '../../control';
 
-const MENUS = [
-  { key: 'file', label: '文件' },
-  { key: 'edit', label: '编辑' },
-  { key: 'select', label: '选择' },
-  { key: 'view', label: '查看' },
-  { key: 'goto', label: '转到' },
-  { key: 'run', label: '运行' },
-  { key: 'terminal', label: '终端' },
-  { key: 'help', label: '帮助' },
-] as const;
-
-/** 「查看」菜单里出现的命令，顺序即显示顺序 */
-const VIEW_COMMANDS = [
-  'layout.fullscreen',
-  'layout.zen',
-  'layout.left',
-  'layout.right',
-  'layout.bottom',
-  'layout.panel',
-] as const;
-
 defineProps<{ title?: string }>();
 
 const isDark = computed(() => theme.value === 'dark');
 
-/** 一条命令 → 一个菜单项；勾选、快捷键、可用性全部来自命令元数据 */
-function commandItem(id: string): DropdownMenuItem {
-  const cmd = getCommand(id);
-  if (!cmd) return { label: id, disabled: true };
-  const usable = cmd.enabled ? cmd.enabled() : true;
-  return {
-    label: cmd.title,
-    shortcut: cmd.keybinding ? formatKeybinding(cmd.keybinding) : undefined,
-    checked: cmd.checked ? cmd.checked() : undefined,
-    disabled: !usable,
-    description: !usable ? cmd.hint : undefined,
-    onSelect: () => runCommand(id),
-  };
-}
-
-const viewItems = computed<DropdownMenuItem[]>(() => {
-  const items: DropdownMenuItem[] = [];
-  for (const id of VIEW_COMMANDS) {
-    if (id === 'layout.left') items.push({ type: 'separator' });
-    items.push(commandItem(id));
-  }
-  return items;
-});
+/** 菜单项里会读取布局/播放器状态，放 computed 里让勾选和禁用态跟着变 */
+const menus = computed<AppMenu[]>(() => buildMenus());
 </script>
 
 <style scoped>
@@ -238,9 +183,15 @@ const viewItems = computed<DropdownMenuItem[]>(() => {
   padding: 0 6px;
   cursor: pointer;
 }
-.tb-menu--btn.is-open {
+.tb-menu--btn[data-state='open'],
+.tb-menu--btn[data-highlighted] {
   background: var(--surface-3);
   color: var(--text);
+}
+/* menubar 是键盘可达的，补一个明确的焦点环 */
+.tb-menu--btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
 }
 /* 前后退紧贴命令框左边，不参与居中 */
 .tb-nav {

@@ -1,37 +1,109 @@
+import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import type { LayoutRegion, LayoutVisible } from '../components/layout/LayoutMain.vue';
+import { useStorage } from '@vueuse/core';
+import { PREF, createDebouncedPrefStorage } from '../storage';
+import type { LayoutRegion, LayoutSizes, LayoutVisible } from '../types/layout';
+
+const DEFAULT_SIZES: LayoutSizes = { left: 14, right: 20, panel: 30 };
+
+function validSize(value: unknown, fallback: number): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
 
 /**
- * 主框架各分区的显隐：顶栏「查看」菜单、三个开关按钮、快捷键、命令层共用这一份。
- * 右栏与面板默认收起。
+ * 主框架分区状态（Pinia）。
+ * 显隐和尺寸都落在 localStorage：顶栏「查看」菜单、工具栏、命令层、LayoutMain 共用这一份。
  */
-export const layout = ref<LayoutVisible>({ right: false, panel: false });
+export const useLayoutStore = defineStore('layout', () => {
+  const stored = createDebouncedPrefStorage(100);
 
-export function setLayout(next: LayoutVisible) {
-  layout.value = { ...next };
-}
+  const visible = useStorage<LayoutVisible>(
+    PREF.layoutVisible,
+    { right: false, panel: false, toolbar: false },
+    stored,
+    { mergeDefaults: true },
+  );
 
-export function isRegionOn(region: LayoutRegion): boolean {
-  return layout.value[region] !== false;
-}
+  const sizes = useStorage<LayoutSizes>(PREF.layoutSizes, DEFAULT_SIZES, stored, {
+    mergeDefaults: (storedSizes, defaults) => ({
+      left: validSize(storedSizes?.left, defaults.left),
+      right: validSize(storedSizes?.right, defaults.right),
+      panel: validSize(storedSizes?.panel, defaults.panel),
+    }),
+  });
 
-export function setRegion(region: LayoutRegion, on: boolean) {
-  layout.value = { ...layout.value, [region]: on };
-}
+  /** 禅模式进入前的显隐；不持久化 */
+  const zenSaved = ref<Pick<LayoutVisible, 'toolbar' | 'left' | 'right' | 'panel'> | null>(null);
 
-export function toggleRegion(region: LayoutRegion) {
-  setRegion(region, !isRegionOn(region));
-}
-
-/** 禅模式：收起所有侧栏，只留内容区；退出时恢复进来之前的显隐 */
-let zenSaved: Pick<LayoutVisible, 'left' | 'right' | 'panel'> | null = null;
-
-export function toggleZen() {
-  if (zenSaved) {
-    layout.value = { ...layout.value, ...zenSaved };
-    zenSaved = null;
-    return;
+  function setVisible(next: LayoutVisible) {
+    visible.value = { ...next };
   }
-  zenSaved = { left: layout.value.left, right: layout.value.right, panel: layout.value.panel };
-  layout.value = { ...layout.value, left: false, right: false, panel: false };
+
+  function isRegionOn(region: LayoutRegion): boolean {
+    return visible.value[region] !== false;
+  }
+
+  function setRegion(region: LayoutRegion, on: boolean) {
+    visible.value = { ...visible.value, [region]: on };
+  }
+
+  function toggleRegion(region: LayoutRegion) {
+    setRegion(region, !isRegionOn(region));
+  }
+
+  function setSizes(next: Partial<LayoutSizes>) {
+    sizes.value = {
+      left: validSize(next.left, sizes.value.left),
+      right: validSize(next.right, sizes.value.right),
+      panel: validSize(next.panel, sizes.value.panel),
+    };
+  }
+
+  /** 禅模式：收起工具栏和所有侧栏，标题栏保留；退出时恢复进来之前的显隐 */
+  function toggleZen() {
+    if (zenSaved.value) {
+      visible.value = { ...visible.value, ...zenSaved.value };
+      zenSaved.value = null;
+      return;
+    }
+    zenSaved.value = {
+      toolbar: visible.value.toolbar,
+      left: visible.value.left,
+      right: visible.value.right,
+      panel: visible.value.panel,
+    };
+    visible.value = {
+      ...visible.value,
+      toolbar: false,
+      left: false,
+      right: false,
+      panel: false,
+    };
+  }
+
+  return {
+    visible,
+    sizes,
+    setVisible,
+    isRegionOn,
+    setRegion,
+    toggleRegion,
+    setSizes,
+    toggleZen,
+  };
+});
+
+/* 兼容现有 import：组件/命令层仍然 import 这些函数，不需要各自取 store。 */
+export function isRegionOn(region: LayoutRegion) {
+  return useLayoutStore().isRegionOn(region);
+}
+export function setRegion(region: LayoutRegion, on: boolean) {
+  useLayoutStore().setRegion(region, on);
+}
+export function toggleRegion(region: LayoutRegion) {
+  useLayoutStore().toggleRegion(region);
+}
+export function toggleZen() {
+  useLayoutStore().toggleZen();
 }

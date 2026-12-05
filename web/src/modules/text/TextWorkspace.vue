@@ -88,7 +88,7 @@ import SavedViews from '../../components/SavedViews.vue';
 import { fileName, fmtSize, roleLabel } from '../../utils';
 import { useKeepScroll } from '../../composables/useKeepScroll';
 
-/** 行高必须与 styles.css 里 .text-item 的 height 一致，否则滚动会漂移。 */
+/** 行高必须与 styles/pages.css 里 .text-item 的 height 一致，否则滚动会漂移。 */
 const ROW_H = 68;
 
 const route = useRoute();

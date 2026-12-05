@@ -13,7 +13,8 @@ import IconFull from '~icons/ph/database';
 import IconCheck from '~icons/ph/check';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiSwitch from '../../components/ui/UiSwitch.vue';
-import { api, type Stats } from '../../api';
+import type { Stats } from '../../api';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 
 const props = defineProps<{ open: boolean; disabled?: boolean }>();
 
@@ -25,6 +26,7 @@ const emit = defineEmits<{
 const mode = ref<'incremental' | 'full'>('incremental');
 const reparse = ref(false);
 const stats = ref<Stats | null>(null);
+const meta = useLibraryMetaStore();
 
 watch(
   () => props.open,
@@ -33,7 +35,7 @@ watch(
     // 每次打开都刷新一次：上一次扫描之后库里可能又变过
     reparse.value = false;
     try {
-      stats.value = await api.stats();
+      stats.value = await meta.refreshStats();
     } catch {
       stats.value = null;
     }

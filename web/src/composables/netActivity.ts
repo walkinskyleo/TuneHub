@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue';
 
 /**
- * 全站请求活动计数：api.ts 里所有 fetch 都经过 trackedFetch。
+ * 全站请求活动计数：api 层所有 fetch 都经过 trackedFetch。
  * 顶部细进度条（UiNetProgress）只读 netBusy，不关心是哪个页面发的请求。
  */
 const pending = ref(0);

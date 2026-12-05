@@ -1,6 +1,6 @@
 import IconCopy from '~icons/ph/copy';
 import IconFolderOpen from '~icons/ph/folder-open';
-import type { DropdownMenuItem } from '../../components/ui/UiDropdownMenu/types';
+import type { DropdownMenuItem } from '../../types/menu';
 import { copyPath, reveal } from '../files';
 
 /** 打开某个目录（文件也走同一条：后端会打开所在目录并选中它） */

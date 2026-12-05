@@ -11,8 +11,8 @@ import {
   DropdownMenuSubTrigger
 } from 'reka-ui';
 import IconCaretRight from '~icons/ph/caret-right';
-import IconCheck from '~icons/ph/check';
-import type { DropdownMenuItem } from './types';
+import UiMenuEntryBody from '../UiMenuEntryBody.vue';
+import type { DropdownMenuItem } from '../../../types/menu';
 
 defineOptions({ name: 'UiDropdownMenuContent' });
 
@@ -92,18 +92,7 @@ function forwardSelect(item: DropdownMenuItem, event: Event) {
               class="ui-dropdown-menu-item"
             >
               <slot name="item" :item="item">
-                <component
-                  :is="item.icon"
-                  v-if="item.icon"
-                  class="ui-dropdown-menu-item-icon"
-                  aria-hidden="true"
-                />
-                <span class="ui-dropdown-menu-item-main">
-                  <span class="ui-dropdown-menu-item-label">{{ item.label }}</span>
-                  <span v-if="item.description" class="ui-dropdown-menu-item-description">
-                    {{ item.description }}
-                  </span>
-                </span>
+                <UiMenuEntryBody :item="item" />
               </slot>
               <IconCaretRight class="ui-dropdown-menu-chevron" aria-hidden="true" />
             </DropdownMenuSubTrigger>
@@ -127,26 +116,7 @@ function forwardSelect(item: DropdownMenuItem, event: Event) {
             @select="handleSelect(item, $event)"
           >
             <slot name="item" :item="item">
-              <span
-                v-if="item.checked !== undefined"
-                class="ui-dropdown-menu-item-check"
-                aria-hidden="true"
-              >
-                <IconCheck v-if="item.checked" />
-              </span>
-              <component
-                :is="item.icon"
-                v-if="item.icon"
-                class="ui-dropdown-menu-item-icon"
-                aria-hidden="true"
-              />
-              <span class="ui-dropdown-menu-item-main">
-                <span class="ui-dropdown-menu-item-label">{{ item.label }}</span>
-                <span v-if="item.description" class="ui-dropdown-menu-item-description">
-                  {{ item.description }}
-                </span>
-              </span>
-              <span v-if="item.shortcut" class="ui-dropdown-menu-shortcut">{{ item.shortcut }}</span>
+              <UiMenuEntryBody :item="item" />
             </slot>
           </RekaDropdownMenuItem>
         </template>

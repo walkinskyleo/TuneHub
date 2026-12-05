@@ -35,7 +35,7 @@
       <div class="pb-controls">
         <TooltipRoot>
           <TooltipTrigger as-child>
-            <button class="pb-btn pb-mode" :class="{ active: player.mode !== 'order' }" @click="player.cycleMode" :aria-label="modeLabel">
+            <button class="pb-btn pb-mode" @click="player.cycleMode" :aria-label="modeLabel">
               <component :is="modeIcon" />
             </button>
           </TooltipTrigger>

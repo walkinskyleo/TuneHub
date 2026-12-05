@@ -62,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import IconMusic from '~icons/ph/music-notes';
 import IconWaveform from '~icons/ph/waveform';
@@ -77,15 +77,18 @@ import IconPuzzle from '~icons/ph/puzzle-piece';
 import BrandMark from '../BrandMark.vue';
 import ScrollArea from '../ui/ScrollArea.vue';
 import UiDropdownMenu from '../ui/UiDropdownMenu/UiDropdownMenu.vue';
-import type { DropdownMenuItem } from '../ui/UiDropdownMenu/types';
-import { api, type TagClassification } from '../../api';
+import type { DropdownMenuItem } from '../../types/menu';
 import { usePluginsStore } from '../../stores/plugins';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 
 const route = useRoute();
 const router = useRouter();
 const plugins = usePluginsStore();
+const meta = useLibraryMetaStore();
 
-const customClasses = ref<TagClassification[]>([]);
+const customClasses = computed(
+  () => meta.tags?.classifications.filter((c) => c.kind === 'custom') ?? [],
+);
 const isPluginRoute = computed(() => route.path.startsWith('/plugin/'));
 const pluginNav = computed(() => plugins.items.filter((item) => item.enabled && item.uiUrl));
 
@@ -108,27 +111,12 @@ const toolItems = computed<DropdownMenuItem[]>(() => {
   return items;
 });
 
-async function loadNav() {
-  try {
-    const data = await api.tags();
-    customClasses.value = data.classifications.filter((c) => c.kind === 'custom');
-  } catch {
-    customClasses.value = [];
-  }
-}
-
 onMounted(() => {
   void plugins.load();
-  void loadNav();
-  window.addEventListener('tunehub:tags-changed', loadNav);
+  void meta.ensureTags().catch(() => {
+    /* 侧栏分类拿不到时保持为空，不阻塞页面 */
+  });
 });
-
-onUnmounted(() => {
-  window.removeEventListener('tunehub:tags-changed', loadNav);
-});
-
-// 分类在设置里增删后，切回任意页面都刷新导航
-watch(() => route.path, () => void loadNav());
 </script>
 
 <style scoped>

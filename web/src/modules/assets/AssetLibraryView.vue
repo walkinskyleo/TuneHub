@@ -14,6 +14,7 @@ import IconPlay from '~icons/ph/play';
 import IconStack from '~icons/ph/stack';
 import IconVideo from '~icons/ph/video';
 import { api, type AssetListItem, type TagsData } from '../../api';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 import AssetTagEditor from '../../components/asset/AssetTagEditor.vue';
 import SavedViews from '../../components/SavedViews.vue';
 import BatchTagDialog from '../library/BatchTagDialog.vue';
@@ -52,6 +53,7 @@ const source = ref(props.loose ? 'loose' : 'all');
 const root = ref(props.rootPath ?? '');
 const filterTags = ref<string[]>([]);
 const tagData = ref<TagsData>({ classifications: [], groups: [], tags: [] });
+const meta = useLibraryMetaStore();
 const items = ref<AssetListItem[]>([]);
 const total = ref(0);
 const editing = ref(false);
@@ -210,7 +212,7 @@ async function reveal(a: AssetListItem) {
 
 async function loadTags() {
   try {
-    tagData.value = await api.tags();
+    tagData.value = await meta.ensureTags();
   } catch {
     /* 标签加载失败不影响资产列表 */
   }

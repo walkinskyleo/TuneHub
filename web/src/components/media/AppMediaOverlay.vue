@@ -49,8 +49,8 @@ import {
   closeVideo,
   imageView,
   videoView,
-  type OverlayImage,
 } from '../../stores/mediaOverlay';
+import type { OverlayImage } from '../../types/media';
 
 /** 浮层的开关直接映射到 store，页面只负责「打开」 */
 const videoOpen = computed({

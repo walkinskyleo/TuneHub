@@ -1,25 +1,5 @@
 import { shallowRef } from 'vue';
-import type { ImagePreviewItem } from '../components/ui/image-preview';
-
-/** 预览底部条上的页面自有动作（例如作品详情里的「设为封面」） */
-export interface OverlayAction {
-  label: string;
-  disabled?: boolean;
-  run: () => void;
-}
-
-/** 预览项：基础图元 + 可选动作 */
-export interface OverlayImage extends ImagePreviewItem {
-  actions?: OverlayAction[];
-}
-
-export interface VideoView {
-  src: string;
-  title: string;
-  subtitle?: string;
-  /** 有 assetId 才能「用系统默认程序打开」 */
-  assetId?: number;
-}
+import type { OverlayImage, VideoView } from '../types/media';
 
 /**
  * 应用级媒体浮层（挂在 App 上，和播放条同级）：

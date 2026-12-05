@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { api, type TagClassification, type TagsData } from '../../api';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 import AssetLibraryView from '../assets/AssetLibraryView.vue';
 import PageHeader from '../../components/layout/PageHeader.vue';
 import UiTagMenu from '../../components/ui/UiTagMenu.vue';
@@ -16,6 +17,7 @@ const selectedRoot = ref('');
 const containerTagIds = ref<string[]>([]);
 const reloadKey = ref(0);
 const err = ref('');
+const meta = useLibraryMetaStore();
 
 async function load() {
   err.value = '';
@@ -24,7 +26,7 @@ async function load() {
     return;
   }
   try {
-    const [tags, summary] = await Promise.all([api.tags(), api.category(id.value)]);
+    const [tags, summary] = await Promise.all([meta.ensureTags(), api.category(id.value)]);
     tagsData.value = tags;
     classification.value = summary.classification;
     containers.value = summary.containers;

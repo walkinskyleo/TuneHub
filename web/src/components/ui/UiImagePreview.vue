@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends ImagePreviewItem">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
-import type { ImagePreviewItem } from './image-preview';
+import type { ImagePreviewItem } from '../../types/media';
 
 const props = withDefaults(defineProps<{ items: T[]; label?: string }>(), { label: '图片预览' });
 const open = defineModel<boolean>('open', { default: false });

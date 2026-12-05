@@ -6,6 +6,7 @@ import IconArrowUp from '~icons/ph/arrow-up';
 import IconArrowDown from '~icons/ph/arrow-down';
 import { api, type Tag, type TagClassification, type TagGroup, type TagTone, type TagsData } from '../../api';
 import { pushToast } from '../../stores/toast';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 import UiBadge from '../../components/ui/UiBadge.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiHint from '../../components/ui/UiHint.vue';
@@ -15,6 +16,7 @@ import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
 
 const data = ref<TagsData>({ classifications: [], groups: [], tags: [] });
+const meta = useLibraryMetaStore();
 const loading = ref(true);
 const busy = ref(false);
 const err = ref('');
@@ -103,7 +105,7 @@ async function load(showLoading = true) {
   if (showLoading) loading.value = true;
   err.value = '';
   try {
-    data.value = await api.tags();
+    data.value = await meta.refreshTags();
     if (!data.value.classifications.some((c) => c.id === selectedClassificationId.value)) {
       selectedClassificationId.value = data.value.classifications[0]?.id ?? null;
     }

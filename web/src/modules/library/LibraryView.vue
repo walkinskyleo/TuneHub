@@ -176,10 +176,11 @@ import IconCheck from '~icons/ph/check';
 import IconPencilSimple from '~icons/ph/pencil-simple';
 import IconTag from '~icons/ph/tag';
 import IconUser from '~icons/ph/user';
-import { api, type ArtistCount, type Stats, type Tag, type TagClassification, type TagGroup, type WorkRow } from '../../api';
+import { api, type WorkRow } from '../../api';
 import { PREF, readPref, writePref } from '../../storage';
 import { fmtDuration } from '../../utils';
 import { pushToast } from '../../stores/toast';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 import { libraryNav, takeWorkPatches } from './nav';
 import { useKeepScroll } from '../../composables/useKeepScroll';
 import BatchTagDialog from './BatchTagDialog.vue';
@@ -267,11 +268,15 @@ const loading = ref(true);
 const loadingMore = ref(false);
 const total = ref(0);
 const offset = ref(0);
-const artists = ref<ArtistCount[]>([]);
-const tags = ref<Tag[]>([]);
-const tagGroups = ref<TagGroup[]>([]);
-const tagClassifications = ref<TagClassification[]>([]);
-const stats = ref<Stats>({ works: 0, assets: 0, artists: 0, textAssets: 0, lastScan: null });
+
+const meta = useLibraryMetaStore();
+const artists = computed(() => meta.artists ?? []);
+const tags = computed(() => meta.tags?.tags ?? []);
+const tagGroups = computed(() => meta.tags?.groups ?? []);
+const tagClassifications = computed(() => meta.tags?.classifications ?? []);
+const stats = computed(
+  () => meta.stats ?? { works: 0, assets: 0, artists: 0, textAssets: 0, lastScan: null },
+);
 const headerMeta = computed(
   () => `${stats.value.works} 作品 · ${stats.value.assets} 资产 · ${stats.value.artists} 艺人 · ${stats.value.textAssets} 文本`,
 );
@@ -446,20 +451,23 @@ async function load(opts: { append?: boolean } = {}) {
   }
 }
 
-async function refreshTags() {
-  const t = await api.tags();
-  tags.value = t.tags;
-  tagGroups.value = t.groups;
-  tagClassifications.value = t.classifications;
+/** 刷新标签字典；refresh=true 用于批量改标签后更新计数 */
+async function refreshTags(refresh = false) {
+  await (refresh ? meta.refreshTags() : meta.ensureTags());
 }
 
 /** 刷新筛选项/统计；失效的选中项回到「全部」，避免编辑后卡在空列表。 */
-async function refreshMeta() {
+async function refreshMeta(refresh = false) {
   try {
-    const [a, s] = await Promise.all([api.artists(), api.stats()]);
-    artists.value = a;
-    stats.value = s;
-    if (artist.value !== 'all' && artist.value !== '__none__' && !a.some((x) => x.name === artist.value && x.workCount > 0)) {
+    const [a] = await Promise.all([
+      refresh ? meta.refreshArtists() : meta.ensureArtists(),
+      refresh ? meta.refreshStats() : meta.ensureStats(),
+    ]);
+    if (
+      artist.value !== 'all' &&
+      artist.value !== '__none__' &&
+      !a.some((x) => x.name === artist.value && x.workCount > 0)
+    ) {
       artist.value = 'all';
     }
   } catch {
@@ -529,7 +537,7 @@ function onBatchSaved(res: { updated: number; added: number; removed: number }) 
   batchOpen.value = false;
   editing.value = false;
   clearSelection();
-  void Promise.all([load(), refreshTags()]);
+  void Promise.all([load(), refreshTags(true)]);
 }
 
 function onBatchArtistSaved(res: { updated: number; artist: string | null }) {
@@ -540,7 +548,7 @@ function onBatchArtistSaved(res: { updated: number; artist: string | null }) {
     res.artist ? `已将 ${res.updated} 个作品的艺人设为「${res.artist}」` : `已清空 ${res.updated} 个作品的艺人`,
     'success',
   );
-  void Promise.all([load(), refreshMeta()]);
+  void Promise.all([load(), refreshMeta(true)]);
 }
 
 /** 搜索框逐字输入：250ms 静默后才查，别让每个按键都打一次库 */

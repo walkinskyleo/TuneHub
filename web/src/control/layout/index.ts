@@ -1,4 +1,4 @@
-import type { LayoutRegion } from '../../components/layout/LayoutMain.vue';
+import type { LayoutRegion } from '../../types/layout';
 import { isRegionOn, setRegion, toggleRegion, toggleZen } from '../../stores/layout';
 import { toggleTheme } from '../../theme';
 

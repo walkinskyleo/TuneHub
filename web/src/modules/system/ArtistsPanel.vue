@@ -4,6 +4,7 @@ import IconPlus from '~icons/ph/plus';
 import IconTrash from '~icons/ph/trash';
 import { api, type ArtistCount } from '../../api';
 import { pushToast } from '../../stores/toast';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 import UiBadge from '../../components/ui/UiBadge.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiHint from '../../components/ui/UiHint.vue';
@@ -11,6 +12,7 @@ import UiIconButton from '../../components/ui/UiIconButton.vue';
 import UiInput from '../../components/ui/UiInput.vue';
 
 const artists = ref<ArtistCount[]>([]);
+const meta = useLibraryMetaStore();
 const loading = ref(true);
 const busy = ref(false);
 const err = ref('');
@@ -23,7 +25,7 @@ async function load(showLoading = true) {
   if (showLoading) loading.value = true;
   err.value = '';
   try {
-    artists.value = await api.artists();
+    artists.value = await meta.refreshArtists();
   } catch (e) {
     err.value = e instanceof Error ? e.message : String(e);
   } finally {

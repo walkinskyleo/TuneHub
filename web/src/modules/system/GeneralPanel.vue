@@ -44,9 +44,11 @@ import { api, type AppConfig, type ScanResult, type Stats } from '../../api';
 import ScanToast from '../../components/ScanToast.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import { useBlockingStore } from '../../stores/blocking';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 import { trackScanProgress } from '../../composables/scanProgress';
 
 const blocking = useBlockingStore();
+const meta = useLibraryMetaStore();
 
 const config = ref<AppConfig | null>(null);
 const roots = ref<string[]>([]);
@@ -60,7 +62,7 @@ const pageOrigin = window.location.origin;
 const frontPort = computed(() => (isDev ? window.location.port || '80' : String(config.value?.port ?? window.location.port)));
 
 onMounted(async () => {
-  const [cfg, h, s] = await Promise.all([api.config(), api.hierarchy(), api.stats()]);
+  const [cfg, h, s] = await Promise.all([api.config(), api.hierarchy(), meta.ensureStats()]);
   config.value = cfg;
   roots.value = h.roots.map((r) => r.path);
   stats.value = s;
@@ -75,7 +77,7 @@ async function scan() {
       { label: '正在扫描资料库…', detail: '只重读发生变动的作品，完成后刷新统计' },
       async () => {
         scanResult.value = await api.scan();
-        stats.value = await api.stats();
+        stats.value = await meta.refreshStats();
       }
     );
   } catch (e) {

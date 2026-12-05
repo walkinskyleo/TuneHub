@@ -1,8 +1,17 @@
 <template>
   <TooltipProvider :delay-duration="300">
-    <LayoutMain :visible="layout" :default-size="{ left: 14 }" @update:visible="setLayout">
+    <LayoutMain
+      :visible="layout.visible"
+      :sizes="layout.sizes"
+      @update:visible="layout.setVisible"
+      @update:sizes="layout.setSizes"
+    >
       <template #top>
         <AppTopbar :title="pageTitle" />
+      </template>
+
+      <template #toolbar>
+        <AppToolbar />
       </template>
 
       <template #left>
@@ -53,6 +62,7 @@ import { useRoute } from 'vue-router';
 import { TooltipProvider } from 'reka-ui';
 import LayoutMain from './components/layout/LayoutMain.vue';
 import AppTopbar from './components/layout/AppTopbar.vue';
+import AppToolbar from './components/layout/AppToolbar.vue';
 import AppSidebar from './components/layout/AppSidebar.vue';
 import AppDetailLayer from './components/layout/AppDetailLayer.vue';
 import AppInspector from './components/layout/AppInspector.vue';
@@ -64,9 +74,10 @@ import UiNetProgress from './components/ui/UiNetProgress.vue';
 import SearchPalette from './components/search/SearchPalette.vue';
 import { hideRegion, installGlobalShortcuts } from './control';
 import { closeInspector, inspectorView } from './stores/inspector';
-import { layout, setLayout } from './stores/layout';
+import { useLayoutStore } from './stores/layout';
 import { searchOpen, setSearchOpen } from './stores/nav';
 
+const layout = useLayoutStore();
 const route = useRoute();
 const pageTitle = computed(() => String(route.meta.title ?? ''));
 const isPluginRoute = computed(() => route.path.startsWith('/plugin/'));
@@ -74,7 +85,7 @@ const isPluginRoute = computed(() => route.path.startsWith('/plugin/'));
 /* 右栏有内容时自动展开；点面板里的 ✕ 则清空内容并收起 */
 watch(inspectorView, (view) => {
   if (!view) return;
-  setLayout({ ...layout.value, right: true });
+  layout.setRegion('right', true);
 });
 
 function closeRightPane() {

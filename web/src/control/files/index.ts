@@ -3,7 +3,7 @@ import IconCopy from '~icons/ph/copy';
 import IconFolderOpen from '~icons/ph/folder-open';
 import { api } from '../../api';
 import { pushToast } from '../../stores/toast';
-import type { DropdownMenuItem } from '../../components/ui/UiDropdownMenu/types';
+import type { DropdownMenuItem } from '../../types/menu';
 
 /** 统一的错误文案：接口错误、Error、字符串都收成一句人话 */
 export function errorText(e: unknown): string {

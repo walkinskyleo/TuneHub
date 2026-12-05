@@ -1,0 +1,137 @@
+/* ===== 曲径 TuneHub · 网易云式主题（浅色/深色） ===== */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f2f3f5;
+  --surface-3: #eceef1;
+  --border: #e9eaee;
+  --text: #1c1f26;
+  --text-2: #6b7280;
+  --text-3: #9ca3af;
+  --accent: #ec4141;
+  --accent-weak: #fdecec;
+  --accent-strong: #d63333;
+  --track: #e6e7eb;
+  --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.04);
+  --shadow-md: 0 6px 20px rgba(17, 24, 39, 0.06);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --tooltip-bg: #23262c;
+  --tooltip-text: #fff;
+
+  /* ===== 设计 token：4px 基数 / 4 档圆角 / 4 档控件高度 / 5 档字号 ===== */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-full: 999px;
+  --h-xs: 22px;
+  --h-sm: 28px;
+  --h-md: 34px;
+  --h-lg: 40px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-title: 24px;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --elev-1: var(--shadow-sm);
+  --elev-2: var(--shadow-md);
+  --elev-3: 0 16px 48px rgba(17, 24, 39, 0.16);
+  --danger: #dc2626;
+  --danger-weak: #fee2e2;
+  --warn: #d97706;
+  --warn-weak: #fef3c7;
+  --success: #059669;
+  --success-weak: #d1fae5;
+  --info: #3b82f6;
+  --info-weak: #dbeafe;
+  --cb-size: 18px;
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+  /* 页面四周留白：由各页面根 .page 使用；需要贴边的页面（首页）自己把留白分给头部与滚动视口 */
+  --pad-x: 28px;
+  --pad-t: 20px;
+  --pad-b: 28px;
+  --rail-w: 200px;
+  --topbar-h: 36px;
+  --player-h: 72px;
+  --page-head-h: 44px;
+
+  /* ===== 层级 token：全站 z-index 只从这里取值，不要再写裸数字 =====
+     原则：数字只增不减、同一层复用；新组件先归类再取值。
+     内容层（30）盖页面内容，播放条（40）是常驻控件必须压在内容层之上，
+     否则它的音量/播放列表浮层会被详情层盖住；对话框（70）再盖住播放条。 */
+  --z-raised: 10; /* 页内 sticky：表格表头、滚动条轨道、页签栏 */
+  --z-topbar: 20;
+  --z-progress: 21; /* 顶部请求进度条：压过顶栏，但低于内容层 */
+  --z-content-layer: 30; /* 盖住内容区的页面层：作品详情等 */
+  --z-player: 40; /* 底部播放条本体，及其内部浮层的父级堆叠 */
+  --z-popover: 50; /* 浮层：音量、播放列表、下拉、页面浮动条 */
+  --z-toast: 60; /* 轻提示 */
+  --z-modal: 70; /* 对话框遮罩 */
+  --z-modal-content: 71; /* 对话框内容 */
+  --z-tooltip: 80; /* tooltip 与 reka 浮层（可能出现在对话框内） */
+  --z-blocking: 100; /* 全屏等待，最高层 */
+
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg: #17181c;
+  --surface: #1f2126;
+  --surface-2: #272a30;
+  --surface-3: #31353c;
+  --border: #2e3238;
+  --text: #e7e9ee;
+  --text-2: #a3a9b4;
+  --text-3: #717784;
+  --accent: #f05a5a;
+  --accent-weak: #3a2325;
+  --accent-strong: #ec4141;
+  --track: #3a3f47;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --tooltip-bg: #e7e9ee;
+  --tooltip-text: #17181c;
+  --elev-3: 0 20px 56px rgba(0, 0, 0, 0.55);
+  --danger: #f87171;
+  --danger-weak: #3b2020;
+  --warn: #fbbf24;
+  --warn-weak: #3a2c12;
+  --success: #34d399;
+  --success-weak: #12302a;
+  --info: #60a5fa;
+  --info-weak: #17253a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px; -webkit-font-smoothing: antialiased; transition: background 0.2s, color 0.2s;
+}
+a { color: inherit; text-decoration: none; }
+button, input, select, textarea {
+  font: inherit; color: inherit; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 12px;
+  outline: none; transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+input:focus, textarea:focus { border-color: var(--accent); }
+button { cursor: pointer; background: var(--surface); }
+button:hover { border-color: var(--border); background: var(--surface-2); }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+select { cursor: pointer; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--text-3) 50%), linear-gradient(135deg, var(--text-3) 50%, transparent 50%); background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 32px; }
+h2, h3 { margin: 0 0 4px; font-weight: 700; }
+svg { display: block; }
+
+/* 旧按钮类已由 UI kit（.ui-btn / .ui-icon-btn）取代，见「设计规范」 */
+

@@ -3,7 +3,8 @@ import { usePlayerStore } from '../../stores/player';
 import { pushToast } from '../../stores/toast';
 import { api } from '../../api';
 import { appBus } from '../../core/events';
-import { imageView, videoView, type OverlayImage } from '../../stores/mediaOverlay';
+import { imageView, videoView } from '../../stores/mediaOverlay';
+import type { OverlayImage } from '../../types/media';
 import { fileName } from '../../utils';
 
 /** Pinia 只能在应用装好之后取，所以每次都现取一次，不在模块顶层持有 */

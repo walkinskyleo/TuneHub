@@ -40,6 +40,7 @@
 import { computed, ref, watch } from 'vue';
 import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
 import { api, type ArtistCount, type WorkRow } from '../../api';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiInputMenu from '../../components/ui/UiInputMenu.vue';
 
@@ -51,6 +52,7 @@ const emit = defineEmits<{
 
 const name = ref('');
 const artists = ref<ArtistCount[]>([]);
+const meta = useLibraryMetaStore();
 const saving = ref(false);
 const error = ref('');
 const artistNames = computed(() => artists.value.map((a) => a.name));
@@ -72,7 +74,7 @@ const preview = computed(() => {
 
 async function loadArtists() {
   try {
-    artists.value = await api.artists();
+    artists.value = await meta.ensureArtists();
   } catch {
     artists.value = [];
   }

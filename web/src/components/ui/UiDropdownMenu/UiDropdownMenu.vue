@@ -2,7 +2,7 @@
 import type { VNode } from 'vue';
 import { DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui';
 import UiDropdownMenuContent from './UiDropdownMenuContent.vue';
-import type { DropdownMenuItem } from './types';
+import type { DropdownMenuItem } from '../../../types/menu';
 
 defineSlots<{
   default?: (props: { open: boolean }) => VNode[];

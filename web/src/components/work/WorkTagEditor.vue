@@ -4,6 +4,7 @@ import IconPlus from '~icons/ph/plus';
 import IconTag from '~icons/ph/tag';
 import IconX from '~icons/ph/x';
 import { api, type TagRef, type TagsData } from '../../api';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiTagMenu from '../ui/UiTagMenu.vue';
@@ -15,6 +16,7 @@ const loading = ref(false);
 const saving = ref(false);
 const error = ref('');
 const data = ref<TagsData>({ classifications: [], groups: [], tags: [] });
+const meta = useLibraryMetaStore();
 /** 已选标签按打标顺序保存，不用 Set，避免顺序丢失。 */
 const selected = ref<number[]>([]);
 const newName = ref('');
@@ -66,7 +68,7 @@ async function loadTags() {
   loading.value = true;
   error.value = '';
   try {
-    data.value = await api.tags();
+    data.value = await meta.refreshTags();
     if (newGroup.value !== '0' && !data.value.groups.some((g) => String(g.id) === newGroup.value)) {
       newGroup.value = '0';
     }

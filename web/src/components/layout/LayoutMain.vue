@@ -1,47 +1,50 @@
-<script lang="ts">
-/** 五个分区；没给插槽的分区不会渲染。 */
-export type LayoutRegion = 'top' | 'left' | 'panel' | 'right' | 'bottom';
-export type LayoutVisible = Partial<Record<LayoutRegion, boolean>>;
-</script>
-
 <script setup lang="ts">
-import { computed, ref, useSlots, watch } from 'vue';
+import { computed, nextTick, ref, useSlots, watch } from 'vue';
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui';
+import type { LayoutRegion, LayoutSizes, LayoutVisible } from '../../types/layout';
 
-const DEFAULT_SIZE = { left: 18, right: 20, panel: 30 };
-/** 6px 缝隙太窄不好抓，命中区往外扩 */
+/** 缝隙太窄不好抓，命中区往外扩 */
 const HIT_MARGINS = { coarse: 20, fine: 8 };
-
-const props = withDefaults(
-  defineProps<{
-    /** 各分区初始比例（%）；本机已有持久化记录时以记录为准 */
-    defaultSize?: { left?: number; right?: number; panel?: number };
-    /** Reka 的 autoSaveId：默认把尺寸记到 localStorage，传 null 关闭 */
-    autoSaveId?: string | null;
-  }>(),
-  {
-    defaultSize: () => ({}),
-    autoSaveId: 'tunehub.layout',
-  },
-);
 
 /** 分区显隐：键缺省 = 显示；`{ panel: false }` 就是默认收起面板 */
 const visible = defineModel<LayoutVisible>('visible', { default: () => ({}) });
+/** 各栏比例由外部（Pinia）传入并回写；中栏不在这里占尺寸 */
+const sizes = defineModel<LayoutSizes>('sizes', {
+  default: () => ({ left: 14, right: 20, panel: 30 }),
+});
 
 const slots = useSlots();
 const has = (region: LayoutRegion) => Boolean(slots[region]);
-const sizes = computed(() => ({ ...DEFAULT_SIZE, ...props.defaultSize }));
-const hSaveId = computed(() => (props.autoSaveId ? `${props.autoSaveId}:h` : null));
 
-/* 面板的尺寸不参与持久化：刷新后如果 Reka 把上次的 30% 复原出来，
-   而 visible.panel 是 false，就会出现「菜单没勾、面板却开着」。 */
-
-/* 面板用 Reka 的折叠而不是 v-if：卸载会连带重挂默认插槽里的页面，筛选和滚动位置全丢。
+/* 面板用 Reka 的折叠而不是 v-if：卸载会连带重挂面板插槽里的页面，筛选和滚动位置全丢。
    初始收起靠 default-size=0（此时它本来就是 collapsed），运行期开合才调 API，
    避免在分组还没量到尺寸时 collapse/resize 抛错。 */
 const hasPanel = computed(() => has('panel'));
 const panelOpen = ref(visible.value.panel !== false);
 const panelRef = ref<InstanceType<typeof SplitterPanel> | null>(null);
+
+/* 左右栏是 v-if 挂载的：Reka 在面板注册时把 default-size 记进布局约束，
+   而约束变更监听不包含 defaultSize。用户拖动后 Pinia 里已是新宽度，
+   但已挂载的一侧在 Reka 内部仍是注册时的旧默认值；任一侧显隐导致
+   面板集合重新计算默认布局时，它会被拉回旧值。所以切换后按 Pinia 尺寸再 resize 一次。 */
+const leftRef = ref<InstanceType<typeof SplitterPanel> | null>(null);
+const rightRef = ref<InstanceType<typeof SplitterPanel> | null>(null);
+const syncingSides = ref(false);
+let syncSeq = 0;
+
+watch(
+  [() => visible.value.left !== false, () => visible.value.right !== false],
+  async () => {
+    syncingSides.value = true;
+    const seq = ++syncSeq;
+    await nextTick();
+    if (seq !== syncSeq) return;
+    leftRef.value?.resize(sizes.value.left);
+    rightRef.value?.resize(sizes.value.right);
+    await nextTick();
+    if (seq === syncSeq) syncingSides.value = false;
+  },
+);
 
 watch(
   () => visible.value.panel !== false,
@@ -52,6 +55,26 @@ watch(
     else panelRef.value?.collapse();
   },
 );
+
+/** 拖拽尺寸回写 Pinia；折叠产生的 0 值不写，避免覆盖展开时的宽度 */
+function updateSize(key: keyof LayoutSizes, value: number) {
+  if (!Number.isFinite(value) || value <= 0) return;
+  if (Math.abs(value - sizes.value[key]) < 0.01) return;
+  sizes.value = { ...sizes.value, [key]: value };
+}
+/** 从水平分组拿到面板尺寸；按当前显隐映射到左/右栏（底栏在 onVerticalLayout 里处理） */
+function onHorizontalLayout(layout: number[]) {
+  if (syncingSides.value) return;
+  const leftOn = isVisible('left');
+  if (leftOn) updateSize('left', layout[0] ?? 0);
+  if (isVisible('right')) {
+    // 面板顺序固定为 左 → 中 → 右；少了左栏时右栏落在 index 1
+    updateSize('right', layout[leftOn ? 2 : 1] ?? 0);
+  }
+}
+function onVerticalLayout(layout: number[]) {
+  if (panelOpen.value) updateSize('panel', layout[1] ?? 0);
+}
 
 function setVisible(region: LayoutRegion, value: boolean) {
   visible.value = { ...visible.value, [region]: value };
@@ -81,12 +104,16 @@ defineExpose({ show, hide, toggle, isVisible });
   <section class="lm">
     <div v-if="isVisible('top')" class="lm-top"><slot name="top" /></div>
 
+    <!-- 顶栏与主体之间的整宽工具条：和 top 一样受 visible 控制 -->
+    <div v-if="isVisible('toolbar')" class="lm-toolbar"><slot name="toolbar" /></div>
+
     <div class="lm-body">
       <!-- 左右两栏随时可以没有；只剩中列时分组里就一个 panel，Reka 自己会退化成整宽 -->
-      <SplitterGroup class="lm-split" direction="horizontal" :auto-save-id="hSaveId">
+      <SplitterGroup class="lm-split" direction="horizontal" @layout="onHorizontalLayout">
         <SplitterPanel
           v-if="isVisible('left')"
           id="lm-left"
+          ref="leftRef"
           class="lm-pane lm-pane--card"
           :order="1"
           :default-size="sizes.left"
@@ -108,6 +135,7 @@ defineExpose({ show, hide, toggle, isVisible });
             v-if="hasPanel"
             class="lm-split"
             direction="vertical"
+            @layout="onVerticalLayout"
           >
             <SplitterPanel id="lm-main" class="lm-pane lm-pane--card lm-pane--main" :order="1">
               <slot />
@@ -148,6 +176,7 @@ defineExpose({ show, hide, toggle, isVisible });
         <SplitterPanel
           v-if="isVisible('right')"
           id="lm-right"
+          ref="rightRef"
           class="lm-pane lm-pane--card"
           :order="3"
           :default-size="sizes.right"
@@ -178,6 +207,7 @@ defineExpose({ show, hide, toggle, isVisible });
   background: var(--surface-2);
 }
 .lm-top,
+.lm-toolbar,
 .lm-bottom {
   flex: none;
   min-width: 0;

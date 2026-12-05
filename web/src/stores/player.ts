@@ -3,7 +3,7 @@ import { defineStore } from 'pinia';
 import { useStorage } from '@vueuse/core';
 import { audioName } from '../utils';
 import { api, type ResolvedAsset } from '../api';
-import { PREF, prefStorage } from '../storage';
+import { PREF, createDebouncedPrefStorage, prefStorage } from '../storage';
 
 export interface PlayContext {
   title?: string | null;
@@ -126,7 +126,9 @@ export const usePlayerStore = defineStore('player', () => {
   const current = computed(() => queue.value[index.value] ?? null);
 
   const mode = useStorage<PlayMode>(PREF.playerMode, 'order', prefStorage);
-  const volume = useStorage<number>(PREF.playerVolume, 1, prefStorage);
+  /** 音量拖动频繁，落盘加 100ms 防抖；界面音量本身实时生效 */
+  const volumeStorage = createDebouncedPrefStorage(100);
+  const volume = useStorage<number>(PREF.playerVolume, 1, volumeStorage);
   const muted = useStorage<boolean>(PREF.playerMuted, false, prefStorage);
 
   // 修复上次异常退出留下的坏数据：越界的选中位置视作「未在播放」

@@ -96,14 +96,16 @@ import IconStack from '~icons/ph/stack';
 import IconBolt from '~icons/ph/lightning';
 import IconLock from '~icons/ph/lock-simple';
 import IconDrive from '~icons/ph/hard-drives';
-import { api, type Stats } from '../../api';
+import type { Stats } from '../../api';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 
 const version = '0.1.0';
 const stats = ref<Stats>({ works: 0, assets: 0, artists: 0, textAssets: 0, lastScan: null });
+const meta = useLibraryMetaStore();
 
 async function loadStats() {
   try {
-    stats.value = await api.stats();
+    stats.value = await meta.ensureStats();
   } catch {
     /* 离线时保持 0 */
   }

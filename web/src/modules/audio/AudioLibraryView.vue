@@ -142,6 +142,7 @@ import IconListPlus from '~icons/ph/list-plus';
 import { api, type ArtistCount, type AudioListItem, type AudioStats, type Tag, type TagClassification, type TagGroup } from '../../api';
 import { audioName, fmtDuration } from '../../utils';
 import { usePlayerStore } from '../../stores/player';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 import { addToQueue, isPlaying, playAsset, toggleAsset } from '../../control';
 import { libraryNav } from '../library/nav';
 import { useKeepScroll } from '../../composables/useKeepScroll';
@@ -200,6 +201,7 @@ const artists = ref<ArtistCount[]>([]);
 const tags = ref<Tag[]>([]);
 const tagGroups = ref<TagGroup[]>([]);
 const tagClassifications = ref<TagClassification[]>([]);
+const meta = useLibraryMetaStore();
 const items = ref<AudioListItem[]>([]);
 const total = ref(0);
 const stats = ref<AudioStats>({ count: 0, duration: 0, size: 0, missing: 0, artists: 0 });
@@ -363,7 +365,7 @@ function onFilterChange() {
 /** 刷新艺人/标签筛选；失效的选中项回到「全部」。 */
 async function refreshFilters() {
   try {
-    const [a, t] = await Promise.all([api.artists(), api.tags()]);
+    const [a, t] = await Promise.all([meta.ensureArtists(), meta.ensureTags()]);
     artists.value = a;
     tags.value = t.tags;
     tagGroups.value = t.groups;

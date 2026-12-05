@@ -86,6 +86,18 @@ TuneHub/
 └── .data/             # 开发运行数据（自动生成，不入库）
 ```
 
+前端 `web/src/` 分层：
+
+```
+api/          # 接口按领域拆分；api.ts 是公共 barrel，client/query 放通用请求与查询类型
+modules/      # 页面 + 领域组件（library / folders / audio / text / system ...）
+components/   # 外壳（layout）与通用 UI 原语（ui）
+control/      # 命令、菜单、播放/布局等动作
+stores/       # Pinia 领域状态
+types/        # 跨层共享类型（layout / menu / media）
+styles/       # theme / layout / pages / player / ui
+```
+
 ## 文档
 
 - [入门操作手册](docs/入门操作手册-0.1.0-alpha.md)
@@ -130,19 +142,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pack-green.ps1
 
 ## 设计规范（摘要）
 
-- **token**：尺寸、颜色只用 `web/src/styles.css` 的 `:root` 变量；z-index 只用 `--z-*`，不写裸数字。
+- **token**：尺寸、颜色只用 `web/src/styles/theme.css` 的 `:root` 变量；z-index 只用 `--z-*`，不写裸数字。
 - **Portal 内容不能用 scoped**：Select / Dialog / Tooltip / Popover 会 Teleport 到 `body`，样式必须用全局类或内联。
 - **滚动容器用 `ScrollArea`**：容器要有确定高度；虚拟列表把 `view` 交给 `useVirtualList`，宿主尺寸交给布局。
-- **跨组件状态用 Pinia**：setup store，一个领域一个文件；用户偏好用 `useStorage`，键名 `tunehub.<领域>.<字段>`。
+- **跨页面业务状态用 Pinia**：setup store，一个领域一个文件；用户偏好用 `useStorage`，键名 `tunehub.<领域>.<字段>`。标签 / 艺人 / 统计统一走 `useLibraryMetaStore`，不要在页面里各调一次接口。
+- **瞬时 UI 单例用模块 ref**：toast、inspector、媒体浮层这类不需要持久化和 devtools 的，保留模块级 ref，不必都塞 Pinia。
+- **接口从 `web/src/api.ts` 引入**：领域实现在 `api/<domain>.ts`，通用请求在 `api/client.ts`，查询类型在 `api/query.ts`；不要绕过这层直接 fetch。
 - **耗时操作用 `UiBlocking`**：带阶段进度时显示进度条；毫秒级读取不加遮罩。
 - **选路径用 `PathPicker`**：不要让人手输绝对路径。
 - **页面骨架**：侧栏 200（窄屏 64）+ 顶栏 56 + 页头 44 + 工具栏 44；页面标题在顶栏（`route.meta.title`），每页自己滚动，不再套外层 `ScrollArea`。
 - **顶栏搜索**：约 220px 的短入口，点击打开 `SearchPalette`，结果里作品 / 文本各前 5 条；Enter 进完整搜索页。
 - **少用线**：顶栏 / 页头 / 工具栏不画分割线；卡片和列表不套边框、不用重阴影，用底色、hover 和选中态区分。
 - **工具栏只占一行**：扫描等复合动作收进弹窗；批量编辑走底部操作条。
-- **批量编辑**：页头「编辑 / 完成」切换，行 / 卡片复选框；底部 `batch-bar` 放全选、计数、动作、清空；主题色渐变背景，样式在 `styles.css` 共用。
+- **批量编辑**：页头「编辑 / 完成」切换，行 / 卡片复选框；底部 `batch-bar` 放全选、计数、动作、清空；主题色渐变背景，样式在 `styles/` 共用。
 
-组件清单、token 档位与实现细节见 `web/src/components/ui/` 和 `web/src/styles.css`。
+组件清单、token 档位与实现细节见 `web/src/components/ui/` 和 `web/src/styles/`。
 
 ## 路线图
 

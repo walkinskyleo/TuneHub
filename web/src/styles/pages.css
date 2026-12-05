@@ -1,0 +1,125 @@
+/* ===== 页面与通用组件 ===== */
+.page { display: flex; flex-direction: column; height: 100%; gap: 0; padding: 0; box-sizing: border-box; min-height: 0; }
+.page-header { flex: none; height: var(--page-head-h); padding: 0 var(--pad-x); display: flex; align-items: center; gap: 16px; }
+.ph-main { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1; }
+.ph-meta { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.page-toolbar { flex: none; min-height: 44px; padding: 8px var(--pad-x); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.page-toolbar input { flex: 1; min-width: 160px; }
+.page-body { flex: 1; min-height: 0; }
+.page-title { font-size: 20px; font-weight: 650; margin: 0; letter-spacing: -0.2px; }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.toolbar input { flex: 1; min-width: 180px; }
+.stats { display: flex; gap: 18px; color: var(--text-3); flex-wrap: wrap; font-size: 13px; }
+.stats b { color: var(--text); font-weight: 700; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(172px, 220px)); justify-content: center; gap: 18px; }
+.card { display: block; color: inherit; text-decoration: none; background: var(--surface); border: 0; border-radius: 10px; overflow: hidden; transition: transform 0.15s, background 0.15s; }
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card .title { color: var(--text); }
+.card:hover { transform: translateY(-2px); background: var(--surface-2); }
+.cover { aspect-ratio: 1; max-height: 220px; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; font-size: 40px; color: var(--text-3); }
+/* 大图居中裁切、小图等比放大填满，永远不拉伸变形 */
+.cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.meta { padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; }
+.title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { color: var(--text-3); font-size: 12px; }
+.dim { color: var(--text-3); font-size: 12px; }
+.link { color: var(--accent); cursor: pointer; }
+.link:hover { text-decoration: underline; }
+.empty { color: var(--text-3); padding: 40px 0; text-align: center; }
+
+/* 视图切换（网格 / 列表） */
+.view-switch { display: inline-flex; gap: 2px; background: var(--surface-2); padding: 3px; border-radius: 999px; }
+/* 注意 padding: 0：全局 button 有 padding:8px 12px，这里盒子是定宽定高的
+   （32×30 + border-box），不清零的话内容盒只剩 8×14，18px 的图标会溢出到右下，
+   看起来就是「图标没居中」。 */
+.vs-item { display: grid; place-items: center; width: 32px; height: 30px; padding: 0; border-radius: 999px; border: 0; background: transparent; color: var(--text-3); font-size: 15px; cursor: pointer; }
+.vs-item:hover { color: var(--text); background: transparent; }
+.vs-item[data-state='on'] { background: var(--surface); color: var(--accent); box-shadow: var(--shadow-sm); }
+
+/* 列表模式 */
+.wlist { display: flex; flex-direction: column; gap: 2px; }
+.wrow { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 10px; border: 1px solid transparent; color: inherit; text-decoration: none; }
+.wrow:hover { background: var(--surface); border-color: var(--border); }
+.wrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wcover { width: 40px; height: 40px; border-radius: 8px; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; color: var(--text-3); font-size: 18px; }
+.wcover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wmain { min-width: 0; }
+.wtitle { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wsub { color: var(--text-3); font-size: 12px; margin-top: 2px; }
+.wcount { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.wdur { color: var(--text-3); font-size: 12px; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  .wrow { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .wdur { display: none; }
+}
+
+.asset-group { background: var(--surface); border: 0; border-radius: var(--radius); padding: 16px 20px; }
+/* 同页堆叠的框之间留出间距（设置页各标签页、文件夹页都用得上），别再让它们贴在一起 */
+.asset-group + .asset-group,
+.asset-group + .actions,
+.actions + .asset-group { margin-top: 18px; }
+.asset-group h3 { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.count { color: var(--text-3); font-weight: 400; font-size: 12px; }
+.asset-row { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-radius: var(--r-sm); }
+.asset-row:hover { background: var(--surface-2); }
+.asset-row:last-child { border-bottom: 0; }
+.asset-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset-name.link { color: var(--accent); cursor: pointer; }
+.tag { background: var(--accent); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 5px; }
+.tag.dim { background: var(--surface-3); color: var(--text-2); }
+.play { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; flex: none; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: 15px; }
+.play:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ===== 文本工作台 ===== */
+.text-page { display: flex; flex-direction: column; height: 100%; padding: 0; }
+.text-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 18px; padding: var(--pad-t) var(--pad-x) var(--pad-b); }
+.text-toolbar .ui-search { flex: 1; max-width: 420px; }
+.text-list { background: var(--surface); border: 0; border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
+/* 左栏走虚拟滚动：内层 wrapper 负责撑总高度 + 滚动偏移，所以行必须定高（54px 与 ROW_H 对齐） */
+.text-list .items { display: block; }
+.items-sa { flex: 1; min-height: 0; }
+.text-item { display: flex; gap: 10px; height: 68px; padding: 0 10px; align-items: center; border-radius: var(--radius-sm); cursor: pointer; }
+.text-item:hover { background: var(--surface-2); }
+.text-item.on { background: var(--accent-weak); }
+.tmeta { flex: 1; min-width: 0; }
+.tname { font-weight: 600; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tsub { color: var(--text-3); font-size: 12px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ttags { display: flex; gap: 5px; margin-top: 2px; overflow: hidden; color: var(--accent); font-size: 11px; line-height: 1.4; white-space: nowrap; }
+.ttag { overflow: hidden; text-overflow: ellipsis; }
+.ttag--more { flex: none; color: var(--text-3); }
+.ttag--inherited { color: var(--text-3); }
+.panes-sa { height: 100%; min-height: 0; }
+.text-panes { display: flex; gap: 14px; min-height: 0; align-items: stretch; }
+.pane-scroll { flex: 1; min-height: 0; }
+.pane, .single { flex: 1; min-width: 260px; background: var(--surface); border: 0; border-radius: var(--radius); display: flex; flex-direction: column; height: 100%; }
+.pane-head { padding: 12px 16px; background: var(--surface-2); border-radius: var(--radius) var(--radius) 0 0; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pane-body { margin: 0; padding: 16px; overflow: visible; white-space: pre-wrap; word-break: break-all; font-family: 'Consolas', 'Menlo', monospace; font-size: 13px; line-height: 1.7; }
+
+/* ===== 搜索 / 设置 ===== */
+.hit { background: var(--surface); border: 0; border-radius: var(--radius-sm); padding: 12px 16px; cursor: pointer; }
+.hit:hover { background: var(--surface-2); }
+.snippet { color: var(--text-3); margin-top: 4px; font-size: 12px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field textarea { width: 100%; font-family: monospace; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; }
+/* 扫描结果提示改为浮动 toast（components/ScanToast.vue），不再占文档流 */
+
+/* ---- 品牌 ---- */
+.logo-name {
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+}
+.logo-en {
+  font-size: 10px;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  margin-left: 2px;
+}
+

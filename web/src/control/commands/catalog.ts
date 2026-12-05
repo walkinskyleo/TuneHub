@@ -1,4 +1,5 @@
 import { usePlayerStore } from '../../stores/player';
+import { desktop, isDesktop } from '../../desktop';
 import { copyPath, openWithDefaultApp, reveal } from '../files';
 import { isRegionOn, toggleFullscreen, toggleRegion, toggleTheme, toggleZen } from '../layout';
 import { back, forward, go, openSearch } from '../nav';
@@ -41,6 +42,14 @@ export const CATALOG: AppCommand[] = [
     run: () => toggleRegion('panel'),
   },
   {
+    id: 'layout.toolbar',
+    title: '工具栏',
+    group: '界面',
+    keywords: 'toolbar 工具条 工具 导航条',
+    checked: () => isRegionOn('toolbar'),
+    run: () => toggleRegion('toolbar'),
+  },
+  {
     id: 'layout.bottom',
     title: '状态栏',
     group: '界面',
@@ -50,7 +59,14 @@ export const CATALOG: AppCommand[] = [
     hint: '播放器常驻',
     run: () => {},
   },
-  { id: 'layout.zen', title: '禅模式', group: '界面', keywords: 'zen 专注', run: () => toggleZen() },
+  {
+    id: 'layout.zen',
+    title: '禅模式',
+    group: '界面',
+    keywords: 'zen 专注',
+    keybinding: 'mod+shift+z',
+    run: () => toggleZen(),
+  },
   { id: 'layout.fullscreen', title: '全屏', group: '界面', keybinding: 'f11', run: () => toggleFullscreen() },
   {
     id: 'theme.toggle',
@@ -61,8 +77,34 @@ export const CATALOG: AppCommand[] = [
   },
 
   /* ---------- 播放 ---------- */
-  { id: 'player.next', title: '下一首', group: '播放', run: () => player().next() },
-  { id: 'player.prev', title: '上一首', group: '播放', run: () => player().prev() },
+  {
+    id: 'player.toggle',
+    title: '播放 / 暂停',
+    group: '播放',
+    enabled: () => Boolean(player().current),
+    hint: '播放列表为空',
+    run: () => {
+      const p = player();
+      if (p.playing) p.requestPause();
+      else if (p.current) p.playAt(p.index);
+    },
+  },
+  {
+    id: 'player.next',
+    title: '下一首',
+    group: '播放',
+    enabled: () => player().queue.length > 0,
+    hint: '播放列表为空',
+    run: () => player().next(),
+  },
+  {
+    id: 'player.prev',
+    title: '上一首',
+    group: '播放',
+    enabled: () => player().queue.length > 0,
+    hint: '播放列表为空',
+    run: () => player().prev(),
+  },
   {
     id: 'player.mode',
     title: '切换播放顺序',
@@ -75,6 +117,7 @@ export const CATALOG: AppCommand[] = [
     title: '清空播放列表',
     group: '播放',
     enabled: () => player().queue.length > 0,
+    hint: '播放列表为空',
     run: () => player().clearQueue(),
   },
 
@@ -106,6 +149,14 @@ export const CATALOG: AppCommand[] = [
     run: (payload) => {
       if (payload?.assetId != null) void openWithDefaultApp(payload.assetId, payload.ext);
     },
+  },
+  {
+    id: 'app.exit',
+    title: '退出',
+    group: '文件',
+    enabled: () => isDesktop,
+    hint: '仅桌面版可用',
+    run: () => desktop?.close(),
   },
 
   /* ---------- 导航 ---------- */

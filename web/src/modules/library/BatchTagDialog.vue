@@ -69,6 +69,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
 import { api, type AssetListItem, type Tag, type TagsData, type WorkRow } from '../../api';
+import { useLibraryMetaStore } from '../../stores/libraryMeta';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
@@ -85,6 +86,7 @@ const targets = computed(() => props.assets ?? props.works ?? []);
 const targetCount = computed(() => targets.value.length);
 
 const data = ref<TagsData | null>(null);
+const meta = useLibraryMetaStore();
 const loading = ref(false);
 const saving = ref(false);
 const error = ref('');
@@ -171,7 +173,7 @@ async function load() {
   loading.value = true;
   error.value = '';
   try {
-    data.value = await api.tags();
+    data.value = await meta.ensureTags();
   } catch (e) {
     error.value = e instanceof Error ? e.message : '标签加载失败';
   } finally {

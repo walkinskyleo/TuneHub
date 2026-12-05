@@ -1,0 +1,480 @@
+export type { AudioQuery, AssetQuery, WorkQuery } from './query';
+
+export type TagTone = 'default' | 'accent' | 'info' | 'success' | 'warn' | 'danger';
+
+export interface TagClassification {
+  id: number;
+  name: string;
+  kind: 'work' | 'file' | 'custom';
+  tone: TagTone;
+  sort: number;
+  count: number;
+}
+
+export interface TagGroup {
+  id: number;
+  classificationId: number;
+  name: string;
+  tone: TagTone;
+  sort: number;
+  count: number;
+}
+
+export interface TagRef {
+  id: number;
+  name: string;
+  classificationId: number;
+  groupId: number | null;
+}
+
+export interface Tag extends TagRef {
+  sort: number;
+  /** 使用该标签的作品数量 */
+  count: number;
+  /** 使用该标签的资产数量 */
+  assetCount: number;
+}
+
+export interface TagsData {
+  classifications: TagClassification[];
+  groups: TagGroup[];
+  tags: Tag[];
+}
+
+export interface RestoreTagsResult extends TagsData {
+  ok: true;
+  classificationsAdded: number;
+  groupsAdded: number;
+  tagsAdded: number;
+}
+
+export type SavedViewScope = 'works' | 'assets' | 'audio' | 'text';
+
+export interface SavedView {
+  id: number;
+  scope: SavedViewScope;
+  name: string;
+  config: string;
+  isDefault: boolean;
+  sort: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ScanRuleKind = 'exclude_ext' | 'ignore_glob';
+
+export interface ScanRule {
+  id: number;
+  kind: ScanRuleKind;
+  pattern: string;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface CategorySummary {
+  classification: TagClassification;
+  containers: { path: string; name: string; count: number }[];
+  total: number;
+}
+
+export interface WorkRow {
+  id: number;
+  artist: string | null;
+  title: string;
+  work_key: string;
+  folder_path: string | null;
+  asset_count: number;
+  cover_asset_id: number | null;
+  total_duration: number | null;
+  updated_at: string;
+  tags: TagRef[];
+}
+
+/** 作品上允许用户手改的字段 */
+export type WorkPatch = Partial<Record<'title' | 'artist', string | null>>;
+
+/** 批量增删标签的结果：added/removed 是实际变化的作品-标签对数 */
+export interface BatchTagsResult {
+  ok: true;
+  updated: number;
+  added: number;
+  removed: number;
+}
+
+export interface WorkOptions {
+  artists: string[];
+}
+
+/** 艺人筛选项：作品数与音频文件数分开统计。 */
+export interface ArtistCount {
+  id: number;
+  name: string;
+  workCount: number;
+  audioCount: number;
+}
+
+export interface Artist {
+  id: number;
+  name: string;
+  created_at?: string | null;
+}
+
+export interface AssetRow {
+  id: number;
+  work_id: number | null;
+  path: string;
+  rel_path: string;
+  ext: string;
+  role: string;
+  stem: number;
+  master: number;
+  version_tag: string | null;
+  base_title: string;
+  size: number;
+  mtime: number;
+  sample_rate: number | null;
+  bit_depth: number | null;
+  bitrate: number | null;
+  duration: number | null;
+  codec: string | null;
+  channels: number | null;
+  text_content: string | null;
+  tags?: TagRef[];
+  inheritedTags?: TagRef[];
+}
+
+export type WorkDetail = WorkRow & { assets: AssetRow[] };
+
+/** 单作品重扫的返回：同步等待队列排空，work 为扫描后的最新数据（目录消失时为 null）。 */
+export interface WorkScanResult {
+  ok: true;
+  work: WorkDetail | null;
+  removed: boolean;
+  errors: number;
+  durationMs: number;
+  scannedAt: string;
+}
+
+export type TextAsset = AssetRow & { work_title: string | null };
+
+/** 列表项：没有正文（列表接口按需瘦身），正文走 api.text(id)。 */
+export type TextListItem = Omit<AssetRow, 'text_content' | 'stem' | 'master' | 'version_tag' | 'sample_rate' | 'bit_depth' | 'bitrate' | 'duration' | 'codec' | 'channels'> & {
+  text_len: number;
+  work_title: string | null;
+};
+
+export interface TextHit {
+  id: number;
+  path: string;
+  work_title: string | null;
+  artist: string | null;
+  role: string;
+  snippet: string;
+}
+
+/** 音频库列表项：音频字段 + 所属作品上下文 + 作品标签。 */
+export interface AssetListItem {
+  id: number;
+  work_id: number | null;
+  asset_root: string | null;
+  source: 'work' | 'asset';
+  path: string;
+  rel_path: string | null;
+  ext: string | null;
+  role: string | null;
+  stem: number;
+  master: number;
+  version_tag: string | null;
+  base_title: string | null;
+  size: number | null;
+  mtime: number | null;
+  duration: number | null;
+  work_title: string | null;
+  artist: string | null;
+  cover_asset_id: number | null;
+  tags: TagRef[];
+  inheritedTags: TagRef[];
+}
+
+export interface AssetLibraryResult {
+  total: number;
+  items: AssetListItem[];
+  roots: { path: string; count: number }[];
+}
+
+export interface AudioListItem {
+  id: number;
+  work_id: number | null;
+  asset_root: string | null;
+  path: string;
+  rel_path: string | null;
+  ext: string | null;
+  role: string | null;
+  stem: number;
+  master: number;
+  version_tag: string | null;
+  base_title: string | null;
+  size: number | null;
+  mtime: number | null;
+  sample_rate: number | null;
+  bit_depth: number | null;
+  bitrate: number | null;
+  duration: number | null;
+  codec: string | null;
+  channels: number | null;
+  work_title: string | null;
+  artist: string | null;
+  cover_asset_id: number | null;
+  tags: TagRef[];
+  assetTags: TagRef[];
+}
+
+export interface AudioStats {
+  count: number;
+  duration: number;
+  size: number;
+  missing: number;
+  artists: number;
+}
+
+/** 播放器队列重解析：按 path/id 找回当前资产并带作品上下文。 */
+export interface ResolvedAsset {
+  id: number;
+  path: string;
+  rel_path: string | null;
+  base_title: string | null;
+  duration: number | null;
+  work_id: number | null;
+  work_title: string | null;
+  artist: string | null;
+  cover_asset_id: number | null;
+}
+
+/** 插件清单项：由服务端扫描 plugins/* / plugin.json 得到。 */
+export interface PluginInfo {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  icon: string | null;
+  navLabel: string | null;
+  uiUrl: string | null;
+  enabled: boolean;
+  error: string | null;
+  dataDir: string;
+}
+
+export interface Stats {
+  works: number;
+  assets: number;
+  artists: number;
+  textAssets: number;
+  lastScan: string | null;
+}
+
+export interface ScanResult {
+  rootsScanned: string[];
+  files: number;
+  works: number;
+  audioWithMeta: number;
+  textIndexed: number;
+  errors: number;
+  durationMs: number;
+  scannedAt: string;
+  suggestions?: HierarchySuggestion[];
+  mode?: 'full' | 'incremental';
+  changed?: number;
+  reused?: number;
+  removed?: number;
+  /** 复用库里已有元数据的音频数（没有打开文件） */
+  audioReused?: number;
+  /** 真正打开读了元数据的音频数 */
+  audioParsed?: number;
+}
+
+/** 扫描阶段：界面用它显示「卡在哪一步」 */
+export type ScanPhase = 'idle' | 'walk' | 'meta' | 'text' | 'write' | 'done';
+
+export interface ScanProgress {
+  phase: ScanPhase;
+  done: number;
+  total: number;
+  elapsedMs: number;
+  running: boolean;
+}
+
+export type FolderLevel = 'root' | 'work' | 'container' | 'sub' | 'unmarked';
+
+export interface FolderMark {
+  path: string;
+  level: FolderLevel;
+  label: string | null;
+  parentPath: string | null;
+  ord: number;
+  classificationId: number | null;
+  ignored: boolean;
+}
+
+export interface FsEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  mtime: number;
+  ext: string;
+  level: FolderLevel | null;
+  workId: number | null;
+  ignored: boolean;
+}
+
+export interface FsList {
+  path: string;
+  parent: string | null;
+  roots: string[];
+  /** 一个资料库都还没标记时的引导浏览（服务端放开路径限制） */
+  bootstrap: boolean;
+  /** 当前目录就是一部作品（song 标记）时的作品 id，否则 null */
+  workId: number | null;
+  entries: FsEntry[];
+}
+
+/** 选目录对话框的起点 */
+export interface FsDrives {
+  drives: { path: string; label: string }[];
+  home: string | null;
+  roots: string[];
+}
+
+export interface HierarchySuggestion {
+  path: string;
+  name: string;
+  depth: number;
+  kind: 'work' | 'container';
+  reason: string;
+}
+
+export interface HierarchyCategory {
+  path: string;
+  name: string;
+  works: number;
+  songCandidates: number;
+}
+
+export interface HierarchyOrphan {
+  path: string;
+  name: string;
+  level: FolderLevel;
+}
+
+export interface HierarchyInfo {
+  roots: { path: string; level: FolderLevel }[];
+  marks: FolderMark[];
+  /** 路径已不存在的标记 */
+  invalid?: HierarchyOrphan[];
+  suggestions: HierarchySuggestion[];
+  /** 标在资料库之外的标记：不会被扫描，界面要提示 */
+  orphans?: HierarchyOrphan[];
+  /** 每个分类目录的进度（已有作品 / 还差多少疑似歌曲） */
+  categories?: HierarchyCategory[];
+}
+
+export interface StartupConfig {
+  autoScan: boolean;
+  /** 启动后在后台预热缩略图（128/384 两档） */
+  prewarm?: boolean;
+  disabledTasks: string[];
+}
+
+export type TaskSeverity = 'ok' | 'info' | 'warn' | 'error';
+
+export interface TaskResult {
+  id: string;
+  name: string;
+  ok: boolean;
+  severity: TaskSeverity;
+  summary: string;
+  details: Record<string, unknown>;
+  durationMs: number;
+  ranAt: string;
+}
+
+export interface TaskDefInfo {
+  id: string;
+  name: string;
+  description: string;
+  phase: 'startup' | 'manual';
+}
+
+export interface StartupReport {
+  ranAt: string;
+  results: TaskResult[];
+  scan?: {
+    mode?: string;
+    works: number;
+    changed?: number;
+    reused?: number;
+    removed?: number;
+    durationMs: number;
+  };
+}
+
+export interface TasksInfo {
+  tasks: TaskDefInfo[];
+  last: Record<string, TaskResult>;
+  startup: StartupReport | null;
+}
+
+/** 缩略图预热任务的状态（后台任务，不进 TASKS 表） */
+export interface PrewarmStatus {
+  state: 'idle' | 'running' | 'done' | 'stopped';
+  running: boolean;
+  /** 正在等用户空闲：最近 600ms 内有人在要图 */
+  waiting: boolean;
+  total: number;
+  done: number;
+  generated: number;
+  existed: number;
+  failed: number;
+  elapsedMs: number;
+}
+
+export interface AppConfig {
+  port: number;
+  dbPath: string;
+  startup: StartupConfig;
+}
+
+export type AssetRole = 'audio' | 'lyric' | 'note' | 'cover' | 'auth' | 'document' | 'project' | 'video' | 'image' | 'archive' | 'other';
+
+export interface ExtType {
+  ext: string;
+  role: AssetRole;
+  label: string | null;
+  mime: string | null;
+  enabled: number;
+  playable: number;
+  editable: number;
+  icon: string | null;
+  source: string;
+  /** 是否内置（由种子表判定，编辑后仍为 true） */
+  builtin?: boolean;
+  fileCount: number;
+  bytes: number;
+}
+
+export interface ExtUnknown {
+  ext: string;
+  fileCount: number;
+  bytes: number;
+}
+
+export interface ExtTypeList {
+  items: ExtType[];
+  unknown: ExtUnknown[];
+}
+
+/** 用户在文件类型页只能改这两项；其余由系统字典维护 */
+export interface ExtTypePatch {
+  label?: string | null;
+  enabled?: boolean;
+}

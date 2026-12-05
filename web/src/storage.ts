@@ -1,3 +1,5 @@
+import { useDebounceFn, type StorageLike } from '@vueuse/core';
+
 /**
  * 本地偏好统一键名。
  *
@@ -10,6 +12,8 @@ export const PREF = {
   accentId: 'tunehub.accent.id',
   accentHex: 'tunehub.accent.hex',
   libraryView: 'tunehub.library.view',
+  layoutVisible: 'tunehub.layout.visible',
+  layoutSizes: 'tunehub.layout.sizes',
   playerMode: 'tunehub.player.mode',
   playerVolume: 'tunehub.player.volume',
   playerMuted: 'tunehub.player.muted',
@@ -78,3 +82,27 @@ export const prefStorage = {
     }
   },
 };
+
+/**
+ * 给 useStorage 用的防抖写入层：界面状态立刻变，localStorage 合并到 100ms 后写一次。
+ * 同一实例的多个键共用一个待写队列，避免拖动时每帧都写盘。
+ */
+export function createDebouncedPrefStorage(delay = 100): StorageLike {
+  const pending = new Map<string, string>();
+  const flush = useDebounceFn(() => {
+    for (const [key, value] of pending) prefStorage.setItem(key, value);
+    pending.clear();
+  }, delay);
+
+  return {
+    getItem: prefStorage.getItem,
+    setItem(key: string, value: string) {
+      pending.set(key, value);
+      flush();
+    },
+    removeItem(key: string) {
+      pending.delete(key);
+      prefStorage.removeItem(key);
+    },
+  };
+}

@@ -2,6 +2,7 @@ import type { Component } from 'vue';
 
 export type DropdownMenuItemType = 'item' | 'label' | 'separator';
 
+/** 菜单项数据：DropdownMenu 和 Menubar 共用，不绑定具体 UI 组件 */
 export interface DropdownMenuItem {
   label?: string;
   description?: string;
