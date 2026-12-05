@@ -1,6 +1,5 @@
 import { parseFile } from 'music-metadata';
 import type { AudioMeta } from './types.js';
-
 const AUDIO_EXT = new Set(['.wav', '.mp3', '.m4a', '.flac', '.aac', '.ogg', '.wma']);
 
 export async function readAudioMeta(path: string, ext: string): Promise<AudioMeta | null> {

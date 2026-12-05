@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Store } from '../../src/core/db.js';
+import { Store } from '../../src/db/index.js';
 import { makeTempRoot, rmTemp } from '../helpers/fixture.js';
 
 test('文本：getAssetText 返回完整素材字段与正文', async () => {

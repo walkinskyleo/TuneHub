@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Store } from '../../src/core/db.js';
-import { reconcileAll } from '../../src/core/reconcile.js';
+import { Store } from '../../src/db/index.js';
+import { reconcileAll } from '../../src/index/reconcile.js';
 import { makeTempRoot, rmTemp, writeFileAt, wavBuffer } from '../helpers/fixture.js';
 
 test('M4：作品内资产继承作品标签，同时保留自己的资产标签', async () => {
@@ -12,11 +13,12 @@ test('M4：作品内资产继承作品标签，同时保留自己的资产标签
   const assetDir = join(root, 'AssetLibrary');
   const refAudio = await writeFileAt(assetDir, 'ref.wav', wavBuffer());
   const refText = await writeFileAt(assetDir, 'idea.txt', '一个动机');
-  const store = new Store(join(root, 'tunehub.db'));
+  await mkdir(join(root, '.data'), { recursive: true });
+  const store = new Store(join(root, '.data', 'tunehub.db'));
   try {
-    store.setFolder('song', songDir, null, null);
-    store.setFolder('asset', assetDir, null, null);
-    await reconcileAll(store, { roots: [root], levels: store.folderMap(), extractorVersion: 1 });
+    store.setFolder('work', songDir, null, null, null);
+    store.setFolder('container', assetDir, null, null, null);
+    await reconcileAll(store, { roots: [root], levels: store.folderMap(), extractorVersion: 2 });
 
     const workId = store.workIdByFolder(songDir);
     assert.ok(workId);

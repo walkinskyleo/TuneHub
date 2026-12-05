@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Store } from '../../src/core/db.js';
+import { Store } from '../../src/db/index.js';
 import { makeTempRoot, rmTemp } from '../helpers/fixture.js';
 
 test('艺人管理：新增/改名/删除、作品自动登记与启动补种', async () => {

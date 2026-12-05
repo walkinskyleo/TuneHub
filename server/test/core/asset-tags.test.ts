@@ -1,18 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Store } from '../../src/core/db.js';
-import { reconcileAll } from '../../src/core/reconcile.js';
+import { Store } from '../../src/db/index.js';
+import { reconcileAll } from '../../src/index/reconcile.js';
 import { makeTempRoot, rmTemp, writeFileAt, wavBuffer } from '../helpers/fixture.js';
 
 test('资产标签：按路径打标、筛选、计数、重扫保留和删除级联', async () => {
   const root = await makeTempRoot();
   const assetDir = join(root, 'AssetLibrary');
   const audioPath = await writeFileAt(assetDir, 'track.wav', wavBuffer());
-  const store = new Store(join(root, 'tunehub.db'));
+  await mkdir(join(root, '.data'), { recursive: true });
+  const store = new Store(join(root, '.data', 'tunehub.db'));
   try {
-    store.setFolder('asset', assetDir, null, null);
-    await reconcileAll(store, { roots: [root], levels: store.folderMap(), extractorVersion: 1 });
+    store.setFolder('container', assetDir, null, null, null);
+    await reconcileAll(store, { roots: [root], levels: store.folderMap(), extractorVersion: 2 });
 
     const tags = store.tagsData().tags;
     const a = tags[0]!;
@@ -29,7 +31,7 @@ test('资产标签：按路径打标、筛选、计数、重扫保留和删除�
     assert.equal(counted?.count, 0);
     assert.equal(counted?.assetCount, 1);
 
-    await reconcileAll(store, { roots: [root], levels: store.folderMap(), extractorVersion: 1 });
+    await reconcileAll(store, { roots: [root], levels: store.folderMap(), extractorVersion: 2 });
     assert.deepEqual(store.assetTags(audioPath).map((t) => t.name), [a.name, b.name], '重扫保留路径标签');
 
     assert.equal(store.deleteTag(a.id), true);

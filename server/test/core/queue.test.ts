@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Store } from '../../src/core/db.js';
-import { indexWorkCount, listIndexWorkKeys } from '../../src/core/reconcile.js';
-import { IndexQueue, covers, mergeScopes } from '../../src/core/queue.js';
-import type { IndexProgress, IndexScope } from '../../src/core/queue.js';
-import { createIndexWatcher, innermostSongAncestor } from '../../src/core/watcher.js';
+import { Store } from '../../src/db/index.js';
+import { indexWorkCount, listIndexWorkKeys } from '../../src/index/reconcile.js';
+import { IndexQueue, covers, mergeScopes } from '../../src/index/queue.js';
+import type { IndexProgress, IndexScope } from '../../src/index/queue.js';
+import { createIndexWatcher, innermostWorkAncestor } from '../../src/index/watcher.js';
 import { makeTempRoot, rmTemp, writeFileAt, wavBuffer } from '../helpers/fixture.js';
 
 interface Fixture {
@@ -16,7 +16,7 @@ interface Fixture {
   song1: string;
   song2: string;
   song3: string;
-  levels: Record<string, 'root' | 'category' | 'song'>;
+  levels: Record<string, 'root' | 'unmarked' | 'work'>;
   store: Store;
 }
 
@@ -33,11 +33,11 @@ async function fixture(): Promise<Fixture> {
   await writeFileAt(root, '2.demo/03.歌三/母带.wav', wavBuffer(0.1));
   const levels = {
     [root]: 'root' as const,
-    [cat1]: 'category' as const,
-    [cat2]: 'category' as const,
-    [song1]: 'song' as const,
-    [song2]: 'song' as const,
-    [song3]: 'song' as const,
+    [cat1]: 'unmarked' as const,
+    [cat2]: 'unmarked' as const,
+    [song1]: 'work' as const,
+    [song2]: 'work' as const,
+    [song3]: 'work' as const,
   };
   await mkdir(join(root, '.data'), { recursive: true });
   const store = new Store(join(root, '.data', 'tunehub.db'));
@@ -63,7 +63,7 @@ async function waitFor(cond: () => boolean, timeoutMs = 5000): Promise<void> {
 }
 
 test('mergeScopes：all > roots 并集 > tree > work > remove-work', () => {
-  const tree1: IndexScope = { kind: 'tree', dir: 'C:\\lib\\a', status: 'x' };
+  const tree1: IndexScope = { kind: 'tree', dir: 'C:\\lib\\a' };
   const work1: IndexScope = { kind: 'work', folderPath: 'C:\\lib\\a\\s1' };
   const work2: IndexScope = { kind: 'work', folderPath: 'C:\\lib\\b\\s2' };
 
@@ -97,7 +97,7 @@ test('队列：单作品 scope 只写一首，tree scope 写整棵子树', async
     assert.equal(indexWorkCount(f.store), 1);
     assert.equal(listIndexWorkKeys(f.store)[0].workKey, f.song2);
 
-    queue.enqueue({ kind: 'tree', dir: f.cat1, status: '已发布' });
+    queue.enqueue({ kind: 'tree', dir: f.cat1 });
     await queue.drain();
     assert.equal(indexWorkCount(f.store), 2);
     assert.ok(progress.some((p) => p.phase === 'done'));
@@ -115,7 +115,7 @@ test('队列：tree 覆盖 work，不重复扫', async () => {
       if (p.phase === 'done') batches++;
     });
     queue.enqueue({ kind: 'work', folderPath: f.song1 });
-    queue.enqueue({ kind: 'tree', dir: f.cat1, status: '已发布' });
+    queue.enqueue({ kind: 'tree', dir: f.cat1 });
     queue.enqueue({ kind: 'work', folderPath: f.song1 });
     assert.equal(queue.status().pending, 1);
     await queue.drain();
@@ -131,7 +131,7 @@ test('队列：目录被删除后 remove-work 清掉作品', async () => {
   const f = await fixture();
   try {
     const queue = newQueue(f);
-    queue.enqueue({ kind: 'tree', dir: f.cat1, status: '已发布' });
+    queue.enqueue({ kind: 'tree', dir: f.cat1 });
     await queue.drain();
     assert.equal(indexWorkCount(f.store), 2);
 
@@ -145,16 +145,16 @@ test('队列：目录被删除后 remove-work 清掉作品', async () => {
   }
 });
 
-test('innermostSongAncestor：嵌套标记取内层', () => {
+test('innermostWorkAncestor：嵌套标记取内层', () => {
   const levels = {
     'C:\\lib': 'root' as const,
-    'C:\\lib\\cat': 'category' as const,
-    'C:\\lib\\cat\\outer': 'song' as const,
-    'C:\\lib\\cat\\outer\\inner': 'song' as const,
+    'C:\\lib\\cat': 'unmarked' as const,
+    'C:\\lib\\cat\\outer': 'work' as const,
+    'C:\\lib\\cat\\outer\\inner': 'work' as const,
   };
-  assert.equal(innermostSongAncestor('C:\\lib\\cat\\outer\\inner\\a.wav', levels), 'C:\\lib\\cat\\outer\\inner');
-  assert.equal(innermostSongAncestor('C:\\lib\\cat\\outer\\a.wav', levels), 'C:\\lib\\cat\\outer');
-  assert.equal(innermostSongAncestor('C:\\lib\\cat\\nope\\a.wav', levels), null);
+  assert.equal(innermostWorkAncestor('C:\\lib\\cat\\outer\\inner\\a.wav', levels), 'C:\\lib\\cat\\outer\\inner');
+  assert.equal(innermostWorkAncestor('C:\\lib\\cat\\outer\\a.wav', levels), 'C:\\lib\\cat\\outer');
+  assert.equal(innermostWorkAncestor('C:\\lib\\cat\\nope\\a.wav', levels), null);
 });
 
 test('watcher：改文件产出 work scope，删目录产出 remove-work', async () => {

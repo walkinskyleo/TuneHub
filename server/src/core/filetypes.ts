@@ -1,5 +1,4 @@
 import type { AssetRole } from './types.js';
-
 /** ext_types 表的一行：文件扩展名的「类型字典」 */
 export interface ExtType {
   ext: string;

@@ -5,7 +5,9 @@
       <DialogContent class="ui-dialog-content btag">
         <header class="btag-head">
           <DialogTitle class="btag-title">批量编辑标签</DialogTitle>
-          <p class="btag-sub">已选 {{ works.length }} 个作品 · 保留各作品原有标签，只增减勾选的标签</p>
+          <p class="btag-sub">
+            已选 {{ targetCount }} 个{{ isAssets ? '资产' : '作品' }} · 保留原有标签，只增减勾选的标签
+          </p>
         </header>
 
         <UiSearchInput v-model="search" class="btag-search" placeholder="搜索标签…" />
@@ -32,12 +34,12 @@
                   <UiCheckbox
                     size="sm"
                     :model-value="stateOf(t.id)"
-                    :aria-label="`${t.name}，${countFor(t.id)}/${works.length} 个作品`"
+                    :aria-label="`${t.name}，${countFor(t.id)}/${targetCount} 个${isAssets ? '资产' : '作品'}`"
                     @click.stop
                     @update:model-value="toggle(t.id)"
                   />
                   <span class="btag-name">{{ t.name }}</span>
-                  <span class="btag-count">{{ countFor(t.id) }}/{{ works.length }}</span>
+                  <span class="btag-count">{{ countFor(t.id) }}/{{ targetCount }}</span>
                 </div>
               </div>
             </section>
@@ -66,19 +68,23 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
-import { api, type BatchTagsResult, type Tag, type WorkRow } from '../../api';
+import { api, type AssetListItem, type Tag, type TagsData, type WorkRow } from '../../api';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 
-const props = defineProps<{ open: boolean; works: WorkRow[] }>();
+const props = defineProps<{ open: boolean; works?: WorkRow[]; assets?: AssetListItem[] }>();
 const emit = defineEmits<{
   'update:open': [open: boolean];
-  saved: [res: BatchTagsResult];
+  saved: [res: { updated: number; added: number; removed: number }];
 }>();
 
-const data = ref<{ categories: { id: number; name: string }[]; tags: Tag[] } | null>(null);
+const isAssets = computed(() => !!props.assets);
+const targets = computed(() => props.assets ?? props.works ?? []);
+const targetCount = computed(() => targets.value.length);
+
+const data = ref<TagsData | null>(null);
 const loading = ref(false);
 const saving = ref(false);
 const error = ref('');
@@ -88,8 +94,8 @@ const remove = reactive(new Set<number>());
 
 const baseCounts = computed(() => {
   const counts = new Map<number, number>();
-  for (const work of props.works) {
-    for (const tag of work.tags) counts.set(tag.id, (counts.get(tag.id) ?? 0) + 1);
+  for (const target of targets.value) {
+    for (const tag of target.tags ?? []) counts.set(tag.id, (counts.get(tag.id) ?? 0) + 1);
   }
   return counts;
 });
@@ -97,21 +103,22 @@ const baseCounts = computed(() => {
 const groups = computed(() => {
   if (!data.value) return [];
   const q = search.value.trim().toLowerCase();
-  const byCategory = new Map<number, Tag[]>();
+  const byGroup = new Map<number, Tag[]>();
   for (const tag of data.value.tags) {
     if (q && !tag.name.toLowerCase().includes(q)) continue;
-    const id = tag.categoryId ?? 0;
-    const list = byCategory.get(id);
+    const id = tag.groupId ?? 0;
+    const list = byGroup.get(id);
     if (list) list.push(tag);
-    else byCategory.set(id, [tag]);
+    else byGroup.set(id, [tag]);
   }
-  const list = data.value.categories.map((c) => ({
-    id: c.id,
-    name: c.name,
-    tags: byCategory.get(c.id) ?? [],
+  const classMap = new Map(data.value.classifications.map((c) => [c.id, c.name]));
+  const list = data.value.groups.map((g) => ({
+    id: g.id,
+    name: classMap.has(g.classificationId) ? `${classMap.get(g.classificationId)} › ${g.name}` : g.name,
+    tags: byGroup.get(g.id) ?? [],
   }));
-  const uncategorized = byCategory.get(0) ?? [];
-  if (uncategorized.length) list.push({ id: 0, name: '未分组', tags: uncategorized });
+  const ungrouped = byGroup.get(0) ?? [];
+  if (ungrouped.length) list.push({ id: 0, name: '未分组', tags: ungrouped });
   return list.filter((g) => g.tags.length);
 });
 
@@ -122,7 +129,7 @@ const summary = computed(() => {
   const parts: string[] = [];
   if (add.size) parts.push(`添加 ${add.size} 个标签`);
   if (remove.size) parts.push(`移除 ${remove.size} 个标签`);
-  return `将${parts.join('、')}，影响 ${props.works.length} 个作品`;
+  return `将${parts.join('、')}，影响 ${targetCount.value} 个${isAssets.value ? '资产' : '作品'}`;
 });
 
 function baseCount(id: number) {
@@ -130,7 +137,7 @@ function baseCount(id: number) {
 }
 
 function countFor(id: number) {
-  if (add.has(id)) return props.works.length;
+  if (add.has(id)) return targetCount.value;
   if (remove.has(id)) return 0;
   return baseCount(id);
 }
@@ -140,7 +147,7 @@ function stateOf(id: number): boolean | 'indeterminate' {
   if (remove.has(id)) return false;
   const n = baseCount(id);
   if (n === 0) return false;
-  if (n === props.works.length) return true;
+  if (n === targetCount.value) return true;
   return 'indeterminate';
 }
 
@@ -156,7 +163,7 @@ function toggle(id: number) {
   }
   const n = baseCount(id);
   if (n === 0) add.add(id);
-  else if (n === props.works.length) remove.add(id);
+  else if (n === targetCount.value) remove.add(id);
   else add.add(id);
 }
 
@@ -185,11 +192,17 @@ async function apply() {
   saving.value = true;
   error.value = '';
   try {
-    const res = await api.setWorksTags(
-      props.works.map((w) => w.id),
-      [...add],
-      [...remove],
-    );
+    const res = isAssets.value
+      ? await api.batchAssetTags(
+          (props.assets ?? []).map((a) => a.path),
+          [...add],
+          [...remove],
+        )
+      : await api.setWorksTags(
+          (props.works ?? []).map((w) => w.id),
+          [...add],
+          [...remove],
+        );
     emit('saved', res);
   } catch (e) {
     error.value = e instanceof Error ? e.message : '保存失败';

@@ -5,6 +5,7 @@
         <div class="ui-tabs-list">
           <RouterLink to="/settings/general" class="ui-tabs-trigger" active-class="is-active">常规</RouterLink>
           <RouterLink to="/settings/filetypes" class="ui-tabs-trigger" active-class="is-active">文件类型</RouterLink>
+          <RouterLink to="/settings/scan" class="ui-tabs-trigger" active-class="is-active">扫描规则</RouterLink>
           <RouterLink to="/settings/tags" class="ui-tabs-trigger" active-class="is-active">标签</RouterLink>
           <RouterLink to="/settings/artists" class="ui-tabs-trigger" active-class="is-active">艺人</RouterLink>
           <RouterLink to="/settings/appearance" class="ui-tabs-trigger" active-class="is-active">外观</RouterLink>

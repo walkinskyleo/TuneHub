@@ -42,11 +42,27 @@ const props = withDefaults(
 const model = defineModel<string>({ required: true });
 const emit = defineEmits<{ (e: 'select', value: string): void }>();
 
+/**
+ * reka-ui 的 SelectItem 不接受空字符串 value（'' 本身表示「未选择」），
+ * 直接传会在挂载时抛错，下拉停在半截、body 被锁在 pointer-events:none。
+ * 「全部 / 临时」这类选项习惯用 ''，所以这里对内换哨兵值，对外仍是 ''。
+ */
+const EMPTY = '__ui_select_empty__';
+const toInner = (v: string) => (v === '' ? EMPTY : v);
+const toOuter = (v: string) => (v === EMPTY ? '' : v);
+
+const innerModel = computed({
+  get: () => toInner(model.value),
+  set: (v: string) => {
+    model.value = toOuter(v);
+  },
+});
+
 const selectedOption = computed(() => props.options.find((o) => o.value === model.value));
 </script>
 
 <template>
-  <SelectRoot v-slot="{ open }" v-model="model" :disabled="disabled" :name="name">
+  <SelectRoot v-slot="{ open }" v-model="innerModel" :disabled="disabled" :name="name">
     <SelectTrigger
       :id="id"
       class="ui-select-trigger"
@@ -77,7 +93,7 @@ const selectedOption = computed(() => props.options.find((o) => o.value === mode
           <SelectItem
             v-for="o in options"
             :key="o.value"
-            :value="o.value"
+            :value="toInner(o.value)"
             :disabled="o.disabled"
             class="ui-select-item"
             @select="emit('select', o.value)"

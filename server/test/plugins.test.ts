@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import Fastify from 'fastify';
-import { registerPlugins } from '../src/core/plugins.js';
+import { registerPlugins } from '../src/plugins/host.js';
 
 function writePlugin(root: string, id: string, manifest: Record<string, unknown>, files: Record<string, string> = {}) {
   const dir = join(root, id);

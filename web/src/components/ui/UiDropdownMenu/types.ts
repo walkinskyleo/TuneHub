@@ -11,6 +11,10 @@ export interface DropdownMenuItem {
   type?: DropdownMenuItemType;
   /** 非空时渲染为子菜单，可继续嵌套。 */
   children?: DropdownMenuItem[];
+  /** 给了就显示开关位：true 打勾，false 留空（用于「显示/隐藏某某」这类菜单项）。 */
+  checked?: boolean;
+  /** 右侧快捷键提示，纯展示，例如 'Ctrl+B'。 */
+  shortcut?: string;
   /** 点击叶子项时先调用，再触发根组件的 @select。 */
   onSelect?: (event: Event) => void;
 }

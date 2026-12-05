@@ -122,7 +122,7 @@ function pickText(text: TextHit) {
                 </span>
                 <span class="sp-main">
                   <b class="sp-name">{{ work.title }}</b>
-                  <small class="sp-sub">{{ work.artist || '未署艺人' }} · {{ work.status || '未分类' }}</small>
+                  <small class="sp-sub">{{ work.artist || '未署艺人' }}</small>
                 </span>
               </button>
             </section>

@@ -35,10 +35,6 @@
       </div>
 
       <div class="hero-main">
-        <div class="kicker">
-          <UiBadge v-if="work.status" tone="accent" pill>{{ work.status }}</UiBadge>
-          <UiBadge v-else pill plain>未分类</UiBadge>
-        </div>
         <h1 class="hero-title">{{ work.title }}</h1>
         <p class="hero-artist">{{ work.artist || '未署艺人' }}</p>
 
@@ -122,17 +118,6 @@
             <router-link to="/settings/artists" class="link">设置 → 艺人</router-link>
             管理
           </span>
-        </label>
-        <label class="field">
-          <span class="field-label">分类</span>
-          <UiInputMenu
-            v-model="form.status"
-            :options="options.statuses"
-            :maxlength="200"
-            placeholder="已发布 / demo / 待混音…"
-            aria-label="分类"
-          />
-          <span class="field-hint">默认取自所在文件夹分类；手填后覆盖，留空恢复</span>
         </label>
       </div>
       <p class="err" v-if="saveError">{{ saveError }}</p>
@@ -243,7 +228,9 @@
                   class="row-tags"
                   :path="a.path"
                   :tags="a.tags ?? []"
-                  :categories="tagData.categories"
+                  :inherited="work.tags"
+                  :groups="tagData.groups"
+                  :classifications="tagData.classifications"
                   :options="tagData.tags"
                   @updated="(tags) => onAssetTagsUpdated(a, tags)"
                 />
@@ -288,20 +275,6 @@
       </div>
     </section>
 
-    <UiImagePreview v-model:open="imgOpen" v-model:index="imgIndex" :items="previewItems">
-      <template #actions="{ item }">
-        <button
-          class="ipp-btn"
-          :disabled="item.asset.id === work.cover_asset_id || settingCover"
-          @click="setCover(item.asset)"
-        >
-          {{ item.asset.id === work.cover_asset_id ? '当前封面' : settingCover ? '设置中…' : '设为封面' }}
-        </button>
-        <button class="ipp-btn" @click="reveal(item.asset)">在文件夹中显示</button>
-        <button class="ipp-btn" @click="openInApp(item.asset)">默认程序打开</button>
-      </template>
-    </UiImagePreview>
-
     <UiTextViewer
       v-model:open="textOpen"
       :title="textAsset ? fileName(textAsset) : ''"
@@ -320,19 +293,6 @@
         </router-link>
       </template>
     </UiTextViewer>
-
-    <UiVideoPlayer
-      v-model:open="videoOpen"
-      :src="videoSrc"
-      :title="videoAsset ? fileName(videoAsset) : ''"
-      :subtitle="videoSubtitle"
-    >
-      <template #actions>
-        <UiButton v-if="videoAsset" size="sm" @click="openVideoInApp">
-          <IconArrowSquareOut />用系统默认程序打开
-        </UiButton>
-      </template>
-    </UiVideoPlayer>
   </section>
 </template>
 
@@ -340,9 +300,23 @@
 import { computed, onDeactivated, onMounted, reactive, ref, watch, type Component } from 'vue';
 import { TabsRoot } from 'reka-ui';
 import { api, type AssetRow, type TagRef, type TagsData, type WorkOptions, type WorkPatch, type WorkRow } from '../../api';
-import { usePlayerStore } from '../../stores/player';
 import { pushToast } from '../../stores/toast';
-import { appBus } from '../../core/events';
+import {
+  addToQueue,
+  closeImages,
+  closeVideo,
+  isPlaying,
+  openImages,
+  openVideo,
+  openWithDefaultApp,
+  playAsset,
+  playList,
+  reveal as revealTarget,
+  revealFolder as revealFolderInExplorer,
+  toggleAsset,
+} from '../../control';
+import type { OverlayImage } from '../../stores/mediaOverlay';
+import { markWorkPatched } from '../../modules/library/nav';
 import AssetTagEditor from '../asset/AssetTagEditor.vue';
 import UiBadge from '../ui/UiBadge.vue';
 import UiButton from '../ui/UiButton.vue';
@@ -352,10 +326,7 @@ import UiInputMenu from '../ui/UiInputMenu.vue';
 import UiTabsList from '../ui/UiTabsList.vue';
 import UiTabsTrigger from '../ui/UiTabsTrigger.vue';
 import WorkTagEditor from './WorkTagEditor.vue';
-import UiImagePreview from '../ui/UiImagePreview.vue';
 import UiTextViewer from '../ui/UiTextViewer.vue';
-import UiVideoPlayer from '../ui/UiVideoPlayer.vue';
-import type { ImagePreviewItem } from '../ui/image-preview';
 import IconArchive from '~icons/ph/archive';
 import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 import IconArrowsClockwise from '~icons/ph/arrows-clockwise';
@@ -380,12 +351,10 @@ import IconWarningCircle from '~icons/ph/warning-circle';
 import IconWaveform from '~icons/ph/waveform';
 import { fileName, fmtDuration, fmtSize, roleLabel } from '../../utils';
 
-const player = usePlayerStore();
-
 const props = defineProps<{ workId: number; embedded?: boolean }>();
 
 const work = ref<(WorkRow & { assets: AssetRow[] }) | null>(null);
-const tagData = ref<TagsData>({ categories: [], tags: [] });
+const tagData = ref<TagsData>({ classifications: [], groups: [], tags: [] });
 const loading = ref(false);
 const scanning = ref(false);
 const error = ref('');
@@ -413,37 +382,17 @@ function isTextAsset(a: AssetRow) {
 }
 
 async function reveal(a: AssetRow) {
-  try {
-    await api.revealAsset(a.id);
-    pushToast(`已在资源管理器中定位：${fileName(a)}`, 'success');
-  } catch (e) {
-    pushToast(errText(e), 'error');
-  }
+  await revealTarget({ path: a.path, assetId: a.id });
 }
 
 async function openInApp(a: AssetRow) {
-  try {
-    const res = await api.openAsset(a.id);
-    if (res.picker) {
-      // 系统里没有这个扩展名的默认程序，Windows 会弹「打开方式」，别谎报「已打开」
-      pushToast(`系统没有为 ${a.ext || '这个文件'} 设置默认程序，已弹出「打开方式」，选一个程序就行`, 'info');
-      return;
-    }
-    pushToast(`已用系统默认程序打开：${fileName(a)}`, 'success');
-  } catch (e) {
-    pushToast(errText(e), 'error');
-  }
+  await openWithDefaultApp(a.id, a.ext);
 }
 
 async function revealFolder() {
   const p = work.value?.folder_path;
   if (!p) return;
-  try {
-    await api.revealFolder(p);
-    pushToast('已在资源管理器中打开作品文件夹', 'success');
-  } catch (e) {
-    pushToast(errText(e), 'error');
-  }
+  await revealFolderInExplorer(p);
 }
 
 /** 只重扫当前作品目录及下属文件；接口会等队列排空，返回扫描后的完整作品。 */
@@ -459,9 +408,11 @@ async function rescanWork() {
       return;
     }
     work.value = res.work;
+    markWorkPatched(work.value);
     coverError.value = false;
     textAsset.value = null;
-    videoAsset.value = null;
+    closeVideo();
+    closeImages();
     fillForm();
     const n = res.work.asset_count;
     if (res.errors) pushToast(`重扫完成：${n} 个文件，${res.errors} 个读取错误`, 'error');
@@ -477,11 +428,13 @@ async function rescanWork() {
 const editing = ref(false);
 const saving = ref(false);
 const saveError = ref('');
-const options = ref<WorkOptions>({ artists: [], statuses: [] });
-const form = reactive({ title: '', artist: '', status: '' });
+const options = ref<WorkOptions>({ artists: [] });
+const form = reactive({ title: '', artist: '' });
 
 function onTagsUpdated(tags: TagRef[]) {
-  if (work.value) work.value = { ...work.value, tags };
+  if (!work.value) return;
+  work.value = { ...work.value, tags };
+  markWorkPatched(work.value);
 }
 
 function onAssetTagsUpdated(a: AssetRow, tags: TagRef[]) {
@@ -500,7 +453,6 @@ function fillForm() {
   const w = work.value;
   form.title = w?.title ?? '';
   form.artist = w?.artist ?? '';
-  form.status = w?.status ?? '';
 }
 
 function toggleEdit() {
@@ -522,10 +474,10 @@ async function save() {
     const patch: WorkPatch = {
       title: form.title.trim(),
       artist: form.artist.trim() || null,
-      status: form.status.trim() || null,
     };
     const res = await api.updateWork(w.id, patch);
     work.value = { ...res.work, assets: w.assets };
+    markWorkPatched(work.value);
     fillForm();
     editing.value = false;
     pushToast('已保存', 'success');
@@ -543,9 +495,7 @@ async function loadWork() {
   editing.value = false;
   coverError.value = false;
   textAsset.value = null;
-  videoAsset.value = null;
   roleFilter.value = 'all';
-  imgIndex.value = -1;
   try {
     work.value = await api.work(currentId.value);
     fillForm();
@@ -617,24 +567,25 @@ function isImageRole(role: string) {
 }
 
 const images = computed<AssetRow[]>(() => work.value?.assets.filter((a) => isImageRole(a.role)) ?? []);
-const imgIndex = ref(-1);
-const imgOpen = computed({
-  get: () => imgIndex.value >= 0,
-  set: (v: boolean) => {
-    if (!v) imgIndex.value = -1;
-  },
-});
 
-type PreviewItem = ImagePreviewItem & { asset: AssetRow };
-const previewItems = computed<PreviewItem[]>(() =>
-  images.value.map((a) => ({
+/** 预览项：图片地址 + 本页才有的三个动作，浮层由 App 统一渲染 */
+function previewItems(): OverlayImage[] {
+  return images.value.map((a) => ({
     src: api.thumbUrl(a.id, 1280),
     alt: fileName(a),
     caption: fileName(a),
     sub: `${fmtSize(a.size)} · ${extLabel(a)}`,
-    asset: a,
-  })),
-);
+    actions: [
+      {
+        label: a.id === work.value?.cover_asset_id ? '当前封面' : '设为封面',
+        disabled: a.id === work.value?.cover_asset_id || settingCover.value,
+        run: () => void setCover(a),
+      },
+      { label: '在文件夹中显示', run: () => void reveal(a) },
+      { label: '默认程序打开', run: () => void openInApp(a) },
+    ],
+  }));
+}
 
 /* ---------- 文本预览：点击歌词 / 笔记时在弹窗里看正文，不离开详情页 ---------- */
 const textAsset = ref<AssetRow | null>(null);
@@ -653,31 +604,10 @@ function openText(a: AssetRow) {
   textAsset.value = a;
 }
 
-/* ---------- 视频播放：播放键在应用内看；文件名/行内按钮仍走系统默认程序 ---------- */
-const videoAsset = ref<AssetRow | null>(null);
-const videoOpen = computed({
-  get: () => videoAsset.value !== null,
-  set: (v: boolean) => {
-    if (!v) videoAsset.value = null;
-  },
-});
-const videoSrc = computed(() => (videoAsset.value ? api.mediaUrl(videoAsset.value.id) : ''));
-const videoSubtitle = computed(() => {
-  const a = videoAsset.value;
-  if (!a) return '';
-  return [work.value?.title, '视频', fmtSize(a.size)].filter(Boolean).join(' · ');
-});
+/* ---------- 视频播放：交给 App 级浮层，这里只负责「打开哪一条」 ---------- */
 function playVideo(a: AssetRow) {
   if (a.role !== 'video') return;
-  // 打开视频就看视频：先让底部音频停下，避免两路声音叠在一起
-  appBus.emit('video:open', {});
-  videoAsset.value = a;
-}
-/** 播放器里的兜底入口：先关播放器，再交给系统默认程序 */
-function openVideoInApp() {
-  const a = videoAsset.value;
-  videoAsset.value = null;
-  if (a) void openInApp(a);
+  openVideo(a, [work.value?.title, '视频', fmtSize(a.size)].filter(Boolean).join(' · '));
 }
 
 /* ---------- 封面：取作品封面，没有就退到第一张图，再没有就用标题首字 ---------- */
@@ -709,13 +639,14 @@ async function setCover(a: AssetRow) {
   try {
     const res = await api.setWorkCover(w.id, a.id);
     work.value = { ...w, cover_asset_id: res.work.cover_asset_id, updated_at: res.work.updated_at };
+    markWorkPatched(work.value);
     // 旧封面加载失败留下的标记要清掉，否则新封面仍显示首字占位
     coverError.value = false;
     // 关掉预览回到详情页：能立刻看到新封面，轻提示也不会被弹层遮住
-    imgIndex.value = -1;
+    closeImages();
     pushToast(`已将「${fileName(a)}」设为封面`, 'success');
   } catch (e) {
-    imgIndex.value = -1;
+    closeImages();
     pushToast(errText(e), 'error');
   } finally {
     settingCover.value = false;
@@ -763,7 +694,7 @@ function rowSub(a: AssetRow): string {
 
 function openImage(a: AssetRow) {
   const i = images.value.findIndex((x) => x.id === a.id);
-  imgIndex.value = i < 0 ? 0 : i;
+  openImages(previewItems(), i < 0 ? 0 : i);
 }
 
 function ctx() {
@@ -775,27 +706,24 @@ function ctx() {
 }
 function play(a: AssetRow) {
   if (!canPlay(a)) return;
-  player.playTrack(a, ctx());
+  playAsset(a, ctx());
 }
 function isCurrentPlaying(a: AssetRow) {
-  return player.current?.id === a.id && player.playing;
+  return isPlaying(a.id);
 }
 /** 当前曲的行内播放键 = 暂停；其他曲/已暂停 = 播放。 */
 function toggleAudio(a: AssetRow) {
   if (!canPlay(a)) return;
-  if (isCurrentPlaying(a)) player.requestPause();
-  else play(a);
+  toggleAsset(a, ctx());
 }
 function playAll() {
   if (!playableAssets.value.length) return;
-  player.playTracks(playableAssets.value, ctx());
+  playList(playableAssets.value, ctx());
 }
 /** 只加入播放列表，不打断当前播放 */
 function addToList(a: AssetRow) {
   if (!canPlay(a)) return;
-  const name = fileName(a);
-  const added = player.addTrack(a, ctx());
-  pushToast(added ? `已加入播放列表：${name}` : `「${name}」已在播放列表中`, added ? 'success' : 'info');
+  addToQueue(a, ctx());
 }
 
 onMounted(async () => {
@@ -812,10 +740,11 @@ onMounted(async () => {
   api.workOptions().then((o) => (options.value = o)).catch(() => {});
 });
 
-// 文件夹页的详情栏被 KeepAlive 缓存：离开页面时收起文本/视频弹窗，回来不残留
+// 详情页被 KeepAlive 缓存：离开页面时收起文本 / 视频 / 图片浮层，回来不残留
 onDeactivated(() => {
   textAsset.value = null;
-  videoAsset.value = null;
+  closeVideo();
+  closeImages();
 });
 
 // 同一个组件实例换作品（上一个/下一个、或列表里点另一首）不会重新挂载 → 跟着 id 重新取数

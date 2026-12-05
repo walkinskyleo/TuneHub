@@ -1,14 +1,14 @@
-{
+﻿{
   "name": "server",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "start": "tsx src/index.ts",
-    "diff": "tsx src/core/cli-diff.ts",
-    "shadow": "tsx src/core/cli-shadow.ts",
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "diff": "tsx src/tools/cli-diff.ts",
+    "shadow": "tsx src/tools/cli-shadow.ts",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
@@ -27,3 +27,5 @@
     "typescript": "^5.7.2"
   }
 }
+
+

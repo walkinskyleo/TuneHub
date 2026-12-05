@@ -1,200 +1,149 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Store } from '../../src/core/db.js';
+import { Store } from '../../src/db/index.js';
 import { makeTempRoot, rmTemp } from '../helpers/fixture.js';
 
-test('标签：作品内顺序按打标顺序保存，自定义 template_key 为 NULL 不影响恢复默认', async () => {
-  const root = await makeTempRoot();
-  const store = new Store(join(root, 'tunehub.db'));
-  try {
-    // 两个不同分类下的自定义标签；template_key 为 NULL
-    const catA = store.createTagCategory('顺序分类A', 'info')!;
-    const catB = store.createTagCategory('顺序分类B', 'success')!;
-    const catC = store.createTagCategory('顺序分类C', 'warn')!;
-    const tagA = store.createTag('顺序标签A', catA.id)!;
-    const tagB = store.createTag('顺序标签B', catB.id)!;
-    const tagC = store.createTag('顺序标签C', catC.id)!;
-    assert.ok(catA && catB && catC && tagA && tagB && tagC);
-    assert.equal(
-      (store.db.prepare('SELECT COUNT(*) c FROM tag_categories WHERE template_key IS NULL').get() as { c: number }).c,
-      3,
-    );
-    assert.equal(
-      (store.db.prepare('SELECT COUNT(*) c FROM tags WHERE template_key IS NULL').get() as { c: number }).c,
-      3,
-    );
-
-    store.db
-      .prepare("INSERT INTO works(work_key,title,asset_count,updated_at) VALUES(?,?,?,?)")
-      .run('order-work', '顺序作品', 0, new Date().toISOString());
-    const workId = (store.db.prepare("SELECT id FROM works WHERE work_key='order-work'").get() as { id: number })
-      .id;
-
-    // 按 B、A 的顺序打标
-    const ordered = store.setWorkTags(workId, [tagB.id, tagA.id]);
-    assert.deepEqual(
-      ordered?.map((t) => t.name),
-      ['顺序标签B', '顺序标签A'],
-    );
-    assert.deepEqual(
-      store.getWork(workId)?.tags.map((t) => t.name),
-      ['顺序标签B', '顺序标签A'],
-    );
-    assert.deepEqual(
-      store.listWorks().find((w) => w.id === workId)?.tags.map((t) => t.name),
-      ['顺序标签B', '顺序标签A'],
-    );
-    assert.deepEqual(
-      store.search('顺序作品').works.find((w) => w.id === workId)?.tags.map((t) => t.name),
-      ['顺序标签B', '顺序标签A'],
-    );
-
-    // 追加到末尾、移除中间项、重复保存都不改变顺序
-    assert.deepEqual(
-      store.setWorkTags(workId, [tagB.id, tagA.id, tagC.id])?.map((t) => t.name),
-      ['顺序标签B', '顺序标签A', '顺序标签C'],
-    );
-    assert.deepEqual(
-      store.setWorkTags(workId, [tagB.id, tagC.id])?.map((t) => t.name),
-      ['顺序标签B', '顺序标签C'],
-    );
-    assert.deepEqual(
-      store.setWorkTags(workId, [tagB.id, tagC.id])?.map((t) => t.name),
-      ['顺序标签B', '顺序标签C'],
-    );
-
-    // 恢复默认不碰自定义 NULL 项，且再次恢复幂等
-    const before = store.tagsData().tags.filter((t) => t.id === tagA.id || t.id === tagB.id || t.id === tagC.id);
-    store.restoreDefaultTags();
-    const after = store.tagsData().tags.filter((t) => t.id === tagA.id || t.id === tagB.id || t.id === tagC.id);
-    assert.deepEqual(
-      after.map((t) => [t.id, t.name, t.categoryId]),
-      before.map((t) => [t.id, t.name, t.categoryId]),
-    );
-    assert.equal(
-      (store.db.prepare('SELECT COUNT(*) c FROM tags WHERE id IN (?,?,?) AND template_key IS NULL').get(
-        tagA.id,
-        tagB.id,
-        tagC.id,
-      ) as { c: number }).c,
-      3,
-    );
-    const again = store.restoreDefaultTags();
-    assert.equal(again.tagsAdded, 0);
-    assert.equal(again.tagsMoved, 0);
-  } finally {
-    store.db.close();
-    await rmTemp(root);
-  }
-});
-
-test('标签：批量增删保留各自原有标签，重复操作幂等，非法输入抛错', async () => {
-  const root = await makeTempRoot();
-  const store = new Store(join(root, 'tunehub.db'));
-  try {
-    const cat = store.createTagCategory('批量分类', 'info')!;
-    const tagA = store.createTag('批量标签A', cat.id)!;
-    const tagB = store.createTag('批量标签B', cat.id)!;
-    const tagC = store.createTag('批量标签C', cat.id)!;
-    const tagD = store.createTag('批量标签D', cat.id)!;
-    assert.ok(cat && tagA && tagB && tagC && tagD);
-
-    const now = new Date().toISOString();
-    const ins = store.db.prepare('INSERT INTO works(work_key,title,asset_count,updated_at) VALUES(?,?,?,?)');
-    ins.run('batch-work-1', '批量作品一', 0, now);
-    ins.run('batch-work-2', '批量作品二', 0, now);
-    const id1 = (store.db.prepare("SELECT id FROM works WHERE work_key='batch-work-1'").get() as { id: number }).id;
-    const id2 = (store.db.prepare("SELECT id FROM works WHERE work_key='batch-work-2'").get() as { id: number }).id;
-
-    store.setWorkTags(id1, [tagA.id, tagB.id]);
-    store.setWorkTags(id2, [tagB.id]);
-
-    // 同时给两个作品加 C、移除 B：各自原有标签保留，新增追加到末尾
-    const res = store.setWorksTags([id1, id2], [tagC.id], [tagB.id]);
-    assert.deepEqual(res, { updated: 2, added: 2, removed: 2 });
-    assert.deepEqual(store.getWork(id1)?.tags.map((t) => t.name), ['批量标签A', '批量标签C']);
-    assert.deepEqual(store.getWork(id2)?.tags.map((t) => t.name), ['批量标签C']);
-
-    // 重复执行幂等；重复 workId 去重
-    assert.deepEqual(store.setWorksTags([id1, id2], [tagC.id], [tagB.id]), {
-      updated: 2,
-      added: 0,
-      removed: 0,
-    });
-    assert.deepEqual(store.setWorksTags([id1, id1], [tagD.id], []), { updated: 1, added: 1, removed: 0 });
-    assert.deepEqual(store.getWork(id1)?.tags.map((t) => t.name), ['批量标签A', '批量标签C', '批量标签D']);
-
-    assert.throws(() => store.setWorksTags([], [tagA.id], []), /work not found/);
-    assert.throws(() => store.setWorksTags([999999], [tagA.id], []), /work not found/);
-    assert.throws(() => store.setWorksTags([id1], [999999], []), /tag not found/);
-    assert.throws(() => store.setWorksTags([id1], [], []), /no change/);
-    assert.throws(() => store.setWorksTags([id1], [tagA.id], [tagA.id]), /tag conflict/);
-  } finally {
-    store.db.close();
-    await rmTemp(root);
-  }
-});
-
-test('标签：默认数据、分类/标签 CRUD、作品打标与筛选、恢复默认', async () => {
+test('标签字典：内置作品/文件分类，默认分组与标签被播种', async () => {
   const root = await makeTempRoot();
   const store = new Store(join(root, 'tunehub.db'));
   try {
     const data = store.tagsData();
-    assert.equal(data.categories.length, 7);
+    const work = data.classifications.find((c) => c.kind === 'work');
+    const file = data.classifications.find((c) => c.kind === 'file');
+    assert.ok(work && file);
+    assert.equal(work!.name, '作品');
+    assert.equal(file!.name, '文件');
+    assert.ok(data.groups.filter((g) => g.classificationId === work!.id).length >= 7);
     assert.ok(data.tags.length >= 70);
-    assert.equal(store.categoryExists(1), true);
+    assert.ok(data.groups.some((g) => g.classificationId === file!.id && g.name === '音色'));
 
-    // 默认数据有 JSON 备份，供设置页“恢复默认”使用
-    const backup = store.db.prepare("SELECT value FROM meta WHERE key='tags_default_backup'").get() as
-      | { value: string }
-      | undefined;
-    assert.ok(backup?.value);
-    assert.doesNotThrow(() => JSON.parse(backup!.value));
+    // 幂等：再开一次不会重复播种
+    store.db.close();
+    const again = new Store(join(root, 'tunehub.db'));
+    try {
+      assert.equal(again.tagsData().tags.length, data.tags.length);
+    } finally {
+      again.db.close();
+    }
+  } finally {
+    try {
+      store.db.close();
+    } catch {
+      /* already closed */
+    }
+    await rmTemp(root);
+  }
+});
 
-    // 分类/标签 CRUD
-    const c = store.createTagCategory('测试分类', 'info');
-    assert.ok(c);
-    assert.equal(store.createTagCategory('测试分类', 'default'), null, '分类名应唯一');
+test('标签字典：分类/分组/标签 CRUD、引用与筛选', async () => {
+  const root = await makeTempRoot();
+  const store = new Store(join(root, 'tunehub.db'));
+  try {
+    const cls = store.createClassification('测试素材', 'custom', 'info');
+    assert.ok(cls);
+    assert.equal(store.createClassification('测试素材', 'custom'), null, '分类名应唯一');
 
-    const t = store.createTag('测试标签', c.id);
-    assert.ok(t);
-    assert.equal(store.createTag('测试标签', c.id), null, '同分类内标签名应唯一');
+    const group = store.createTagGroup(cls!.id, '来源', 'warn');
+    assert.ok(group);
+    assert.equal(store.createTagGroup(cls!.id, '来源', 'warn'), null, '同分类下分组名应唯一');
 
-    // 打标 + 按标签筛选
+    const tag = store.createTag(cls!.id, '外购', group!.id);
+    const tag2 = store.createTag(cls!.id, '自制', group!.id);
+    assert.ok(tag && tag2);
+    assert.equal(store.createTag(cls!.id, '外购', group!.id), null, '同分组下标签名应唯一');
+    assert.equal(tag!.classificationId, cls!.id);
+    assert.equal(tag!.groupId, group!.id);
+
     const now = new Date().toISOString();
     store.db
-      .prepare("INSERT INTO works(work_key,title,asset_count,updated_at) VALUES(?,?,?,?)")
-      .run('test-work', '测试作品', 0, now);
-    const workId = (store.db.prepare("SELECT id FROM works WHERE work_key='test-work'").get() as { id: number }).id;
-    const t2 = store.createTag('测试标签2', c.id);
-    assert.ok(t2);
-    const tags = store.setWorkTags(workId, [t.id, t2.id]);
-    assert.equal(tags?.length, 2);
-    assert.equal(store.listWorks({ tag: t.id }).length, 1);
-    assert.equal(store.listWorks({ tags: [t.id, t2.id] }).length, 1, '多选标签取交集');
-    assert.equal(store.listWorks({ tags: [t.id, 999999] }).length, 0, '不存在的标签不匹配');
-    assert.equal(store.countWorks({ tags: [t.id, t2.id] }), 1);
-    assert.equal(store.getWork(workId)?.tags[0]?.name, '测试标签');
+      .prepare('INSERT INTO works(work_key,title,asset_count,updated_at,created_at) VALUES(?,?,?,?,?)')
+      .run('tag-work', '标签作品', 0, now, now);
+    const workId = (store.db.prepare("SELECT id FROM works WHERE work_key='tag-work'").get() as { id: number }).id;
 
-    // 删分类时标签不丢，自动落到未分类
-    const removed = store.deleteTagCategory(c.id);
-    assert.equal(removed?.movedTags, 2);
-    assert.equal(store.tagsData().tags.find((x) => x.id === t.id)?.categoryId, null);
-    assert.equal(store.deleteTag(t.id), true);
-    assert.equal(store.deleteTag(t2.id), true);
-    assert.equal(store.getWork(workId)?.tags.length, 0);
+    const tags = store.setWorkTags(workId, [tag!.id, tag2!.id]);
+    assert.deepEqual(tags?.map((t) => t.name), ['外购', '自制']);
+    assert.equal(store.listWorks({ tags: [tag!.id] }).length, 1);
+    assert.equal(store.listWorks({ tags: [tag!.id, tag2!.id] }).length, 1, '多选标签取交集');
+    assert.equal(store.countWorks({ tags: [tag!.id] }), 1);
+    assert.deepEqual(store.getWork(workId)?.tags.map((t) => t.name), ['外购', '自制']);
 
-    // 删除默认标签后，恢复默认能补回来；再次恢复应为幂等
-    const firstDefault = store.tagsData().tags.find((x) => x.name === '原创')!;
-    assert.ok(firstDefault);
-    store.deleteTag(firstDefault.id);
+    // 批量增删保留各自原有标签
+    const tag3 = store.createTag(cls!.id, '免费', group!.id)!;
+    assert.deepEqual(store.setWorksTags([workId], [tag3.id], [tag2!.id]), { updated: 1, added: 1, removed: 1 });
+    assert.deepEqual(store.getWork(workId)?.tags.map((t) => t.name), ['外购', '免费']);
+    assert.deepEqual(store.setWorksTags([workId], [tag3.id], [tag2!.id]), { updated: 1, added: 0, removed: 0 });
+
+    // 删除分组：标签移到未分组，仍保留分类
+    const moved = store.deleteTagGroup(group!.id);
+    assert.equal(moved?.movedTags, 3);
+    const ungrouped = store.tagsData().tags.find((t) => t.id === tag!.id);
+    assert.equal(ungrouped?.groupId, null);
+    assert.equal(ungrouped?.classificationId, cls!.id);
+
+    // 删除标签：引用一起清理
+    assert.equal(store.deleteTag(tag!.id), true);
+    assert.equal(store.getWork(workId)?.tags.some((t) => t.id === tag!.id), false);
+
+    // 删除自定义分类：分组/标签一起清理；内置分类不可删
+    const del = store.deleteClassification(cls!.id);
+    assert.ok(del);
+    const work = store.tagsData().classifications.find((c) => c.kind === 'work')!;
+    assert.throws(() => store.deleteClassification(work.id), /builtin/);
+  } finally {
+    store.db.close();
+    await rmTemp(root);
+  }
+});
+
+test('标签合并：同分类引用迁移、源标签删除、跨分类拒绝', async () => {
+  const root = await makeTempRoot();
+  const store = new Store(join(root, 'tunehub.db'));
+  try {
+    const workCls = store.tagsData().classifications.find((c) => c.kind === 'work')!;
+    const fileCls = store.tagsData().classifications.find((c) => c.kind === 'file')!;
+    const a = store.createTag(workCls.id, '合并目标', null)!;
+    const b = store.createTag(workCls.id, '合并源', null)!;
+    const other = store.createTag(fileCls.id, '别的分类', null)!;
+
+    const now = new Date().toISOString();
+    store.db
+      .prepare('INSERT INTO works(work_key,title,asset_count,updated_at,created_at) VALUES(?,?,?,?,?)')
+      .run('merge-work', '合并作品', 0, now, now);
+    const workId = (store.db.prepare("SELECT id FROM works WHERE work_key='merge-work'").get() as { id: number }).id;
+    store.setWorkTags(workId, [a.id, b.id]);
+
+    assert.equal(store.mergeTag(b.id, other.id), null, '跨分类不能合并');
+    assert.equal(store.tagById(b.id)?.name, '合并源');
+
+    const merged = store.mergeTag(b.id, a.id);
+    assert.equal(merged?.id, a.id);
+    assert.equal(store.tagById(b.id), null);
+    assert.deepEqual(store.getWork(workId)?.tags.map((t) => t.name), ['合并目标']);
+    assert.equal(store.tagsData().tags.find((t) => t.id === a.id)?.count, 1);
+  } finally {
+    store.db.close();
+    await rmTemp(root);
+  }
+});
+
+test('标签字典：恢复默认只补缺，不覆盖改名', async () => {
+  const root = await makeTempRoot();
+  const store = new Store(join(root, 'tunehub.db'));
+  try {
+    const work = store.tagsData().classifications.find((c) => c.kind === 'work')!;
+    const group = store.tagsData().groups.find((g) => g.classificationId === work.id)!;
+    store.updateTagGroup(group.id, { name: '我改过的分组' });
+    const tag = store.tagsData().tags.find((t) => t.groupId === group.id)!;
+    const before = store.tagsData().tags.length;
+    store.deleteTag(tag.id);
     const restored = store.restoreDefaultTags();
     assert.ok(restored.tagsAdded >= 1);
-    assert.equal(restored.categoriesAdded, 0);
+    assert.equal(store.tagsData().groups.find((g) => g.id === group.id)?.name, '我改过的分组');
+    assert.ok(store.tagsData().tags.length >= before);
     const again = store.restoreDefaultTags();
     assert.equal(again.tagsAdded, 0);
-    assert.equal(again.tagsMoved, 0);
+    assert.equal(again.groupsAdded, 0);
   } finally {
     store.db.close();
     await rmTemp(root);

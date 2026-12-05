@@ -11,6 +11,7 @@ import {
   DropdownMenuSubTrigger
 } from 'reka-ui';
 import IconCaretRight from '~icons/ph/caret-right';
+import IconCheck from '~icons/ph/check';
 import type { DropdownMenuItem } from './types';
 
 defineOptions({ name: 'UiDropdownMenuContent' });
@@ -126,6 +127,13 @@ function forwardSelect(item: DropdownMenuItem, event: Event) {
             @select="handleSelect(item, $event)"
           >
             <slot name="item" :item="item">
+              <span
+                v-if="item.checked !== undefined"
+                class="ui-dropdown-menu-item-check"
+                aria-hidden="true"
+              >
+                <IconCheck v-if="item.checked" />
+              </span>
               <component
                 :is="item.icon"
                 v-if="item.icon"
@@ -138,6 +146,7 @@ function forwardSelect(item: DropdownMenuItem, event: Event) {
                   {{ item.description }}
                 </span>
               </span>
+              <span v-if="item.shortcut" class="ui-dropdown-menu-shortcut">{{ item.shortcut }}</span>
             </slot>
           </RekaDropdownMenuItem>
         </template>

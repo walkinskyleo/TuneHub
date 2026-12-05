@@ -1,6 +1,6 @@
+
 import type { ExtType } from './filetypes.js';
 import type { AssetRole } from './types.js';
-
 const AUDIO_EXT = new Set(['.wav', '.mp3', '.m4a', '.flac', '.aac', '.ogg', '.wma']);
 const TEXT_EXT = new Set(['.txt', '.lrc', '.md', '.markdown']);
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp']);

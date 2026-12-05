@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Store } from '../../src/core/db.js';
+import { Store } from '../../src/db/index.js';
 import { makeTempRoot, rmTemp } from '../helpers/fixture.js';
 
 test('作品排序：名称升序、创建时间降序、资产数量降序', async () => {

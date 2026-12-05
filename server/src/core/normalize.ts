@@ -1,3 +1,4 @@
+
 // 把文件名/目录名归一化为「基础歌名 + 版本标签」，用于版本聚合与分组。
 const VERSION_RULES: RegExp[] = [
   /[\s\-_—]*(?:96\s?khz|48\s?khz|44\.1\s?khz|24\s?bit|32\s?bit|16\s?bit|hi-?res|hires)[\s\-_—]*$/i,

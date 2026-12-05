@@ -1,32 +1,25 @@
+
 /**
- * 标签体系的默认模板。
+ * 标签字典的默认模板。
  *
- * 这些数据只在全新库第一次启动时播种；之后标签分组/标签都是普通数据，
- * 用户改名、移动、删除都不会自动复活。`template_key` 只用于“恢复默认”时
- * 识别默认项，不暴露给前端。
+ * P0 起字典是独立的三级：分类 → 分组 → 标签。
+ * 内置分类只有「作品」「文件」；自定义分类由用户创建。
+ * 这些默认值只在首次启动/恢复默认时补齐，不覆盖用户改名与自定义内容。
  */
 export type TagTone = 'default' | 'accent' | 'info' | 'success' | 'warn' | 'danger';
 
-export interface TagCategoryTemplate {
+export interface TagGroupTemplate {
   key: string;
   name: string;
   tone: TagTone;
-  sort: number;
   tags: string[];
 }
 
-export interface TagTemplate {
-  key: string;
-  categoryKey: string;
-  name: string;
-}
-
-/** meta 里保存的默认模板快照；用户点了“恢复默认”时优先用它。 */
-export const TAGS_BACKUP_META = 'tags_default_backup';
 export const TAGS_SEED_META = 'tags_seeded';
-export const TAGS_SEED_VERSION = 1;
+export const TAGS_SEED_VERSION = 2;
 
-const CATEGORY_TEMPLATES: { key: string; name: string; tone: TagTone; tags: string[] }[] = [
+/** 作品分类下的默认分组。 */
+export const DEFAULT_WORK_GROUPS: TagGroupTemplate[] = [
   {
     key: 'basic',
     name: '基础信息',
@@ -100,36 +93,18 @@ const CATEGORY_TEMPLATES: { key: string; name: string; tone: TagTone; tags: stri
   },
   {
     key: 'emotion',
-    name: '自定义情绪关键词',
+    name: '情绪',
     tone: 'default',
     tags: ['遗憾', '思念', '孤独', '释怀', '心碎', '温柔', '清冷', '悲壮', '安静', '热烈', '怅然', '乡愁', '破碎感'],
   },
 ];
 
-export const DEFAULT_TAG_CATEGORIES: TagCategoryTemplate[] = CATEGORY_TEMPLATES.map((c, i) => ({
-  key: c.key,
-  name: c.name,
-  tone: c.tone,
-  sort: i,
-  tags: c.tags,
-}));
-
-export const DEFAULT_TAGS: TagTemplate[] = CATEGORY_TEMPLATES.flatMap((c) =>
-  c.tags.map((name) => ({ key: `${c.key}:${name}`, categoryKey: c.key, name })),
-);
-
-export const TAGS_BACKUP = {
-  version: TAGS_SEED_VERSION,
-  categories: DEFAULT_TAG_CATEGORIES.map((c) => ({
-    key: c.key,
-    name: c.name,
-    tone: c.tone,
-    sort: c.sort,
-    tags: c.tags.map((name) => ({ key: `${c.key}:${name}`, name })),
-  })),
-};
-
-export type TagsBackup = typeof TAGS_BACKUP;
+/** 文件分类下的默认分组：只建分组，不预置标签。 */
+export const DEFAULT_FILE_GROUPS: TagGroupTemplate[] = [
+  { key: 'timbre', name: '音色', tone: 'info', tags: [] },
+  { key: 'usage', name: '用途', tone: 'success', tags: [] },
+  { key: 'status', name: '文件状态', tone: 'warn', tags: [] },
+];
 
 export function isTagTone(v: unknown): v is TagTone {
   return v === 'default' || v === 'accent' || v === 'info' || v === 'success' || v === 'warn' || v === 'danger';

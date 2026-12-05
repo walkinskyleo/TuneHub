@@ -1,3 +1,4 @@
+
 export type AssetRole =
   | 'audio'
   | 'lyric'
@@ -14,14 +15,13 @@ export type AssetRole =
 /**
  * 作品状态是**自由文本**，系统不维护枚举。
  *
- * 为什么不是联合类型：状态是用户自己文件夹的分类方式（「已发布」「demo」「待混音」……），
- * 系统凭空规定一组值只会逼着扫描器把目录名 `as` 成状态。现在任意字符串都合法，空值表示「未填」。
+ * P0 起作品不再有状态列；页面用标签表达状态。这个类型只保留给旧调用点过渡。
  */
 export type WorkStatus = string;
 
 
-/** 文件夹层级标记：root=资料库，category=分类，song=歌曲，sub=资产组，asset=资产库，unmarked=未标记 */
-export type FolderLevel = 'root' | 'category' | 'song' | 'sub' | 'asset' | 'unmarked';
+/** 文件夹层级标记：root=资料库，work=作品，container=自定义容器，sub=资产组，unmarked=未标记 */
+export type FolderLevel = 'root' | 'work' | 'container' | 'sub' | 'unmarked';
 
 export interface FolderMark {
   path: string;
@@ -29,6 +29,10 @@ export interface FolderMark {
   label: string | null;
   parentPath: string | null;
   ord: number;
+  /** 自定义容器所属的标签分类；作品/资料库/资产组为 null */
+  classificationId: number | null;
+  /** 忽略索引：其子树不进入扫描；不是分类 */
+  ignored: boolean;
 }
 
 export interface AudioMeta {

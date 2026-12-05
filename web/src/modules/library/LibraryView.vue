@@ -28,19 +28,17 @@
     <div class="page-toolbar">
       <UiSearchInput v-model="q" size="sm" placeholder="搜索作品名 / 艺人…" @update:model-value="onSearchInput" />
       <UiSelect v-model="artist" :options="artistOptions" aria-label="艺人" title="按作品筛选" @update:model-value="onFilterChange" />
-      <UiTagMenu v-model="tag" :categories="tagCategories" :tags="tags" @update:model-value="onFilterChange" />
+      <UiTagMenu
+        v-model="tag"
+        :groups="tagGroups"
+        :classifications="tagClassifications"
+        :tags="tags"
+        @update:model-value="onFilterChange"
+      />
       <UiSelect v-model="sort" :options="sortOptions" aria-label="排序" @select="onSortSelect">
         <template #default="{ option }">{{ option?.label }} {{ sortDir === 'asc' ? '↑' : '↓' }}</template>
       </UiSelect>
-    </div>
-    <div class="page-toolbar lib-cats">
-      <TabsRoot v-model="status" @update:model-value="onFilterChange">
-        <UiTabsList aria-label="分类筛选">
-          <UiTabsTrigger value="all">全部</UiTabsTrigger>
-          <UiTabsTrigger value="__none__">未分类</UiTabsTrigger>
-          <UiTabsTrigger v-for="s in statuses" :key="s" :value="s">{{ s }}</UiTabsTrigger>
-        </UiTabsList>
-      </TabsRoot>
+      <SavedViews scope="works" :config="viewConfig" @apply="applyView" />
     </div>
 
     <UiEmpty v-if="!loading && !works.length">
@@ -49,8 +47,7 @@
       <p class="empty-d">
         去
         <router-link to="/folders" class="link">「文件夹」</router-link>
-        把歌所在的目录标成「<b>歌曲</b>」，然后点「重新扫描」。 <br />
-        「分类」只用来分组（它决定作品属于哪个分类），本身不产生作品。
+        把歌所在的目录标成「<b>作品</b>」，然后点「重新扫描」。
       </p>
     </UiEmpty>
 
@@ -133,7 +130,7 @@
           </div>
           <div class="wmain">
             <div class="wtitle">{{ item.data.title }}</div>
-            <div class="wsub">{{ item.data.artist || '未署艺人' }} · {{ item.data.status || '未分类' }}</div>
+            <div class="wsub">{{ item.data.artist || '未署艺人' }}</div>
             <div v-if="item.data.tags.length" class="tagrow">
               <span v-for="t in item.data.tags.slice(0, 3)" :key="t.id" class="card-tag">{{ t.name }}</span>
               <span v-if="item.data.tags.length > 3" class="card-tag card-tag--more">+{{ item.data.tags.length - 3 }}</span>
@@ -169,7 +166,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, watchEffect } from 'vue';
-import { TabsRoot, ToggleGroupItem, ToggleGroupRoot, type AcceptableValue } from 'reka-ui';
+import { ToggleGroupItem, ToggleGroupRoot, type AcceptableValue } from 'reka-ui';
 import { useDebounceFn, useEventListener, useResizeObserver, useVirtualList } from '@vueuse/core';
 import { RouterLink, useRoute } from 'vue-router';
 import IconMusic from '~icons/ph/music-notes';
@@ -179,14 +176,15 @@ import IconCheck from '~icons/ph/check';
 import IconPencilSimple from '~icons/ph/pencil-simple';
 import IconTag from '~icons/ph/tag';
 import IconUser from '~icons/ph/user';
-import { api, type ArtistCount, type BatchTagsResult, type Stats, type Tag, type TagCategory, type WorkRow } from '../../api';
+import { api, type ArtistCount, type Stats, type Tag, type TagClassification, type TagGroup, type WorkRow } from '../../api';
 import { PREF, readPref, writePref } from '../../storage';
 import { fmtDuration } from '../../utils';
 import { pushToast } from '../../stores/toast';
-import { libraryNav } from './nav';
+import { libraryNav, takeWorkPatches } from './nav';
 import { useKeepScroll } from '../../composables/useKeepScroll';
 import BatchTagDialog from './BatchTagDialog.vue';
 import BatchArtistDialog from './BatchArtistDialog.vue';
+import SavedViews from '../../components/SavedViews.vue';
 import PageHeader from '../../components/layout/PageHeader.vue';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiButton from '../../components/ui/UiButton.vue';
@@ -195,8 +193,6 @@ import UiEmpty from '../../components/ui/UiEmpty.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
 import UiTagMenu from '../../components/ui/UiTagMenu.vue';
-import UiTabsList from '../../components/ui/UiTabsList.vue';
-import UiTabsTrigger from '../../components/ui/UiTabsTrigger.vue';
 
 const VIEW_KEY = PREF.libraryView;
 function readView(): 'grid' | 'list' {
@@ -216,7 +212,6 @@ const INFO_H = 72;
 const ROW_H = 68;
 const PAGE_SIZE = 100;
 
-const statuses = ref<string[]>([]);
 const view = ref<'grid' | 'list'>(readView());
 const route = useRoute();
 function setView(v: AcceptableValue) {
@@ -228,7 +223,6 @@ function setView(v: AcceptableValue) {
 }
 const q = ref('');
 const artist = ref('all');
-const status = ref('all');
 const tag = ref<string[]>([]);
 const sort = ref('updated');
 const sortOptions = [
@@ -246,6 +240,27 @@ const sortDefaultDir: Record<string, 'asc' | 'desc'> = {
   assets: 'desc',
 };
 let lastSort = 'updated';
+const viewConfig = computed<Record<string, unknown>>(() => ({
+  q: q.value,
+  artist: artist.value,
+  tag: [...tag.value],
+  sort: sort.value,
+  dir: sortDir.value,
+}));
+
+function applyView(config: Record<string, unknown>) {
+  if (typeof config.q === 'string') q.value = config.q;
+  artist.value = typeof config.artist === 'string' ? config.artist : 'all';
+  tag.value = Array.isArray(config.tag) ? config.tag.map(String) : [];
+  sort.value = typeof config.sort === 'string' ? config.sort : 'updated';
+  sortDir.value =
+    config.dir === 'asc' || config.dir === 'desc'
+      ? config.dir
+      : (sortDefaultDir[sort.value] ?? 'desc');
+  lastSort = sort.value;
+  resetScroll();
+  void load();
+}
 const works = ref<WorkRow[]>([]);
 /** 首次数据是否已就位：未就位时不渲染「还没有作品」，避免空态先闪一下 */
 const loading = ref(true);
@@ -254,7 +269,8 @@ const total = ref(0);
 const offset = ref(0);
 const artists = ref<ArtistCount[]>([]);
 const tags = ref<Tag[]>([]);
-const tagCategories = ref<TagCategory[]>([]);
+const tagGroups = ref<TagGroup[]>([]);
+const tagClassifications = ref<TagClassification[]>([]);
 const stats = ref<Stats>({ works: 0, assets: 0, artists: 0, textAssets: 0, lastScan: null });
 const headerMeta = computed(
   () => `${stats.value.works} 作品 · ${stats.value.assets} 资产 · ${stats.value.artists} 艺人 · ${stats.value.textAssets} 文本`,
@@ -284,12 +300,6 @@ function artistQuery() {
 }
 function artistMissing() {
   return artist.value === '__none__' ? 1 : undefined;
-}
-function statusQuery() {
-  return status.value === 'all' || status.value === '__none__' ? '' : status.value;
-}
-function statusMissing() {
-  return status.value === '__none__' ? 1 : undefined;
 }
 function tagQuery() {
   return tag.value.join(',');
@@ -411,8 +421,6 @@ async function load(opts: { append?: boolean } = {}) {
       q: q.value,
       artist: artistQuery(),
       artistMissing: artistMissing(),
-      status: statusQuery(),
-      statusMissing: statusMissing(),
       tag: tagQuery() || undefined,
       sort: sort.value,
       dir: sortDir.value,
@@ -441,21 +449,18 @@ async function load(opts: { append?: boolean } = {}) {
 async function refreshTags() {
   const t = await api.tags();
   tags.value = t.tags;
-  tagCategories.value = t.categories;
+  tagGroups.value = t.groups;
+  tagClassifications.value = t.classifications;
 }
 
 /** 刷新筛选项/统计；失效的选中项回到「全部」，避免编辑后卡在空列表。 */
 async function refreshMeta() {
   try {
-    const [a, s, opts] = await Promise.all([api.artists(), api.stats(), api.workOptions()]);
+    const [a, s] = await Promise.all([api.artists(), api.stats()]);
     artists.value = a;
     stats.value = s;
-    statuses.value = opts.statuses;
     if (artist.value !== 'all' && artist.value !== '__none__' && !a.some((x) => x.name === artist.value && x.workCount > 0)) {
       artist.value = 'all';
-    }
-    if (status.value !== 'all' && status.value !== '__none__' && !opts.statuses.includes(status.value)) {
-      status.value = 'all';
     }
   } catch {
     /* 筛选项刷新失败不阻塞作品列表 */
@@ -519,7 +524,7 @@ function onSortSelect(value: string) {
   void load();
 }
 
-function onBatchSaved(res: BatchTagsResult) {
+function onBatchSaved(res: { updated: number; added: number; removed: number }) {
   pushToast(`已更新 ${res.updated} 个作品的标签（新增 ${res.added}，移除 ${res.removed}）`, 'success');
   batchOpen.value = false;
   editing.value = false;
@@ -553,8 +558,9 @@ function onFilterChange() {
 }
 
 /**
- * 详情层关闭（路由回到 /）时静默刷新一次：期间可能改过标题。
- * 不碰滚动位置——这正是「从详情返回留在原处」的关键。
+ * 详情层关闭（路由回到 /）时只把改过的作品就地补回列表。
+ * 不再整表重载：那会多打一轮接口（顶部进度条闪一下），列表也会跟着重渲染。
+ * 滚动位置本来就由 useKeepScroll 保着，这里不碰。
  */
 const lastPath = ref(route.path);
 watch(
@@ -568,12 +574,29 @@ watch(
       artistBatchOpen.value = false;
       clearSelection();
     }
-    if (p === '/' && prev !== '/') {
-      void refreshMeta().then(() => load());
-      void refreshTags();
-    }
+    if (p === '/' && prev !== '/') applyWorkPatches();
   },
 );
+
+/** 把详情页改过的标题/艺人/封面/标签补到对应卡片上 */
+function applyWorkPatches() {
+  const patched = takeWorkPatches();
+  if (!patched.length) return;
+  const byId = new Map(patched.map((w) => [w.id, w]));
+  works.value = works.value.map((w) => {
+    const p = byId.get(w.id);
+    if (!p) return w;
+    return {
+      ...w,
+      title: p.title,
+      artist: p.artist,
+      cover_asset_id: p.cover_asset_id,
+      asset_count: p.asset_count,
+      updated_at: p.updated_at,
+      tags: p.tags,
+    };
+  });
+}
 
 onMounted(async () => {
   await Promise.all([refreshMeta(), refreshTags()]);

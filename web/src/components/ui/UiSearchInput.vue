@@ -14,7 +14,7 @@ const emit = defineEmits<{ enter: [] }>();
 <template>
   <div class="ui-search" :class="size !== 'md' && `ui-search--${size}`">
     <IconSearch class="ui-search-ico" aria-hidden="true" />
-    <input v-model="model" :placeholder="placeholder" @keyup.enter="emit('enter')" />
+    <input v-model="model" name="q" :placeholder="placeholder" @keyup.enter="emit('enter')" />
     <button v-if="clearable && model" type="button" class="ui-search-clear" aria-label="清除" @click="model = ''">
       <IconX />
     </button>

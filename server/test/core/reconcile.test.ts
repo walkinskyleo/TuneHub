@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Store } from '../../src/core/db.js';
-import { extractWork } from '../../src/core/extract.js';
-import { buildOracleIndex } from '../../src/core/oracle.js';
+import { Store } from '../../src/db/index.js';
+import { extractWork } from '../../src/index/extract.js';
+import { buildOracleIndex } from '../../src/index/oracle.js';
 import {
   indexSnapshotFromIndex,
   indexWorkCount,
@@ -12,9 +12,9 @@ import {
   reconcileAll,
   reconcileTree,
   reconcileWork,
-} from '../../src/core/reconcile.js';
-import type { IndexWorkRow } from '../../src/core/reconcile.js';
-import { diffIndexes, formatDiff } from '../../src/core/snapshot.js';
+} from '../../src/index/reconcile.js';
+import type { IndexWorkRow } from '../../src/index/reconcile.js';
+import { diffIndexes, formatDiff } from '../../src/index/snapshot.js';
 import { makeTempRoot, rmTemp, writeFileAt, wavBuffer } from '../helpers/fixture.js';
 
 interface Fixture {
@@ -24,7 +24,7 @@ interface Fixture {
   song1: string;
   song2: string;
   song3: string;
-  levels: Record<string, 'root' | 'category' | 'song'>;
+  levels: Record<string, 'root' | 'unmarked' | 'work'>;
   store: Store;
 }
 
@@ -44,16 +44,17 @@ async function fixture(): Promise<Fixture> {
 
   const levels = {
     [root]: 'root' as const,
-    [cat1]: 'category' as const,
-    [cat2]: 'category' as const,
-    [song1]: 'song' as const,
-    [song2]: 'song' as const,
-    [song3]: 'song' as const,
+    [cat1]: 'unmarked' as const,
+    [cat2]: 'unmarked' as const,
+    [song1]: 'work' as const,
+    [song2]: 'work' as const,
+    [song3]: 'work' as const,
   };
 
   await mkdir(join(root, '.data'), { recursive: true });
   const store = new Store(join(root, '.data', 'tunehub.db'));
   store.seedExtTypes();
+  store.setFolder('root', root, null, null, null);
   return { root, cat1, cat2, song1, song2, song3, levels, store };
 }
 
@@ -82,7 +83,7 @@ test('reconcileAll ≡ oracle，第二次执行幂等（作品 id 不变）', as
     assert.equal(row.asset_count, 3);
     assert.ok(row.cover_asset_id, '封面应被记录');
     assert.ok(row.total_duration && row.total_duration > 0.1, '总时长应被统计');
-    assert.equal(row.extractor_version, 1);
+    assert.equal(row.extractor_version, 2);
 
     const idsBefore = new Map(listIndexWorkKeys(f.store).map((r) => [r.workKey, r.id]));
     const second = await reconcileAll(f.store, { roots: [f.root], levels: f.levels, types: f.store.extTypeMap() });
@@ -109,7 +110,6 @@ test('子树 reconcile 只动 scope 内的作品，且结果与 oracle 一致', 
 
     const result = await reconcileTree(f.store, {
       dir: f.cat1,
-      status: '已发布',
       levels: f.levels,
       types: f.store.extTypeMap(),
     });
@@ -136,7 +136,7 @@ test('文件改名：作品 id 不变，资产路径更新', async () => {
     const id = workRow(f.store, f.song1).id;
 
     await rename(join(f.song1, '人声.wav'), join(f.song1, '主人声.wav'));
-    await reconcileTree(f.store, { dir: f.cat1, status: '已发布', levels: f.levels, types: f.store.extTypeMap() });
+    await reconcileTree(f.store, { dir: f.cat1, levels: f.levels, types: f.store.extTypeMap() });
 
     assert.equal(workRow(f.store, f.song1).id, id);
     const paths = (
@@ -161,11 +161,10 @@ test('新标记的作品进入索引，既有作品 id 不变', async () => {
 
     const newSong = join(f.cat1, '03.新标记');
     await writeFileAt(f.root, '1.已发布/03.新标记/新.wav', wavBuffer(0.15));
-    f.levels[newSong] = 'song';
+    f.levels[newSong] = 'work';
 
     const result = await reconcileTree(f.store, {
       dir: f.root,
-      status: null,
       levels: f.levels,
       types: f.store.extTypeMap(),
     });
@@ -177,22 +176,15 @@ test('新标记的作品进入索引，既有作品 id 不变', async () => {
   }
 });
 
-test('manual_* 不被重扫覆盖，派生列照常刷新', async () => {
+test('manual_* 不被重扫覆盖', async () => {
   const f = await fixture();
   try {
     await reconcileAll(f.store, { roots: [f.root], levels: f.levels, types: f.store.extTypeMap() });
-    f.store.db.prepare('UPDATE works SET manual_title = ?, manual_status = ? WHERE work_key = ?').run(
-      '手填标题',
-      '人工分类',
-      f.song1,
-    );
+    f.store.db.prepare('UPDATE works SET manual_title = ? WHERE work_key = ?').run('手填标题', f.song1);
 
     await reconcileAll(f.store, { roots: [f.root], levels: f.levels, types: f.store.extTypeMap() });
     const row = workRow(f.store, f.song1);
     assert.equal(row.manual_title, '手填标题');
-    assert.equal(row.manual_status, '人工分类');
-    // 派生列仍来自目录，不被 manual 值污染
-    assert.equal(row.derived_status, '已发布');
     assert.equal(row.title, '01.歌一');
   } finally {
     f.store.db.close();
@@ -209,7 +201,7 @@ test('崩溃注入：单作品事务回滚，不留半新半旧', async () => {
     assert.ok(oldSize);
 
     await writeFileAt(f.root, '1.已发布/01.歌一/人声.wav', wavBuffer(0.6));
-    const snapshot = await extractWork(f.song1, '已发布', f.store.extTypeMap());
+    const snapshot = await extractWork(f.song1, f.store.extTypeMap(), f.levels);
     const newSize = snapshot.files.find((x) => x.rel === '人声.wav')?.size;
     assert.ok(newSize && newSize !== oldSize);
 
@@ -239,7 +231,7 @@ test('崩溃注入：单作品事务回滚，不留半新半旧', async () => {
   }
 });
 
-test('嵌套 song：外层与内层各自成作品，外层资产不含内层文件', async () => {
+test('嵌套 work：外层生效，内层不进入索引', async () => {
   const root = await makeTempRoot();
   let store: Store | null = null;
   try {
@@ -252,9 +244,9 @@ test('嵌套 song：外层与内层各自成作品，外层资产不含内层文
 
     const levels = {
       [root]: 'root' as const,
-      [cat]: 'category' as const,
-      [outer]: 'song' as const,
-      [inner]: 'song' as const,
+      [cat]: 'unmarked' as const,
+      [outer]: 'work' as const,
+      [inner]: 'work' as const,
     };
     await mkdir(join(root, '.data'), { recursive: true });
     store = new Store(join(root, '.data', 'tunehub.db'));
@@ -266,10 +258,9 @@ test('嵌套 song：外层与内层各自成作品，外层资产不含内层文
       .all() as Array<{ work_key: string; title: string; asset_count: number }>;
     assert.deepEqual(
       rows.map((r) => r.title),
-      ['01.曲', '专辑'],
+      ['专辑'],
     );
     assert.equal(rows.find((r) => r.work_key === outer)?.asset_count, 1);
-    assert.equal(rows.find((r) => r.work_key === inner)?.asset_count, 2);
 
     const expected = await buildOracleIndex({ roots: [root], levels, types: store.extTypeMap() });
     const d = diffIndexes(expected, indexSnapshotFromIndex(store));

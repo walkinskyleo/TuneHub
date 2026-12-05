@@ -11,7 +11,7 @@
               <div class="cover" v-else>♪</div>
               <div class="meta">
                 <div class="title">{{ w.title }}</div>
-                <div class="sub">{{ w.artist || '未署艺人' }} · {{ w.status || '未分类' }}</div>
+                <div class="sub">{{ w.artist || '未署艺人' }}</div>
               </div>
             </router-link>
           </div>

@@ -4,6 +4,7 @@
 
     <div class="page-toolbar text-toolbar">
       <UiSearchInput v-model="q" placeholder="搜索歌词 / 笔记 / 提示词…" />
+      <SavedViews scope="text" :config="viewConfig" @apply="applyView" />
       <UiButton size="sm" :disabled="selected.size < 2" @click="doCompare">
         <IconColumns /><span>并排对比 ({{ selected.size }})</span>
       </UiButton>
@@ -32,6 +33,17 @@
               <div class="tmeta">
                 <div class="tname">{{ row.data.base_title || fileName(row.data) }}</div>
                 <div class="tsub">{{ row.data.work_title || '未关联作品' }} · {{ roleLabel(row.data.role) }} · {{ fmtSize(row.data.size) }}</div>
+                <div v-if="row.data.inheritedTags?.length" class="ttags">
+                  <span
+                    v-for="t in row.data.inheritedTags.slice(0, 4)"
+                    :key="`i-${t.id}`"
+                    class="ttag ttag--inherited"
+                    :title="`继承自作品/容器：${t.name}`"
+                  >{{ t.name }}</span>
+                  <span v-if="row.data.inheritedTags.length > 4" class="ttag ttag--more">
+                    +{{ row.data.inheritedTags.length - 4 }}
+                  </span>
+                </div>
                 <div v-if="row.data.tags?.length" class="ttags">
                   <span v-for="t in row.data.tags.slice(0, 4)" :key="t.id" class="ttag">{{ t.name }}</span>
                   <span v-if="row.data.tags.length > 4" class="ttag ttag--more">+{{ row.data.tags.length - 4 }}</span>
@@ -61,7 +73,7 @@
 </template>
 
 <script setup lang="ts">
-import { onActivated, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, onActivated, onMounted, ref, watch, watchEffect } from 'vue';
 import { useEventListener, useVirtualList, watchDebounced } from '@vueuse/core';
 import { useRoute } from 'vue-router';
 import IconColumns from '~icons/ph/columns';
@@ -72,6 +84,7 @@ import ScrollArea from '../../components/ui/ScrollArea.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiCheckbox from '../../components/ui/UiCheckbox.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
+import SavedViews from '../../components/SavedViews.vue';
 import { fileName, fmtSize, roleLabel } from '../../utils';
 import { useKeepScroll } from '../../composables/useKeepScroll';
 
@@ -80,6 +93,11 @@ const ROW_H = 68;
 
 const route = useRoute();
 const q = ref('');
+const viewConfig = computed<Record<string, unknown>>(() => ({ q: q.value }));
+
+function applyView(config: Record<string, unknown>) {
+  if (typeof config.q === 'string') q.value = config.q;
+}
 const list = ref<TextListItem[]>([]);
 const total = ref(0);
 const offset = ref(0);

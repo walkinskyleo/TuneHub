@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends ImagePreviewItem">
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
 import type { ImagePreviewItem } from './image-preview';
 
@@ -9,6 +9,46 @@ const index = defineModel<number>('index', { default: -1 });
 
 const count = computed(() => props.items.length);
 const current = computed(() => props.items[index.value] ?? null);
+
+/** 载入中 / 载入失败：别让用户对着一块空白等 */
+const loading = ref(false);
+const failed = ref(false);
+const imgEl = ref<HTMLImageElement | null>(null);
+
+watch(
+  () => [open.value, current.value?.src] as const,
+  async ([isOpen, src]) => {
+    if (!isOpen || !src) return;
+    loading.value = true;
+    failed.value = false;
+    await nextTick();
+    // 缓存命中的图不会再触发 load，自己查一次
+    const img = imgEl.value;
+    if (img?.complete) {
+      if (img.naturalWidth > 0) loading.value = false;
+      else onImageError();
+    }
+  },
+  { immediate: true },
+);
+
+function onImageError() {
+  loading.value = false;
+  failed.value = true;
+}
+
+/** 预取前后两张：翻页时基本不用等 */
+watch(
+  () => [open.value, index.value, count.value] as const,
+  ([isOpen, i, n]) => {
+    if (!isOpen || n < 2) return;
+    for (const step of [-1, 1]) {
+      const item = props.items[(i + step + n) % n];
+      if (item?.src) new Image().src = item.src;
+    }
+  },
+  { immediate: true },
+);
 
 watch(
   () => [open.value, count.value, index.value] as const,
@@ -51,7 +91,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true));
           <button v-if="count > 1" type="button" class="ipp-nav ipp-prev" aria-label="上一张" title="上一张（←）" @click="prev">
             ‹
           </button>
-          <img class="ipp-img" :src="current.src" :alt="current.alt ?? ''" />
+
+          <div class="ipp-stage">
+            <img
+              ref="imgEl"
+              :key="current.src"
+              class="ipp-img"
+              :class="{ 'is-loading': loading }"
+              :src="current.src"
+              :alt="current.alt ?? ''"
+              @load="loading = false"
+              @error="onImageError"
+            />
+            <span v-if="loading" class="ipp-spinner" aria-hidden="true"></span>
+            <p v-else-if="failed" class="ipp-failed">这张图打不开</p>
+          </div>
+
           <button v-if="count > 1" type="button" class="ipp-nav ipp-next" aria-label="下一张" title="下一张（→）" @click="next">
             ›
           </button>
@@ -102,6 +157,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 图片舞台：占满预览区，载入时先在正中间转圈 */
+.ipp-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
 .ipp-img {
   max-width: 100%;
   max-height: 100%;
@@ -109,6 +172,38 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true));
   border-radius: var(--r-lg);
   background: #111317;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  transition: opacity 0.16s ease;
+}
+/* 还没解码完时先透明，避免出现半张图的跳动 */
+.ipp-img.is-loading {
+  opacity: 0;
+}
+.ipp-spinner {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-top-color: rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  animation: ipp-spin 0.8s linear infinite;
+}
+@keyframes ipp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ipp-failed {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: var(--fs-sm);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ipp-img {
+    transition: none;
+  }
+  .ipp-spinner {
+    animation-duration: 2.4s;
+  }
 }
 /* 上一张 / 下一张：预览区左右两侧垂直居中 */
 .ipp-nav {

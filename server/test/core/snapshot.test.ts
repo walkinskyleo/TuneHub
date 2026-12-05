@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { FileSnapshot, IndexSnapshot, WorkSnapshot } from '../../src/core/snapshot.js';
-import { diffIndexes, formatDiff } from '../../src/core/snapshot.js';
+import type { FileSnapshot, IndexSnapshot, WorkSnapshot } from '../../src/index/snapshot.js';
+import { diffIndexes, formatDiff } from '../../src/index/snapshot.js';
 
 function file(overrides: Partial<FileSnapshot> & { path: string }): FileSnapshot {
   return {
@@ -25,7 +25,6 @@ function work(folderPath: string, files: FileSnapshot[], overrides: Partial<Work
     folderPath,
     workKey: folderPath,
     title: folderPath.split('/').pop() ?? folderPath,
-    status: null,
     files,
     ...overrides,
   };
@@ -50,11 +49,11 @@ test('作品新增/删除按目录报告', () => {
   assert.equal(diff.equality, false);
 });
 
-test('标题/分类变化在作品字段里报告', () => {
-  const expected = index([work('/r/1', [], { title: '旧名', status: '已发布' })]);
-  const actual = index([work('/r/1', [], { title: '新名', status: 'demo' })]);
+test('标题变化在作品字段里报告', () => {
+  const expected = index([work('/r/1', [], { title: '旧名' })]);
+  const actual = index([work('/r/1', [], { title: '新名' })]);
   const diff = diffIndexes(expected, actual);
-  assert.deepEqual(diff.worksChanged[0].fields, ['title', 'status']);
+  assert.deepEqual(diff.worksChanged[0].fields, ['title']);
 });
 
 test('文件新增/删除/字段变化逐项报告', () => {

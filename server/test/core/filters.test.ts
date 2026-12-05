@@ -1,23 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Store } from '../../src/core/db.js';
+import { Store } from '../../src/db/index.js';
 import { makeTempRoot, rmTemp } from '../helpers/fixture.js';
 
-test('筛选口径：未填艺人/分类与艺人双计数', async () => {
+test('筛选口径：未填艺人与艺人双计数', async () => {
   const root = await makeTempRoot();
   const store = new Store(join(root, 'tunehub.db'));
   try {
     const now = new Date().toISOString();
     const insertWork = store.db.prepare(
-      `INSERT INTO works(work_key,title,artist,derived_status,manual_status,asset_count,updated_at)
-       VALUES(?,?,?,?,?,?,?)`,
+      `INSERT INTO works(work_key,title,artist,asset_count,updated_at,created_at)
+       VALUES(?,?,?,?,?,?)`,
     );
-    insertWork.run('w1', '作品一', 'A', '已发布', null, 2, now);
-    insertWork.run('w2', '作品二', 'A', null, null, 0, now);
-    insertWork.run('w3', '作品三', null, null, null, 1, now);
-    insertWork.run('w4', '作品四', '', null, '', 0, now);
-    insertWork.run('w5', '作品五', 'B', null, null, 0, now);
+    insertWork.run('w1', '作品一', 'A', 2, now, now);
+    insertWork.run('w2', '作品二', 'A', 0, now, now);
+    insertWork.run('w3', '作品三', null, 1, now, now);
+    insertWork.run('w4', '作品四', '', 0, now, now);
+    insertWork.run('w5', '作品五', 'B', 0, now, now);
 
     const workId = (key: string) =>
       (store.db.prepare('SELECT id FROM works WHERE work_key=?').get(key) as { id: number }).id;
@@ -44,19 +44,10 @@ test('筛选口径：未填艺人/分类与艺人双计数', async () => {
     assert.equal(store.countWorks({ artistMissing: true }), 2);
     assert.equal(store.listWorks({ artist: 'A', artistMissing: true }).length, 2, 'missing 优先');
 
-    assert.equal(store.listWorks({ status: '已发布' }).length, 1);
-    assert.equal(store.listWorks({ statusMissing: true }).length, 4);
-    assert.equal(store.countWorks({ statusMissing: true }), 4);
-    assert.equal(store.listWorks({ status: '已发布', statusMissing: true }).length, 4, 'missing 优先');
-
     assert.equal(store.listAudio({ artist: 'A' }).length, 2);
     assert.equal(store.countAudio({ artist: 'A' }), 2);
     assert.equal(store.listAudio({ artistMissing: true }).length, 1);
     assert.equal(store.countAudio({ artistMissing: true }), 1);
-    assert.equal(store.listAudio({ status: '已发布' }).length, 2);
-    assert.equal(store.listAudio({ statusMissing: true }).length, 1);
-    assert.equal(store.countAudio({ statusMissing: true }), 1);
-    assert.equal(store.listAudio({ status: '已发布', statusMissing: true }).length, 1, 'missing 优先');
 
     assert.equal(store.stats().artists, 2);
     assert.equal(store.audioStats().artists, 1);

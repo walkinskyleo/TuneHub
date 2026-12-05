@@ -21,7 +21,8 @@
     "desktop:dev": "node desktop/launch.mjs --dev",
     "icons": "node desktop/launch.mjs desktop/build/make-icons.cjs",
     "clean:data": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/clean-data.ps1",
-    "clean:data:apply": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/clean-data.ps1 -Apply"
+    "clean:data:apply": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/clean-data.ps1 -Apply",
+    "reset:db": "node scripts/reset-db-p0.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

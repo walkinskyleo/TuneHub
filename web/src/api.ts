@@ -2,22 +2,33 @@ import { trackedFetch } from './composables/netActivity';
 
 export type TagTone = 'default' | 'accent' | 'info' | 'success' | 'warn' | 'danger';
 
-export interface TagCategory {
+export interface TagClassification {
   id: number;
+  name: string;
+  kind: 'work' | 'file' | 'custom';
+  tone: TagTone;
+  sort: number;
+  count: number;
+}
+
+export interface TagGroup {
+  id: number;
+  classificationId: number;
   name: string;
   tone: TagTone;
   sort: number;
-  /** 该标签分组下的标签数量 */
   count: number;
 }
 
 export interface TagRef {
   id: number;
   name: string;
-  categoryId: number | null;
+  classificationId: number;
+  groupId: number | null;
 }
 
 export interface Tag extends TagRef {
+  sort: number;
   /** 使用该标签的作品数量 */
   count: number;
   /** 使用该标签的资产数量 */
@@ -25,25 +36,51 @@ export interface Tag extends TagRef {
 }
 
 export interface TagsData {
-  categories: TagCategory[];
+  classifications: TagClassification[];
+  groups: TagGroup[];
   tags: Tag[];
 }
 
 export interface RestoreTagsResult extends TagsData {
   ok: true;
-  categoriesAdded: number;
-  categoriesAdopted: number;
+  classificationsAdded: number;
+  groupsAdded: number;
   tagsAdded: number;
-  tagsAdopted: number;
-  tagsMoved: number;
+}
+
+export type SavedViewScope = 'works' | 'assets' | 'audio' | 'text';
+
+export interface SavedView {
+  id: number;
+  scope: SavedViewScope;
+  name: string;
+  config: string;
+  isDefault: boolean;
+  sort: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ScanRuleKind = 'exclude_ext' | 'ignore_glob';
+
+export interface ScanRule {
+  id: number;
+  kind: ScanRuleKind;
+  pattern: string;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface CategorySummary {
+  classification: TagClassification;
+  containers: { path: string; name: string; count: number }[];
+  total: number;
 }
 
 export interface WorkRow {
   id: number;
   artist: string | null;
   title: string;
-  /** 自由文本，null = 未填 */
-  status: string | null;
   work_key: string;
   folder_path: string | null;
   asset_count: number;
@@ -54,7 +91,7 @@ export interface WorkRow {
 }
 
 /** 作品上允许用户手改的字段 */
-export type WorkPatch = Partial<Record<'title' | 'artist' | 'status', string | null>>;
+export type WorkPatch = Partial<Record<'title' | 'artist', string | null>>;
 
 /** 批量增删标签的结果：added/removed 是实际变化的作品-标签对数 */
 export interface BatchTagsResult {
@@ -66,7 +103,6 @@ export interface BatchTagsResult {
 
 export interface WorkOptions {
   artists: string[];
-  statuses: string[];
 }
 
 /** 艺人筛选项：作品数与音频文件数分开统计。 */
@@ -104,6 +140,7 @@ export interface AssetRow {
   channels: number | null;
   text_content: string | null;
   tags?: TagRef[];
+  inheritedTags?: TagRef[];
 }
 
 export type WorkDetail = WorkRow & { assets: AssetRow[] };
@@ -156,6 +193,7 @@ export interface AssetListItem {
   artist: string | null;
   cover_asset_id: number | null;
   tags: TagRef[];
+  inheritedTags: TagRef[];
 }
 
 export interface AssetLibraryResult {
@@ -187,7 +225,6 @@ export interface AudioListItem {
   work_title: string | null;
   artist: string | null;
   cover_asset_id: number | null;
-  work_status: string | null;
   tags: TagRef[];
   assetTags: TagRef[];
 }
@@ -266,7 +303,7 @@ export interface ScanProgress {
   running: boolean;
 }
 
-export type FolderLevel = 'root' | 'category' | 'song' | 'sub' | 'asset' | 'unmarked';
+export type FolderLevel = 'root' | 'work' | 'container' | 'sub' | 'unmarked';
 
 export interface FolderMark {
   path: string;
@@ -274,6 +311,8 @@ export interface FolderMark {
   label: string | null;
   parentPath: string | null;
   ord: number;
+  classificationId: number | null;
+  ignored: boolean;
 }
 
 export interface FsEntry {
@@ -285,6 +324,7 @@ export interface FsEntry {
   ext: string;
   level: FolderLevel | null;
   workId: number | null;
+  ignored: boolean;
 }
 
 export interface FsList {
@@ -309,16 +349,14 @@ export interface HierarchySuggestion {
   path: string;
   name: string;
   depth: number;
-  kind: 'song' | 'category';
+  kind: 'work' | 'container';
   reason: string;
 }
 
 export interface HierarchyCategory {
   path: string;
   name: string;
-  /** 该分类下已入库的作品数 */
   works: number;
-  /** 该分类下「含音频但没标歌曲」的目录数 */
   songCandidates: number;
 }
 
@@ -331,6 +369,8 @@ export interface HierarchyOrphan {
 export interface HierarchyInfo {
   roots: { path: string; level: FolderLevel }[];
   marks: FolderMark[];
+  /** 路径已不存在的标记 */
+  invalid?: HierarchyOrphan[];
   suggestions: HierarchySuggestion[];
   /** 标在资料库之外的标记：不会被扫描，界面要提示 */
   orphans?: HierarchyOrphan[];
@@ -478,6 +518,25 @@ export const api = {
       body: JSON.stringify({ path, tagIds }),
     }).then((r) => j<{ ok: true; tags: TagRef[] }>(r));
   },
+  batchAssetTags(paths: string[], addTagIds: number[], removeTagIds: number[]) {
+    return fetch('/api/assets/batch-tags', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paths, addTagIds, removeTagIds }),
+    }).then((r) => j<{ ok: true; updated: number; added: number; removed: number }>(r));
+  },
+  containerTags(path: string) {
+    return fetch(`/api/containers/tags?path=${encodeURIComponent(path)}`).then((r) =>
+      j<{ path: string; tags: TagRef[] }>(r),
+    );
+  },
+  setContainerTags(path: string, tagIds: number[]) {
+    return fetch('/api/containers/tags', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, tagIds }),
+    }).then((r) => j<{ ok: true; tags: TagRef[] }>(r));
+  },
   audio(q: Record<string, unknown> = {}) {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v));
@@ -521,33 +580,54 @@ export const api = {
   tags() {
     return fetch('/api/tags').then((r) => j<TagsData>(r));
   },
-  createTagCategory(body: { name: string; tone?: TagTone }) {
-    return fetch('/api/tag-categories', {
+  /** 分类 CRUD */
+  createClassification(body: { name: string; tone?: TagTone }) {
+    return fetch('/api/tag-classifications', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }).then((r) => j<{ ok: true; item: TagCategory }>(r));
+    }).then((r) => j<{ ok: true; item: TagClassification }>(r));
   },
-  updateTagCategory(id: number, body: { name?: string; tone?: TagTone; sort?: number }) {
-    return fetch(`/api/tag-categories/${id}`, {
+  updateClassification(id: number, body: { name?: string; tone?: TagTone; sort?: number }) {
+    return fetch(`/api/tag-classifications/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }).then((r) => j<{ ok: true; item: TagCategory }>(r));
+    }).then((r) => j<{ ok: true; item: TagClassification }>(r));
   },
-  deleteTagCategory(id: number) {
-    return fetch(`/api/tag-categories/${id}`, { method: 'DELETE' }).then((r) =>
+  deleteClassification(id: number) {
+    return fetch(`/api/tag-classifications/${id}`, { method: 'DELETE' }).then((r) =>
+      j<{ ok: true; groups: number; tags: number }>(r),
+    );
+  },
+  /** 分组 CRUD */
+  createTagGroup(body: { classificationId: number; name: string; tone?: TagTone }) {
+    return fetch('/api/tag-groups', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ ok: true; item: TagGroup }>(r));
+  },
+  updateTagGroup(id: number, body: { name?: string; tone?: TagTone; sort?: number }) {
+    return fetch(`/api/tag-groups/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ ok: true; item: TagGroup }>(r));
+  },
+  deleteTagGroup(id: number) {
+    return fetch(`/api/tag-groups/${id}`, { method: 'DELETE' }).then((r) =>
       j<{ ok: true; movedTags: number }>(r),
     );
   },
-  createTag(body: { name: string; categoryId?: number | null }) {
+  createTag(body: { classificationId: number; name: string; groupId?: number | null }) {
     return fetch('/api/tags', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }).then((r) => j<{ ok: true; item: Tag }>(r));
   },
-  updateTag(id: number, body: { name?: string; categoryId?: number | null }) {
+  updateTag(id: number, body: { name?: string; groupId?: number | null }) {
     return fetch(`/api/tags/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -557,12 +637,70 @@ export const api = {
   deleteTag(id: number) {
     return fetch(`/api/tags/${id}`, { method: 'DELETE' }).then((r) => j<{ ok: true }>(r));
   },
+  mergeTags(sourceId: number, targetId: number) {
+    return fetch(`/api/tags/${sourceId}/merge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetId }),
+    }).then((r) => j<{ ok: true; item: Tag }>(r));
+  },
+  moveTag(id: number, dir: -1 | 1) {
+    return fetch(`/api/tags/${id}/move`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dir }),
+    }).then((r) => j<{ ok: true }>(r));
+  },
   restoreDefaultTags() {
     return fetch('/api/tags/restore-defaults', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
     }).then((r) => j<RestoreTagsResult>(r));
+  },
+  savedViews(scope?: SavedViewScope) {
+    const p = scope ? `?scope=${scope}` : '';
+    return fetch(`/api/saved-views${p}`).then((r) => j<{ items: SavedView[] }>(r));
+  },
+  createSavedView(body: { scope: SavedViewScope; name: string; config: string; isDefault?: boolean }) {
+    return fetch('/api/saved-views', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ ok: true; item: SavedView }>(r));
+  },
+  updateSavedView(id: number, body: { name?: string; config?: string; isDefault?: boolean }) {
+    return fetch(`/api/saved-views/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ ok: true; item: SavedView }>(r));
+  },
+  deleteSavedView(id: number) {
+    return fetch(`/api/saved-views/${id}`, { method: 'DELETE' }).then((r) => j<{ ok: true }>(r));
+  },
+  scanRules() {
+    return fetch('/api/scan-rules').then((r) => j<{ items: ScanRule[] }>(r));
+  },
+  createScanRule(body: { kind: ScanRuleKind; pattern: string; enabled?: boolean }) {
+    return fetch('/api/scan-rules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ ok: true; item: ScanRule }>(r));
+  },
+  updateScanRule(id: number, body: { pattern?: string; enabled?: boolean }) {
+    return fetch(`/api/scan-rules/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => j<{ ok: true; item: ScanRule }>(r));
+  },
+  deleteScanRule(id: number) {
+    return fetch(`/api/scan-rules/${id}`, { method: 'DELETE' }).then((r) => j<{ ok: true }>(r));
+  },
+  category(id: number) {
+    return fetch(`/api/categories/${id}`).then((r) => j<CategorySummary>(r));
   },
   /** 整体替换作品标签，返回最新标签。 */
   setWorkTags(id: number, tagIds: number[]) {
@@ -693,7 +831,7 @@ export const api = {
       body: JSON.stringify({ path }),
     }).then((r) => j<{ ok: true; path: string }>(r));
   },
-  tag(items: { path: string; level: FolderLevel; label?: string | null }[]) {
+  tag(items: { path: string; level: FolderLevel; label?: string | null; classificationId?: number | null }[]) {
     return fetch('/api/fs/tag', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -704,6 +842,13 @@ export const api = {
     return fetch(`/api/fs/tag?path=${encodeURIComponent(path)}`, { method: 'DELETE' }).then((r) =>
       j<{ ok: boolean; marks: FolderMark[] }>(r),
     );
+  },
+  ignoreFolder(path: string, ignored: boolean) {
+    return fetch('/api/fs/ignore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, ignored }),
+    }).then((r) => j<{ ok: true; marks: FolderMark[] }>(r));
   },
   tasks() {
     return fetch('/api/tasks').then((r) => j<TasksInfo>(r));

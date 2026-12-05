@@ -33,18 +33,6 @@
       </div>
       <div class="ph-actions">
         <UiButton
-          class="detail-btn"
-          :class="{ 'detail-btn--on': detailPaneOpen }"
-          size="sm"
-          variant="ghost"
-          :title="detailPaneOpen ? '收起右侧详情栏' : '显示右侧详情栏'"
-          :aria-label="detailPaneOpen ? '收起右侧详情栏' : '显示右侧详情栏'"
-          :aria-pressed="detailPaneOpen"
-          @click="toggleDetailPane"
-        >
-          <IconSplitPane /><span>详情</span>
-        </UiButton>
-        <UiButton
           class="scan-btn"
           size="sm"
           variant="primary"
@@ -69,9 +57,7 @@
       </div>
     </header>
 
-    <div class="folders-split-shell">
-    <SplitterGroup class="folders-split" direction="horizontal">
-      <SplitterPanel :default-size="62" :min-size="38" class="folders-list-pane">
+    <div class="folders-list-pane">
 
         <template v-if="virtualMode">
           <div class="toolbar" v-if="list?.entries?.length">
@@ -81,10 +67,10 @@
 
         <div class="levels" role="note" aria-label="层级图例">
           <span class="lvchip lv-root" title="你添进来的文件夹，可以有多个"><i class="dot"></i>资料库</span>
-          <span class="lvchip lv-category" title="分组文件夹，如「已发布」"><i class="dot"></i>分类</span>
-          <span class="lvchip lv-song" title="一首歌一个文件夹"><i class="dot"></i>歌曲</span>
+          <span class="lvchip lv-work" title="一部作品一个文件夹"><i class="dot"></i>作品</span>
+          <span class="lvchip lv-container" title="自定义分类的容器"><i class="dot"></i>容器</span>
           <span class="lvchip lv-sub" title="作品内的资产分组"><i class="dot"></i>资产组</span>
-          <span v-if="features.assetLibrary" class="lvchip lv-asset" title="不属于作品的独立资产"><i class="dot"></i>资产库</span>
+          <span class="lvchip lv-unmarked" title="未标记：直属文件归零散资产"><i class="dot"></i>未标记</span>
         </div>
 
         <div class="filter">
@@ -99,17 +85,9 @@
         </span>
       </div>
 
-      <div class="notice" v-if="songHere && !workHere">
+      <div class="notice" v-if="currentMark?.level === 'work' && !list?.workId">
         <IconWarn />
         <span>这个作品刚刚标记，索引还没生成——稍等片刻刷新，或点一次「扫描…」。</span>
-      </div>
-
-      <div class="notice" v-if="catHere && catCandidates.length">
-        <IconWarn />
-        <span>
-          这个分类下有 <b>{{ catCandidates.length }}</b> 个目录含音频，但还没标成「歌曲」——它们在作品库里看不到。
-        </span>
-        <UiButton size="xs" :disabled="scanning" @click="markAllSongs">全部标为歌曲</UiButton>
       </div>
 
       <ScrollArea v-if="visible.length" ref="listSa" class="list-sa">
@@ -118,7 +96,7 @@
             v-for="e in virtualEntries"
             :key="e.path"
             class="row"
-            :class="{ sel: selected.has(e.path), dir: e.isDir, active: detailFile?.file.path === e.path }"
+            :class="{ sel: selected.has(e.path), dir: e.isDir, active: activePath === e.path }"
             @click="onRowClick(e)"
           >
             <UiCheckbox
@@ -141,30 +119,7 @@
               <span class="lvl" :class="'lv-' + (e.level || 'unmarked')">
                 <i class="dot"></i>{{ levelShort(e.level) }}
               </span>
-
-              <span
-                class="cat-st"
-                v-if="e.level === 'category' && catStats[e.path]"
-                :class="{ warn: catStats[e.path].works === 0 && catStats[e.path].songCandidates > 0 }"
-                :title="
-                  catStats[e.path].songCandidates
-                    ? '这个分类下有 ' + catStats[e.path].songCandidates + ' 个目录还没标成「歌曲」'
-                    : '这个分类下已经都标好了'
-                "
-              >
-                {{ catStats[e.path].works }} 首<template v-if="catStats[e.path].songCandidates">
-                  · {{ catStats[e.path].songCandidates }} 疑似</template
-                >
-              </span>
-
-              <span
-                class="sug"
-                v-if="!locked && e.level === 'unmarked' && suggestionMap[e.path]"
-                :title="suggestionMap[e.path].reason"
-                @click.stop="markPath(e.path, 'song')"
-              >
-                疑似歌曲
-              </span>
+              <span v-if="e.ignored" class="ignored-badge">已忽略</span>
             </template>
 
             <span class="row-menu" @click.stop>
@@ -241,6 +196,12 @@
           </div>
         </div>
 
+        <div class="notice" v-if="info?.invalid?.length">
+          <IconWarn />
+          <span>有 <b>{{ info.invalid.length }}</b> 个标记指向已不存在的目录，它们不会参与扫描。</span>
+          <UiButton size="xs" :disabled="scanning" @click="cleanupInvalid">清理失效标记</UiButton>
+        </div>
+
         <div class="notice lock-notice" v-if="locked && !workHere">
           <IconLock />
           <span>
@@ -248,59 +209,19 @@
           </span>
         </div>
 
-      </div>
-    </ScrollArea>
-      </SplitterPanel>
-
-      <SplitterResizeHandle class="folders-split-handle" aria-label="调整左右栏宽度" />
-
-      <SplitterPanel
-        ref="detailPanel"
-        :min-size="24"
-        collapsible
-        :collapsed-size="0"
-        class="folders-detail-pane"
-        @collapse="detailPaneOpen = false"
-        @expand="detailPaneOpen = true"
-      >
-        <ScrollArea v-if="detailWork" class="detail-sa">
-          <div class="detail-body">
-            <WorkDetailView :key="detailWork.workId" :work-id="detailWork.workId" embedded />
-
-            <div class="nested-works" v-if="nestedWorks.length">
-              <div class="nw-head">内部还有 {{ nestedWorks.length }} 个作品</div>
-              <div class="nw-row" v-for="m in nestedWorks" :key="m.path" @click="go(m.path)">
-                <IconFolder class="nw-ico" />
-                <span class="nw-name">{{ shortPath(m.path) }}</span>
-                <span class="nw-path">{{ underLabel(m.path) }}</span>
-              </div>
-            </div>
-          </div>
-        </ScrollArea>
-
-        <FileDetail
-          v-else-if="detailFile"
-          class="detail-file"
-          :file="detailFile.file"
-          :parent-path="parentPath(detailFile.file.path)"
-          @reveal="revealFolderPath(parentPath(detailFile.file.path))"
-          @copy="copyPath(detailFile.file.path)"
-        />
-
-        <div v-else-if="assetHere" class="asset-root-panel">
-          <IconStack class="asset-root-ico" />
-          <b>资产库目录</b>
-          <span>这里的文件会作为独立资产索引，不会生成作品。</span>
-          <router-link to="/assets" class="link">打开资产库</router-link>
+        <div class="notice" v-if="containerHere">
+          <IconStack />
+          <span>容器目录：这里的文件会作为该分类的资产索引，不会生成作品。</span>
+          <router-link
+            v-if="currentMark?.classificationId"
+            :to="`/category/${currentMark.classificationId}`"
+            class="link"
+          >打开分类页</router-link>
+          <router-link v-else to="/assets" class="link">打开全部资产</router-link>
         </div>
 
-        <UiEmpty v-else class="detail-empty">
-          <template #icon><IconMusicNotes class="ui-empty-ico" /></template>
-          <b>作品详情页</b>
-          <span>点击左侧作品目录查看作品详情，点击文件查看文件信息。</span>
-        </UiEmpty>
-      </SplitterPanel>
-    </SplitterGroup>
+      </div>
+    </ScrollArea>
     </div>
 
     <div v-if="editing && !atLocal && !locked" class="batch-bar" role="toolbar" aria-label="批量编辑">
@@ -311,7 +232,7 @@
         @update:model-value="toggleAll"
       />
       <span class="batch-dim">已选 <b>{{ selCount }}</b> / {{ visibleDirs.length }}</span>
-      <UiButton size="sm" variant="primary" :disabled="!selCount || scanning" @click="batchSet('song')">标为歌曲</UiButton>
+      <UiButton size="sm" variant="primary" :disabled="!selCount || scanning" @click="batchSet('work')">标为作品</UiButton>
       <UiButton size="sm" :disabled="!selCount || scanning" @click="batchSet('sub')">标为资产组</UiButton>
       <UiButton size="sm" :disabled="!selCount || scanning" @click="batchSet('unmarked')">取消标记</UiButton>
       <UiButton size="sm" variant="ghost" :disabled="!selCount" @click="clearSel">清空选择</UiButton>
@@ -331,7 +252,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, reactive, ref, watch, watchEffect } from 'vue';
 import { useEventListener, useVirtualList } from '@vueuse/core';
-import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui';
 import IconFolder from '~icons/ph/folder';
 import IconFile from '~icons/ph/file';
 import IconUp from '~icons/ph/arrow-up-left';
@@ -343,12 +263,9 @@ import IconCheck from '~icons/ph/check';
 import IconPencilSimple from '~icons/ph/pencil-simple';
 import { useKeepScroll } from '../../composables/useKeepScroll';
 import IconPick from '~icons/ph/folder-open';
-import IconMusicNotes from '~icons/ph/music-notes';
 import IconStack from '~icons/ph/stack';
-import IconCopy from '~icons/ph/copy';
 import IconTrash from '~icons/ph/trash';
 import IconDotsThreeVertical from '~icons/ph/dots-three-vertical';
-import IconSplitPane from '~icons/ph/square-split-horizontal';
 import PathPicker from '../../components/PathPicker.vue';
 import ScanDialog from './ScanDialog.vue';
 import ScanToast from '../../components/ScanToast.vue';
@@ -368,11 +285,12 @@ import {
   type FsEntry,
   type FsList,
   type HierarchyInfo,
-  type HierarchySuggestion,
   type ScanResult,
+  type TagClassification,
 } from '../../api';
 import { pushToast } from '../../stores/toast';
-import { features } from '../../features';
+import { openInspector, closeInspector } from '../../stores/inspector';
+import { copyPath, fileMenuItems, folderMenuItems, parentDir, revealFolder } from '../../control';
 import { fmtSize } from '../../utils';
 import { useBlockingStore } from '../../stores/blocking';
 import { trackScanProgress } from '../../composables/scanProgress';
@@ -400,10 +318,9 @@ const pickerStart = computed(() => (pickMode.value === 'root' ? '' : current.val
 
 const LEVEL_LABEL: Record<string, string> = {
   root: '资料库',
-  category: '分类',
-  song: '歌曲',
+  work: '作品',
+  container: '容器',
   sub: '资产组',
-  asset: '资产库',
   unmarked: '未标记',
 };
 
@@ -490,18 +407,7 @@ const allSelected = computed(() => {
   return dirs.every((e) => selected.has(e.path));
 });
 
-const suggestionMap = computed<Record<string, HierarchySuggestion>>(() => {
-  const map: Record<string, HierarchySuggestion> = {};
-  for (const s of info.value?.suggestions ?? []) if (s.kind === 'song') map[s.path] = s;
-  return map;
-});
-
-/** 分类目录 → 已有作品数 / 还差多少疑似歌曲（服务端算好，请求时现算） */
-const catStats = computed<Record<string, { works: number; songCandidates: number }>>(() => {
-  const map: Record<string, { works: number; songCandidates: number }> = {};
-  for (const c of info.value?.categories ?? []) map[c.path] = { works: c.works, songCandidates: c.songCandidates };
-  return map;
-});
+const customClasses = ref<TagClassification[]>([]);
 
 /** 标在资料库之外的标记 */
 const orphans = computed(() => info.value?.orphans ?? []);
@@ -519,73 +425,58 @@ const ownerLock = computed(() => {
   if (!current.value) return null;
   return (
     (info.value?.marks ?? []).find(
-      (m) => (m.level === 'song' || m.level === 'asset') && isUnder(current.value, m.path),
+      (m) => (m.level === 'work' || m.level === 'container') && isUnder(current.value, m.path),
     ) ?? null
   );
 });
-const ownerLabel = computed(() => (ownerLock.value?.level === 'asset' ? '资产库' : '作品'));
+const ownerLabel = computed(() => (ownerLock.value?.level === 'container' ? '容器' : '作品'));
 const locked = computed(() => ownerLock.value !== null);
 
-/** 当前目录本身就是一个分类目录 */
-const catHere = computed(() => currentMark.value?.level === 'category');
+/** 当前目录本身就是一部作品 */
+const workHere = computed(() => (currentMark.value?.level === 'work' ? (list.value?.workId ?? null) : null));
 
-/** 当前目录本身就是一部作品（「歌曲」标记） */
-const songHere = computed(() => currentMark.value?.level === 'song');
+/** 当前目录本身就是一个自定义容器 */
+const containerHere = computed(() => currentMark.value?.level === 'container');
 
-/** 当前目录本身就是一个资产库 */
-const assetHere = computed(() => currentMark.value?.level === 'asset');
-
-/** 作品 id：目录是 song 且索引已生成时，用它渲染作品详情模板 */
-const workHere = computed(() => (songHere.value ? (list.value?.workId ?? null) : null));
-
-/** 目录列表统一用虚拟滚动；右栏作品详情独立滚动 */
+/** 目录列表统一用虚拟滚动 */
 const virtualMode = computed(() => !!list.value && !atLocal.value);
 
-type DetailSelection =
-  | { kind: 'work'; workId: number; path: string }
-  | { kind: 'file'; file: FsEntry; path: string }
-  | null;
+/** 选中了哪个文件：只用来给列表行做高亮，详情本身放在右侧辅助侧边栏 */
+const activePath = ref<string | null>(null);
 
-/** 右栏只响应明确的目录/文件点击，不随左栏扫描、标记、筛选变化 */
-const detail = ref<DetailSelection>(null);
-const detailWork = computed(() => (detail.value?.kind === 'work' ? detail.value : null));
-const detailFile = computed(() => (detail.value?.kind === 'file' ? detail.value : null));
-/** 右栏可以手动收起；之后点文件或进入作品目录会自动展开 */
-const detailPaneOpen = ref(true);
-const detailPanel = ref<InstanceType<typeof SplitterPanel> | null>(null);
-
-/** Reka 的 SplitterPanel 自带 collapse / expand，左栏宽度由分割条自动重算 */
-function toggleDetailPane() {
-  if (detailPaneOpen.value) detailPanel.value?.collapse();
-  else detailPanel.value?.expand();
-}
-function expandDetailPane() {
-  detailPanel.value?.expand();
+/** 点开作品目录：把作品详情送到右侧辅助侧边栏 */
+function openWorkInspector(workId: number) {
+  activePath.value = null;
+  openInspector({
+    title: '作品详情',
+    component: WorkDetailView,
+    props: { workId, embedded: true },
+  });
 }
 
-/** 当前作品目录内部嵌套的其他作品（song 套 song 的受支持用法） */
-const nestedWorks = computed(() => {
-  const base = detailWork.value;
-  if (!base) return [];
-  return (info.value?.marks ?? []).filter(
-    (m) => m.level === 'song' && isUnder(m.path, base.path) && norm(m.path) !== norm(base.path)
-  );
-});
-
-/** 相对右栏作品目录的路径片段，用于「内部作品」的排序/展示 */
-function underLabel(p: string): string {
-  const base = (detailWork.value?.path || '').replace(/[\\/]+$/, '');
-  const rel = base && p.startsWith(base) ? p.slice(base.length) : p;
-  return rel.replace(/^[\\/]+/, '');
+/** 点开文件：文件信息也送到右侧辅助侧边栏 */
+function openFileInspector(entry: FsEntry) {
+  activePath.value = entry.path;
+  openInspector({
+    title: '文件信息',
+    component: FileDetail,
+    props: {
+      file: entry,
+      parentPath: parentDir(entry.path),
+      onReveal: () => revealFolder(parentDir(entry.path)),
+      onCopy: () => copyPath(entry.path),
+    },
+  });
 }
-
-/** 当前分类下「含音频但没标歌曲」的目录 */
-const catCandidates = computed(() =>
-  catHere.value ? (info.value?.suggestions ?? []).filter((s) => s.kind === 'song' && isUnder(s.path, current.value)) : []
-);
 
 async function loadInfo() {
   info.value = await api.hierarchy();
+  try {
+    const t = await api.tags();
+    customClasses.value = t.classifications.filter((c) => c.kind === 'custom');
+  } catch {
+    /* 标签字典失败不影响文件夹浏览 */
+  }
 }
 
 async function loadList(path: string) {
@@ -599,23 +490,20 @@ async function go(path: string, workIdHint: number | null = null) {
   editing.value = false;
   clearSel();
   filter.value = '';
+  activePath.value = null;
   if (!path) {
     current.value = '';
     list.value = null;
-    detail.value = null;
+    closeInspector();
     return;
   }
   await loadList(path);
   const workId = list.value?.workId ?? workIdHint;
-  if (workId != null && workId > 0) {
-    detail.value = { kind: 'work', workId, path: current.value };
-    expandDetailPane();
-  } else {
-    detail.value = null;
-  }
+  if (workId != null && workId > 0) openWorkInspector(workId);
+  else closeInspector();
 }
 
-/** 目录进入；文件只切换右栏详情，不导航 */
+/** 目录进入；文件只换右侧辅助侧边栏的详情，不导航 */
 function onRowClick(entry: FsEntry) {
   if (editing.value && entry.isDir && !locked.value) {
     toggleSel(entry.path, !selected.has(entry.path));
@@ -625,8 +513,7 @@ function onRowClick(entry: FsEntry) {
     go(entry.path, entry.workId).catch((e) => pushToast(errText(e), 'error'));
     return;
   }
-  detail.value = { kind: 'file', file: entry, path: current.value };
-  expandDetailPane();
+  openFileInspector(entry);
 }
 
 function openPicker(mode: 'root' | 'browse') {
@@ -652,7 +539,8 @@ async function removeRoot(path: string) {
     if (isUnder(current.value, path)) {
       current.value = '';
       list.value = null;
-      detail.value = null;
+      activePath.value = null;
+      closeInspector();
     }
     await afterChange();
   } catch (e) {
@@ -660,68 +548,39 @@ async function removeRoot(path: string) {
   }
 }
 
-/** 文件所在目录；Windows 根盘符保留反斜杠 */
-function parentPath(p: string): string {
-  const trimmed = p.replace(/[\\/]+$/, '');
-  const i = Math.max(trimmed.lastIndexOf('\\'), trimmed.lastIndexOf('/'));
-  if (i <= 0) return trimmed;
-  const parent = trimmed.slice(0, i);
-  return /^[a-zA-Z]:$/.test(parent) ? parent + '\\' : parent;
-}
-
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
-}
-
-async function revealFolderPath(path: string) {
-  try {
-    await api.revealFolder(path);
-    pushToast('已在资源管理器中打开文件夹', 'success');
-  } catch (e) {
-    pushToast(errText(e), 'error');
-  }
-}
-
-/** 文件交给系统时打开所在目录；目录则直接打开自身 */
-async function revealEntry(entry: FsEntry) {
-  await revealFolderPath(entry.isDir ? entry.path : parentPath(entry.path));
-}
-
-async function copyPath(path: string) {
-  try {
-    await navigator.clipboard.writeText(path);
-    pushToast('路径已复制', 'success');
-  } catch {
-    // 非安全上下文 / 浏览器拒绝时退回可手动复制的输入框
-    window.prompt('复制路径', path);
-  }
 }
 
 /** 主列表每一行的操作；没有后端能力的项保留为禁用占位 */
 function entryMenu(entry: FsEntry): DropdownMenuItem[] {
   const items: DropdownMenuItem[] = [
-    {
-      label: '打开本地文件夹',
-      icon: IconPick,
-      description: entry.isDir ? undefined : '文件所在目录',
-      onSelect: () => revealEntry(entry),
-    },
-    { label: '复制路径', icon: IconCopy, onSelect: () => copyPath(entry.path) },
+    ...fileMenuItems({ path: entry.path, isDir: entry.isDir }),
   ];
 
   if (entry.isDir) {
     items.push({ type: 'separator' });
     if (!locked.value && entry.level === 'unmarked') {
       items.push(
-        { label: '标为分类', onSelect: () => markPath(entry.path, 'category') },
-        { label: '标为歌曲', onSelect: () => markPath(entry.path, 'song') },
+        { label: '标为作品', onSelect: () => markPath(entry.path, 'work') },
         { label: '标为资产组', onSelect: () => markPath(entry.path, 'sub') },
       );
-      if (features.assetLibrary) {
-        items.push({ label: '标为资产库', onSelect: () => markPath(entry.path, 'asset') });
+      if (customClasses.value.length) {
+        for (const c of customClasses.value) {
+          items.push({ label: `标为容器 · ${c.name}`, onSelect: () => markPath(entry.path, 'container', c.id) });
+        }
+      } else {
+        items.push({ label: '标为容器（先到设置创建自定义分类）', disabled: true });
       }
     } else if (entry.level && entry.level !== 'unmarked') {
       items.push({ label: '取消标记', onSelect: () => unmark(entry.path) });
+    }
+    if (entry.level !== 'work' && entry.level !== 'container' && entry.level !== 'root') {
+      items.push({
+        label: entry.ignored ? '恢复索引' : '忽略此目录',
+        description: entry.ignored ? '重新进入扫描' : '不索引其子树',
+        onSelect: () => setIgnored(entry.path, !entry.ignored),
+      });
     }
   }
 
@@ -738,8 +597,7 @@ function entryMenu(entry: FsEntry): DropdownMenuItem[] {
 /** 「本地」资料库根目录的操作 */
 function rootMenu(path: string): DropdownMenuItem[] {
   return [
-    { label: '打开本地文件夹', icon: IconPick, onSelect: () => revealFolderPath(path) },
-    { label: '复制路径', icon: IconCopy, onSelect: () => copyPath(path) },
+    ...folderMenuItems(path),
     { type: 'separator' },
     {
       label: '移出资料库',
@@ -758,8 +616,7 @@ function rootMenu(path: string): DropdownMenuItem[] {
 /** 资料库之外的标记行 */
 function orphanMenu(o: { path: string }): DropdownMenuItem[] {
   return [
-    { label: '打开本地文件夹', icon: IconPick, onSelect: () => revealFolderPath(o.path) },
-    { label: '复制路径', icon: IconCopy, onSelect: () => copyPath(o.path) },
+    ...folderMenuItems(o.path),
     { type: 'separator' },
     {
       label: '设为资料库',
@@ -818,9 +675,9 @@ async function afterChange() {
   });
 }
 
-async function markPath(path: string, level: FolderLevel) {
+async function markPath(path: string, level: FolderLevel, classificationId?: number) {
   if (locked.value) return;
-  await api.tag([{ path, level }]);
+  await api.tag([{ path, level, classificationId }]);
   await afterChange();
 }
 
@@ -842,25 +699,23 @@ async function unmark(path: string) {
   await afterChange();
 }
 
+async function setIgnored(path: string, ignored: boolean) {
+  await api.ignoreFolder(path, ignored);
+  await afterChange();
+}
+
+async function cleanupInvalid() {
+  const paths = (info.value?.invalid ?? []).map((m) => m.path);
+  if (!paths.length) return;
+  for (const path of paths) await api.untag(path);
+  await afterChange();
+}
+
 async function batchSet(level: FolderLevel) {
   if (!selected.size || locked.value) return;
   const items = [...selected].map((path) => ({ path, level }));
   await api.tag(items);
   clearSel();
-  await afterChange();
-}
-
-/** 把当前分类下所有「含音频却没标歌曲」的目录一次标成歌曲（先列清单确认） */
-async function markAllSongs() {
-  const paths = catCandidates.value.map((s) => s.path);
-  if (!paths.length) return;
-  const preview = paths.slice(0, 8).map((p) => '  ' + shortPath(p));
-  if (paths.length > 8) preview.push(`  …等 ${paths.length} 个`);
-  const ok = window.confirm(
-    `把这些目录标成「歌曲」？每个目录会变成一部作品。\n\n${preview.join('\n')}\n\n标完会自动重扫一次。`
-  );
-  if (!ok) return;
-  await api.tag(paths.map((path) => ({ path, level: 'song' as FolderLevel })));
   await afterChange();
 }
 
@@ -913,51 +768,17 @@ useKeepScroll(() => listView.value);
   gap: 0;
   overflow: hidden;
 }
-.folders-split-shell {
-  flex: 1 1 0;
-  min-height: 0;
-  padding: 0;
-}
+/* 单栏：列表吃满整个内容区，详情交给右侧辅助侧边栏 */
 .folders-list-pane {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
   padding: 12px var(--pad-x) var(--pad-b);
 }
 .folder-head {
   gap: 10px;
-}
-.folders-split {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-}
-.folders-split-handle {
-  position: relative;
-  flex: none;
-  width: 9px;
-  cursor: col-resize;
-  outline: none;
-}
-.folders-split-handle::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 4px;
-  width: 1px;
-  background: transparent;
-  transition: background 0.15s ease;
-}
-.folders-split-handle:hover::before,
-.folders-split-handle:focus-visible::before {
-  background: var(--accent);
-}
-.folders-list-pane,
-.folders-detail-pane {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  min-width: 0;
 }
 .folders-list-pane > .toolbar {
   flex: none;
@@ -966,21 +787,6 @@ useKeepScroll(() => listView.value);
 .folders-list-pane > .notice {
   flex: none;
   margin: 0 0 10px;
-}
-.folders-detail-pane {
-  padding: var(--pad-t) var(--pad-x) var(--pad-b) var(--sp-3);
-}
-/* 路径栏上的详情栏开关；收起后靠它或拖分割条回来 */
-.detail-btn {
-  flex: none;
-}
-.detail-btn--on {
-  color: var(--accent);
-}
-/* 收起后的面板还会保留 padding，清掉才能真的把宽度让给左栏；内容隐藏，避免 Tab 进不可见控件 */
-.folders-detail-pane[data-state='collapsed'] {
-  padding: 0;
-  visibility: hidden;
 }
 .folder-sa {
   flex: 1 1 0;
@@ -998,54 +804,6 @@ useKeepScroll(() => listView.value);
   border: 0;
   border-radius: 12px;
   background: var(--surface);
-}
-.detail-sa {
-  flex: 1 1 0;
-  min-height: 0;
-  border: 0;
-  border-radius: 12px;
-  background: var(--surface);
-}
-.detail-sa :deep(.sarea-view) {
-  padding: 0;
-}
-.detail-file {
-  flex: 1 1 0;
-  min-height: 0;
-  border: 0;
-  border-radius: 12px;
-  background: var(--surface);
-}
-.detail-body {
-  padding: var(--sp-4) var(--sp-4) var(--pad-b);
-}
-.detail-empty {
-  flex: 1;
-  margin: 0;
-}
-.asset-root-panel {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 32px 20px;
-  color: var(--text-3);
-  font-size: var(--fs-sm);
-  text-align: center;
-}
-.asset-root-ico {
-  margin-bottom: 2px;
-  font-size: 34px;
-}
-.asset-root-panel b {
-  color: var(--text);
-  font-size: var(--fs-sm);
-}
-.asset-root-panel span {
-  max-width: 32em;
-  line-height: 1.5;
 }
 .list-sa :deep(.sarea-view) {
   padding: 0;
@@ -1282,17 +1040,22 @@ useKeepScroll(() => listView.value);
 .lv-root .dot {
   background: var(--accent);
 }
-.lv-category .dot {
-  background: #3b82f6;
-}
-.lv-song .dot {
+.lv-work .dot {
   background: #10b981;
+}
+.ignored-badge {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 11px;
+}
+.lv-container .dot {
+  background: #f59e0b;
 }
 .lv-sub .dot {
   background: #8b5cf6;
-}
-.lv-asset .dot {
-  background: #f59e0b;
 }
 .sug {
   flex: none;

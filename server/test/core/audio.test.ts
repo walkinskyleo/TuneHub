@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Store } from '../../src/core/db.js';
+import { Store } from '../../src/db/index.js';
 import { makeTempRoot, rmTemp } from '../helpers/fixture.js';
 
 test('音频库：只列音频、搜索过滤、标签交集与统计', async () => {
@@ -50,7 +50,8 @@ test('音频库：只列音频、搜索过滤、标签交集与统计', async ()
     insertAsset(alphaId, 'Alpha.txt', 'lyric', null, 10, 300);
     insertAsset(betaId, 'Beta.wav', 'audio', 30, 3000, 300);
 
-    const tag = store.createTag('音频标签', null)!;
+    const workCls = store.tagsData().classifications.find((c) => c.kind === 'work')!;
+    const tag = store.createTag(workCls.id, '音频标签', null)!;
     store.setWorkTags(alphaId, [tag.id]);
 
     const all = store.listAudio();

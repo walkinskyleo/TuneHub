@@ -14,15 +14,22 @@ const emit = defineEmits<{ updated: [tags: TagRef[]] }>();
 const loading = ref(false);
 const saving = ref(false);
 const error = ref('');
-const data = ref<TagsData>({ categories: [], tags: [] });
+const data = ref<TagsData>({ classifications: [], groups: [], tags: [] });
 /** 已选标签按打标顺序保存，不用 Set，避免顺序丢失。 */
 const selected = ref<number[]>([]);
 const newName = ref('');
-const newCategory = ref('0');
+const newGroup = ref('0');
 
-const categoryOptions = computed(() => [
+/** 作品页默认落在内置「作品」分类；没有就退回第一个分类。 */
+const workClassificationId = computed(
+  () => data.value.classifications.find((c) => c.kind === 'work')?.id ?? data.value.classifications[0]?.id ?? null,
+);
+
+const groupOptions = computed(() => [
   { value: '0', label: '未分组' },
-  ...data.value.categories.map((c) => ({ value: String(c.id), label: c.name })),
+  ...data.value.groups
+    .filter((g) => g.classificationId === workClassificationId.value)
+    .map((g) => ({ value: String(g.id), label: g.name })),
 ]);
 
 const tagMap = computed(() => {
@@ -60,8 +67,8 @@ async function loadTags() {
   error.value = '';
   try {
     data.value = await api.tags();
-    if (newCategory.value !== '0' && !data.value.categories.some((c) => String(c.id) === newCategory.value)) {
-      newCategory.value = '0';
+    if (newGroup.value !== '0' && !data.value.groups.some((g) => String(g.id) === newGroup.value)) {
+      newGroup.value = '0';
     }
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
@@ -98,11 +105,15 @@ async function createTag() {
   saving.value = true;
   error.value = '';
   try {
-    const categoryId = newCategory.value === '0' ? null : Number(newCategory.value);
-    await api.createTag({ name, categoryId });
+    const classificationId = workClassificationId.value;
+    if (!classificationId) throw new Error('还没有可用的标签分类');
+    const groupId = newGroup.value === '0' ? null : Number(newGroup.value);
+    await api.createTag({ classificationId, name, groupId });
     newName.value = '';
     await loadTags();
-    const created = data.value.tags.find((t) => t.name === name && t.categoryId === categoryId);
+    const created = data.value.tags.find(
+      (t) => t.name === name && t.classificationId === classificationId && t.groupId === groupId,
+    );
     if (created) selected.value = [...selected.value, created.id];
     const res = await api.setWorkTags(props.workId, selected.value);
     syncSelected(res.tags);
@@ -141,7 +152,8 @@ onMounted(() => {
 
       <UiTagMenu
         v-model="pickedTags"
-        :categories="data.categories"
+        :groups="data.groups"
+        :classifications="data.classifications"
         :tags="data.tags"
         label="添加"
         open-label="收起"
@@ -157,7 +169,7 @@ onMounted(() => {
         <template #footer>
           <form class="tag-create" @submit.prevent="createTag">
             <UiInput v-model="newName" size="sm" placeholder="新建标签名" />
-            <UiSelect v-model="newCategory" :options="categoryOptions" size="sm" aria-label="新标签分组" />
+            <UiSelect v-model="newGroup" :options="groupOptions" size="sm" aria-label="新标签分组" />
             <button class="ui-btn ui-btn--ghost" type="submit" :disabled="saving || !newName.trim()">
               <IconPlus />新建
             </button>
