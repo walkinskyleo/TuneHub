@@ -147,7 +147,7 @@ function start() {
   padding: 22px 24px 18px;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--elev-3);
   color: var(--text);
 }
@@ -300,7 +300,7 @@ function start() {
 }
 .sd-hint {
   margin-right: auto;
-  color: #d97706;
+  color: var(--warn);
   font-size: var(--fs-xs);
 }
 @media (max-width: 640px) {

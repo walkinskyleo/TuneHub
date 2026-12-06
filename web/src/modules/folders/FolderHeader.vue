@@ -2,6 +2,7 @@
 import IconUp from '~icons/ph/arrow-up-left';
 import IconHome from '~icons/ph/house';
 import IconScan from '~icons/ph/arrows-clockwise';
+import IconBroom from '~icons/ph/broom';
 import IconCheck from '~icons/ph/check';
 import IconPencilSimple from '~icons/ph/pencil-simple';
 import UiButton from '../../components/ui/UiButton.vue';
@@ -18,12 +19,15 @@ defineProps<{
   scanning: boolean;
   editing: boolean;
   editDisabled: boolean;
+  /** 底部整理面板是不是开着（按钮高亮用） */
+  organizing?: boolean;
 }>();
 
 const emit = defineEmits<{
   up: [];
   navigate: [path: string];
   scan: [];
+  organize: [];
   edit: [];
 }>();
 </script>
@@ -44,6 +48,15 @@ const emit = defineEmits<{
       </nav>
     </div>
     <div class="ph-actions">
+      <UiButton
+        class="organize-btn"
+        size="sm"
+        title="体检并修复目录问题"
+        :aria-pressed="organizing"
+        @click="emit('organize')"
+      >
+        <IconBroom /><span>整理</span>
+      </UiButton>
       <UiButton
         class="scan-btn"
         size="sm"
@@ -89,6 +102,9 @@ const emit = defineEmits<{
 .scan-btn {
   flex: none;
 }
+.organize-btn {
+  flex: none;
+}
 /* 无背景框：路径本身是导航，不再画一个盒子把它和内容隔开 */
 .pathbar {
   flex: 1;
@@ -111,7 +127,7 @@ const emit = defineEmits<{
 }
 .cr {
   padding: 2px 5px;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;

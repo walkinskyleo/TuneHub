@@ -102,7 +102,7 @@ async function focusVideo() {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--elev-3);
 }
 
@@ -165,8 +165,8 @@ async function focusVideo() {
   justify-content: center;
   gap: 6px;
   padding: 24px;
-  background: rgba(10, 12, 16, 0.86);
-  color: #fff;
+  background: color-mix(in srgb, var(--scrim) 86%, transparent);
+  color: var(--scrim-ink);
   text-align: center;
 }
 
@@ -186,7 +186,7 @@ async function focusVideo() {
 .vp-error-d {
   margin: 0;
   max-width: 420px;
-  color: rgba(255, 255, 255, 0.72);
+  color: color-mix(in srgb, var(--scrim-ink) 72%, transparent);
   font-size: var(--fs-xs);
   line-height: 1.6;
 }

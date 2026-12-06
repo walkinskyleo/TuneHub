@@ -1,0 +1,82 @@
+/* ==========================================================================
+   皮肤：浮岛（参考图 3）
+   画布压暗、面板无描边，靠大圆角与重阴影浮起来；标题更粗、控件更高。
+   ========================================================================== */
+[data-skin='island'] {
+  --r-xs: 8px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 24px;
+  --r-control: 14px;
+  --nav-item-h: 40px;
+  --h-xs: 26px;
+  --h-sm: 32px;
+  --h-md: 38px;
+  --h-lg: 44px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-title: 28px;
+  --fw-title: 700;
+  /* 没有描边：层次全靠画布 / 面板 / 阴影拉开 */
+  --border-w: 0px;
+  /* 面板之间的缝拉宽，缝隙底色与页面同色 → 面板浮在画布上 */
+  --layout-gap: 10px;
+  --canvas: var(--bg);
+}
+
+[data-skin='island'][data-theme='light'] {
+  --bg: #e8e6e3;
+  --surface: #ffffff;
+  --surface-2: #f6f4f2;
+  --surface-3: #eeebe7;
+  --border: #ece8e3;
+  --text: #1b1917;
+  --text-2: #6f6862;
+  --text-3: #a39b93;
+  --track: #e2ded9;
+  --shadow-sm: 0 2px 8px rgba(24, 20, 14, 0.08);
+  --shadow-md: 0 16px 40px rgba(24, 20, 14, 0.12);
+  --elev-1: var(--shadow-sm);
+  --elev-2: var(--shadow-md);
+  --elev-3: 0 28px 80px rgba(24, 20, 14, 0.22);
+  --tooltip-bg: #24211d;
+  --tooltip-text: #fff;
+  --danger: #d92d20;
+  --danger-weak: #fee4e2;
+  --warn: #b54708;
+  --warn-weak: #fef0c7;
+  --success: #067647;
+  --success-weak: #d1fadf;
+  --info: #2563eb;
+  --info-weak: #dbe8fe;
+}
+
+[data-skin='island'][data-theme='dark'] {
+  --bg: #0d0f12;
+  --surface: #191c21;
+  --surface-2: #21252b;
+  --surface-3: #2a2f36;
+  --border: #2c3138;
+  --text: #eceef1;
+  --text-2: #a6acb5;
+  --text-3: #737a85;
+  --track: #333941;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --elev-1: var(--shadow-sm);
+  --elev-2: var(--shadow-md);
+  --elev-3: 0 28px 80px rgba(0, 0, 0, 0.7);
+  --tooltip-bg: #eceef1;
+  --tooltip-text: #0d0f12;
+  --danger: #f97066;
+  --danger-weak: #3b1a17;
+  --warn: #fdb022;
+  --warn-weak: #3a2a08;
+  --success: #47cd89;
+  --success-weak: #11302a;
+  --info: #6aa5ff;
+  --info-weak: #14243d;
+}

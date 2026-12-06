@@ -238,9 +238,9 @@ onMounted(() => {
   width: min(560px, 92vw);
   height: min(640px, 82vh);
   padding: 20px;
-  background: var(--surface);
+  background: var(--surface-overlay);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--r-lg);
   box-shadow: var(--elev-3);
   overflow: hidden;
 }

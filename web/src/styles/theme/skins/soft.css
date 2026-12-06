@@ -1,0 +1,78 @@
+/* ==========================================================================
+   皮肤：柔白卡片（参考图 1）
+   暖白 canvas 上浮着白色卡片；圆角更大、控件更高、阴影更柔。
+   ========================================================================== */
+[data-skin='soft'] {
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
+  --r-xl: 24px;
+  --r-control: 12px;
+  --nav-item-h: 38px;
+  --h-xs: 24px;
+  --h-sm: 30px;
+  --h-md: 36px;
+  --h-lg: 42px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-title: 26px;
+  --fw-title: 700;
+  --border-w: 1px;
+}
+
+[data-skin='soft'][data-theme='light'] {
+  --bg: #f4f1ec;
+  --surface: #ffffff;
+  --surface-2: #f8f5f1;
+  --surface-3: #efe9e2;
+  --border: #ece5dd;
+  --text: #221e19;
+  --text-2: #7c746a;
+  --text-3: #aaa096;
+  --track: #e8e0d7;
+  --shadow-sm: 0 2px 6px rgba(60, 48, 34, 0.05);
+  --shadow-md: 0 12px 32px rgba(60, 48, 34, 0.09);
+  --elev-1: var(--shadow-sm);
+  --elev-2: var(--shadow-md);
+  --elev-3: 0 24px 64px rgba(60, 48, 34, 0.18);
+  --tooltip-bg: #2a2620;
+  --tooltip-text: #fff;
+  --danger: #d92d20;
+  --danger-weak: #fee4e2;
+  --warn: #b54708;
+  --warn-weak: #fef0c7;
+  --success: #067647;
+  --success-weak: #d1fadf;
+  --info: #2563eb;
+  --info-weak: #dbe8fe;
+}
+
+[data-skin='soft'][data-theme='dark'] {
+  --bg: #171310;
+  --surface: #201b16;
+  --surface-2: #29231d;
+  --surface-3: #332b23;
+  --border: #3a322a;
+  --text: #f1ebe3;
+  --text-2: #b6ab9e;
+  --text-3: #857b6f;
+  --track: #3c342b;
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --elev-1: var(--shadow-sm);
+  --elev-2: var(--shadow-md);
+  --elev-3: 0 24px 64px rgba(0, 0, 0, 0.6);
+  --tooltip-bg: #f1ebe3;
+  --tooltip-text: #171310;
+  --danger: #f97066;
+  --danger-weak: #3b1a17;
+  --warn: #fdb022;
+  --warn-weak: #3a2a08;
+  --success: #47cd89;
+  --success-weak: #11302a;
+  --info: #6aa5ff;
+  --info-weak: #14243d;
+}

@@ -32,6 +32,7 @@
                 :label="item.label"
                 size="sm"
                 ghost
+                :title="false"
                 :active="isActive(item)"
                 :disabled="isDisabled(item)"
                 @click="runItem(item)"

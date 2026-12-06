@@ -134,7 +134,7 @@ async function submit() {
 }
 .adopt-exts code {
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface-2);
   color: var(--text-2);
   font-size: 12px;

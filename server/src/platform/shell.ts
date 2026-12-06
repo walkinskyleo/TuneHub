@@ -41,10 +41,18 @@ const LOW_INTEGRITY_HINT =
 /**
  * 启动 explorer.exe 并等一小会儿拿退出码。
  * 返回 null 表示进程还活着（窗口已打开）；0/1 都是「已把窗口交给系统」的正常退出。
+ *
+ * verbatim：参数原样拼进命令行，不让 Node 自动加引号 / 转义。
+ * `/select,"路径"` 这种形式必须这样传——explorer 不按标准解析参数，
+ * 被 Node 再包一层引号后，表现就是「有时打开文件本身、有时什么都不做」。
  */
-function explorerOpen(args: string[], timeoutMs = 1500): Promise<number | null> {
+function explorerOpen(args: string[], timeoutMs = 1500, verbatim = false): Promise<number | null> {
   return new Promise((resolve) => {
-    const child = spawn('explorer.exe', args, { stdio: 'ignore', windowsHide: false });
+    const child = spawn('explorer.exe', args, {
+      stdio: 'ignore',
+      windowsHide: false,
+      windowsVerbatimArguments: verbatim,
+    });
     let done = false;
     const finish = (code: number | null) => {
       if (done) return;
@@ -142,7 +150,8 @@ const PS_FOCUS = `
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
 $name = $env:TB_FOCUS_NAME
-if (-not $name) { exit }
+$want = $env:TB_FOCUS_PATH
+if (-not $name -and -not $want) { exit }
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -176,7 +185,14 @@ function Try-Focus([IntPtr]$h) {
 }
 $deadline = (Get-Date).AddSeconds(20)
 while ((Get-Date) -lt $deadline) {
-  $list = @((New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationName -eq $name })
+  # 优先按完整路径匹配：同名目录（比如两个「分轨」）不会互相抢焦点
+  $list = @((New-Object -ComObject Shell.Application).Windows() | Where-Object {
+    if ($want) {
+      try { ([uri]$_.LocationURL).LocalPath.TrimEnd('\') -ieq $want.TrimEnd('\') } catch { $false }
+    } else {
+      $_.LocationName -eq $name
+    }
+  })
   if ($list.Count -gt 0) {
     $w = $list | Sort-Object { [int64]$_.HWND } | Select-Object -Last 1
     $h = [IntPtr]$w.HWND
@@ -189,12 +205,12 @@ while ((Get-Date) -lt $deadline) {
   Start-Sleep -Milliseconds 200
 }`;
 
-function focusExplorer(name: string) {
-  if (process.platform !== 'win32' || !name) return;
+function focusExplorer(dir: string) {
+  if (process.platform !== 'win32' || !dir) return;
   const child = spawn('powershell.exe', psArgs(PS_FOCUS), {
     windowsHide: true,
     stdio: 'ignore',
-    env: { ...process.env, TB_FOCUS_NAME: name },
+    env: { ...process.env, TB_FOCUS_PATH: dir, TB_FOCUS_NAME: basename(dir) },
   });
   child.on('error', () => {});
   child.unref();
@@ -220,9 +236,10 @@ export async function openFile(file: string): Promise<{ picker: boolean }> {
 /** 在资源管理器 / Finder 里定位文件（选中它） */
 export async function revealFile(file: string) {
   if (process.platform === 'win32') {
-    const code = await explorerOpen([`/select,"${file}"`]);
+    // 原样交给 explorer：/select,"路径" 里的引号得我们给，别让 Node 再转义一遍
+    const code = await explorerOpen([`/select,"${file}"`], 1500, true);
     if (explorerFailed(code)) throw new Error(LOW_INTEGRITY_HINT);
-    focusExplorer(basename(dirname(file)));
+    focusExplorer(dirname(file));
     return;
   }
   if (process.platform === 'darwin') {
@@ -237,8 +254,86 @@ export async function openFolder(dir: string) {
   if (process.platform === 'win32') {
     const code = await explorerOpen([dir]);
     if (explorerFailed(code)) throw new Error(LOW_INTEGRITY_HINT);
-    focusExplorer(basename(dir));
+    focusExplorer(dir);
     return;
   }
   await runSimple(process.platform === 'darwin' ? 'open' : 'xdg-open', [dir]);
+}
+
+/**
+ * 把文件/目录交给系统回收站（不是直接删）。
+ * Windows 用 VB 的 FileSystem，macOS 交给 Finder，Linux 用 gio trash。
+ *
+ * 逐个处理、逐个记失败：某个文件被占用不该让整批都失败；
+ * 也避免了把几百条路径塞进一个环境变量（Windows 环境块只有 32KB）。
+ */
+const PS_TRASH = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName Microsoft.VisualBasic
+# 先赋值再包 @()：PowerShell 5.1 的 ConvertFrom-Json 会把数组当成「一个对象」写进管道，
+# 直接 @(... | ConvertFrom-Json) 会得到「只有一个元素、且这个元素是整个数组」的坑。
+$raw = ConvertFrom-Json -InputObject $env:TB_TRASH_PATHS
+$paths = @($raw)
+$failed = New-Object System.Collections.ArrayList
+foreach ($p in $paths) {
+  try {
+    if (Test-Path -LiteralPath $p -PathType Container) {
+      [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin')
+    } else {
+      [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin')
+    }
+  } catch {
+    [void]$failed.Add(@{ path = $p; message = $_.Exception.Message })
+  }
+}
+if ($failed.Count -gt 0) { ConvertTo-Json -InputObject $failed.ToArray() -Compress } else { '[]' }
+`;
+
+export interface TrashFailure {
+  path: string;
+  message: string;
+}
+
+/** 每次只给 PowerShell 塞这么多条，别把环境变量撑爆 */
+const TRASH_CHUNK = 80;
+
+function chunk<T>(list: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+/** 返回没能送进系统回收站的条目；全部成功就是空数组 */
+export async function trashToOsRecycleBin(paths: string[]): Promise<TrashFailure[]> {
+  if (!paths.length) return [];
+
+  if (process.platform !== 'win32') {
+    try {
+      if (process.platform === 'darwin') {
+        const items = paths.map((p) => `(POSIX file ${JSON.stringify(p)})`).join(', ');
+        await runSimple('osascript', ['-e', `tell application "Finder" to delete {${items}}`]);
+      } else {
+        await runSimple('gio', ['trash', ...paths]);
+      }
+      return [];
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      return paths.map((path) => ({ path, message }));
+    }
+  }
+
+  const failures: TrashFailure[] = [];
+  for (const group of chunk(paths, TRASH_CHUNK)) {
+    const { out } = await runPowerShell(PS_TRASH, { TB_TRASH_PATHS: JSON.stringify(group) });
+    const text = out.trim();
+    if (!text) continue;
+    try {
+      for (const item of JSON.parse(text) as Array<{ path?: string; message?: string }>) {
+        if (item?.path) failures.push({ path: item.path, message: item.message || '未知原因' });
+      }
+    } catch {
+      failures.push({ path: group[0], message: `回收站调用返回异常：${text.slice(0, 200)}` });
+    }
+  }
+  return failures;
 }

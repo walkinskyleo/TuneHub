@@ -126,11 +126,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true));
 </template>
 
 <style scoped>
+/* 看图器是「刻意反色」的深色层：不跟皮肤、也不跟明暗走，
+   只用 tokens.css 的遮罩族（--scrim 基色 / --scrim-ink 前景）派生，避免主题改色时被带跑。 */
 .ipp-overlay {
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
-  background: rgba(10, 12, 16, 0.78);
+  background: color-mix(in srgb, var(--scrim) 78%, transparent);
   backdrop-filter: blur(4px);
 }
 .ipp-content {
@@ -151,7 +153,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true));
   margin: 0;
   transform: translateX(-50%);
   overflow: hidden;
-  color: rgba(255, 255, 255, 0.72);
+  color: color-mix(in srgb, var(--scrim-ink) 72%, transparent);
   font-size: var(--fs-xs);
   font-weight: var(--fw-medium);
   text-overflow: ellipsis;
@@ -170,8 +172,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true));
   max-height: 100%;
   object-fit: contain;
   border-radius: var(--r-lg);
-  background: #111317;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  background: var(--scrim);
+  box-shadow: 0 24px 70px color-mix(in srgb, var(--scrim) 55%, transparent);
   transition: opacity 0.16s ease;
 }
 /* 还没解码完时先透明，避免出现半张图的跳动 */
@@ -182,8 +184,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true));
   position: absolute;
   width: 28px;
   height: 28px;
-  border: 2px solid rgba(255, 255, 255, 0.18);
-  border-top-color: rgba(255, 255, 255, 0.85);
+  border: 2px solid color-mix(in srgb, var(--scrim-ink) 18%, transparent);
+  border-top-color: color-mix(in srgb, var(--scrim-ink) 85%, transparent);
   border-radius: 50%;
   animation: ipp-spin 0.8s linear infinite;
 }
@@ -194,7 +196,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true));
 }
 .ipp-failed {
   margin: 0;
-  color: rgba(255, 255, 255, 0.72);
+  color: color-mix(in srgb, var(--scrim-ink) 72%, transparent);
   font-size: var(--fs-sm);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -215,17 +217,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true));
   width: 44px;
   height: 68px;
   transform: translateY(-50%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid color-mix(in srgb, var(--scrim-ink) 14%, transparent);
   border-radius: var(--r-md);
-  background: rgba(22, 24, 29, 0.72);
-  color: #fff;
+  background: color-mix(in srgb, var(--scrim) 72%, transparent);
+  color: var(--scrim-ink);
   font-size: 26px;
   line-height: 1;
   cursor: pointer;
 }
 .ipp-prev { left: 22px; }
 .ipp-next { right: 22px; }
-.ipp-nav:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.26); }
+.ipp-nav:hover {
+  background: color-mix(in srgb, var(--scrim-ink) 16%, transparent);
+  border-color: color-mix(in srgb, var(--scrim-ink) 26%, transparent);
+}
 .ipp-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* 关闭：右上角 */
 .ipp-close {
@@ -238,15 +243,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true));
   width: 34px;
   height: 34px;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
-  background: rgba(22, 24, 29, 0.72);
-  color: #fff;
+  border: 1px solid color-mix(in srgb, var(--scrim-ink) 16%, transparent);
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--scrim) 72%, transparent);
+  color: var(--scrim-ink);
   font-size: 15px;
   line-height: 1;
   cursor: pointer;
 }
-.ipp-close:hover { background: rgba(255, 255, 255, 0.18); }
+.ipp-close:hover { background: color-mix(in srgb, var(--scrim-ink) 18%, transparent); }
 .ipp-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ipp-bar {
   position: absolute;
@@ -258,26 +263,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true));
   max-width: calc(100vw - 48px);
   padding: 8px 14px;
   transform: translateX(-50%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid color-mix(in srgb, var(--scrim-ink) 10%, transparent);
   border-radius: var(--r-lg);
-  background: rgba(22, 24, 29, 0.86);
-  color: #fff;
+  background: color-mix(in srgb, var(--scrim) 86%, transparent);
+  color: var(--scrim-ink);
   font-size: var(--fs-xs);
 }
 .ipp-caption { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ipp-sub { flex: none; color: rgba(255, 255, 255, 0.6); }
-.ipp-count { flex: none; color: rgba(255, 255, 255, 0.6); font-variant-numeric: tabular-nums; }
+.ipp-sub { flex: none; color: color-mix(in srgb, var(--scrim-ink) 60%, transparent); }
+.ipp-count { flex: none; color: color-mix(in srgb, var(--scrim-ink) 60%, transparent); font-variant-numeric: tabular-nums; }
 /* 让父级通过 actions 插槽放的操作按钮沿用同一套外观 */
 .ipp-bar :slotted(.ipp-btn) {
   flex: none;
   height: var(--h-sm);
   padding: 0 var(--sp-3);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid color-mix(in srgb, var(--scrim-ink) 18%, transparent);
   border-radius: var(--r-full);
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  background: color-mix(in srgb, var(--scrim-ink) 10%, transparent);
+  color: var(--scrim-ink);
   font-size: var(--fs-xs);
   cursor: pointer;
 }
-.ipp-bar :slotted(.ipp-btn:hover) { background: rgba(255, 255, 255, 0.2); }
+.ipp-bar :slotted(.ipp-btn:hover) { background: color-mix(in srgb, var(--scrim-ink) 20%, transparent); }
 </style>

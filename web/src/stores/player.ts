@@ -130,6 +130,11 @@ export const usePlayerStore = defineStore('player', () => {
   const volumeStorage = createDebouncedPrefStorage(100);
   const volume = useStorage<number>(PREF.playerVolume, 1, volumeStorage);
   const muted = useStorage<boolean>(PREF.playerMuted, false, prefStorage);
+  /**
+   * 手动收起底栏（顶栏 查看 → 播放器）；和「列表为空自动收起」各自独立，两个条件都满足才显示。
+   * 收起只影响界面：<audio> 不卸载，正在播的歌照常继续。
+   */
+  const barHidden = useStorage<boolean>(PREF.playerBarHidden, false, prefStorage);
 
   // 修复上次异常退出留下的坏数据：越界的选中位置视作「未在播放」
   queue.value = sanitizeTracks(queue.value);
@@ -137,7 +142,7 @@ export const usePlayerStore = defineStore('player', () => {
     index.value = -1;
   }
 
-  const visible = computed(() => queue.value.length > 0);
+  const visible = computed(() => queue.value.length > 0 && !barHidden.value);
   const volPct = computed(() => `${Math.round(volume.value * 100)}%`);
   const silent = computed(() => muted.value || volume.value === 0);
 
@@ -377,6 +382,11 @@ export const usePlayerStore = defineStore('player', () => {
     muted.value = !muted.value;
   }
 
+  /** 收起 / 展开播放栏；不碰播放状态 */
+  function setBarHidden(v: boolean) {
+    barHidden.value = !!v;
+  }
+
   return {
     current,
     queue,
@@ -390,6 +400,7 @@ export const usePlayerStore = defineStore('player', () => {
     playing,
     currentTime,
     duration,
+    barHidden,
     visible,
     volPct,
     silent,
@@ -409,5 +420,6 @@ export const usePlayerStore = defineStore('player', () => {
     clearQueue,
     setVolume,
     toggleMute,
+    setBarHidden,
   };
 });

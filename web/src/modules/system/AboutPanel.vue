@@ -132,7 +132,7 @@ onActivated(() => {
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 14px;
+  border-radius: var(--r-xl);
   color: #fff;
   font-size: 22px;
   background: linear-gradient(135deg, var(--accent), var(--accent-strong));
@@ -149,7 +149,7 @@ onActivated(() => {
   text-transform: uppercase;
   color: var(--text-3);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   padding: 1px 6px;
   margin-left: 6px;
   vertical-align: middle;
@@ -169,7 +169,7 @@ onActivated(() => {
 .chip {
   font-size: 12px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--surface-2);
   color: var(--text-2);
 }
@@ -186,7 +186,7 @@ onActivated(() => {
   gap: 2px;
   padding: 14px 16px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-md);
   background: var(--surface-2);
 }
 .stat b {
@@ -224,7 +224,7 @@ onActivated(() => {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--surface-2);
 }
 
@@ -249,7 +249,7 @@ onActivated(() => {
   line-height: 1.7;
   color: var(--text-3);
   padding: 10px 14px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-md);
   background: color-mix(in srgb, var(--accent) 6%, var(--surface-2));
   border-left: 3px solid var(--accent);
 }
@@ -268,7 +268,7 @@ onActivated(() => {
   gap: 12px;
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-md);
   background: var(--surface);
 }
 .adv-ico {
@@ -277,7 +277,7 @@ onActivated(() => {
   height: 30px;
   display: grid;
   place-items: center;
-  border-radius: 9px;
+  border-radius: var(--r-md);
   font-size: 16px;
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);

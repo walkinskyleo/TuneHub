@@ -1,0 +1,73 @@
+/* ==========================================================================
+   全局元素基础样式（不含颜色值，颜色全部走 token）
+   ========================================================================== */
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#app {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  -webkit-font-smoothing: antialiased;
+  transition: background 0.2s, color 0.2s;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+/* 未加 class 的原生控件：圆角跟 --r-md（与改动前 8px 一致），描边宽度跟 --border-w；
+   皮肤只改这两个 token，不必逐个组件改 */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--r-md);
+  padding: 8px 12px;
+  outline: none;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+input:focus,
+textarea:focus {
+  border-color: var(--accent);
+}
+button {
+  cursor: pointer;
+  background: var(--surface);
+}
+button:hover {
+  border-color: var(--border);
+  background: var(--surface-2);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+select {
+  cursor: pointer;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-3) 50%),
+    linear-gradient(135deg, var(--text-3) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 32px;
+}
+h2,
+h3 {
+  margin: 0 0 4px;
+  font-weight: var(--fw-bold);
+}
+svg {
+  display: block;
+}

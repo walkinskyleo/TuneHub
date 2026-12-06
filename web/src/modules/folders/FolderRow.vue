@@ -76,7 +76,7 @@ const emit = defineEmits<{
   gap: 10px;
   height: 46px;
   padding: 0 14px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
 }
 .row:last-child {
   border-bottom: 0;
@@ -140,7 +140,7 @@ const emit = defineEmits<{
   background: var(--accent);
 }
 .lv-work .dot {
-  background: #10b981;
+  background: var(--success);
 }
 .ignored-badge {
   flex: none;
@@ -151,7 +151,7 @@ const emit = defineEmits<{
   font-size: 11px;
 }
 .lv-container .dot {
-  background: #f59e0b;
+  background: var(--warn);
 }
 .lv-sub .dot {
   background: #8b5cf6;

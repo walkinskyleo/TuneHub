@@ -244,7 +244,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocDown, tru
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--elev-2);
 }
 .ui-input-menu-option {

@@ -100,7 +100,7 @@ const currentLabel = computed(() => {
   return `${selectedNames.value[0]} +${selectedNames.value.length - 1}`;
 });
 
-/** 详情页需要「添加 / 收起」，首页筛选则显示当前选中的标签。 */
+/** 详情页需要「添加 / 收起」，作品页筛选则显示当前选中的标签。 */
 const triggerText = computed(() => {
   const fixed = open.value === 'tags' && props.openLabel ? props.openLabel : props.label;
   return fixed || currentLabel.value;

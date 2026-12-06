@@ -1,0 +1,121 @@
+/* ==========================================================================
+   尺度与层级 token：与明暗、皮肤无关的值全在这里。
+
+   - 皮肤（skins/*.css）只允许覆盖这里的“颜色 + 少量尺度”，不写结构选择器；
+   - 组件样式只读这里的变量，不认 data-skin / data-theme；
+   - 新增视觉需求先加 token，再用 token。
+   ========================================================================== */
+:root {
+  /* ===== 间距：4px 基数 ===== */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+
+  /* ===== 圆角：5 档 + 控件档 =====
+     控件档（按钮 / 输入框 / 下拉）单独一档：皮肤可以把它改得更方或更圆，
+     而 999px 的胶囊（徽标、色块、图标钮）仍然保持圆。 */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-full: 999px;
+  --r-control: var(--r-full);
+  /* 兼容旧名：插件 token 白名单（plugins/sdk/src/protocol.ts）里仍是 radius / radius-sm，
+     保留成别名，皮肤改 --r-lg / --r-md 时插件也能跟着变。Web 内部不要再使用这两个名字。 */
+  --radius: var(--r-lg);
+  --radius-sm: var(--r-md);
+
+  /* ===== 控件高度 ===== */
+  --h-xs: 22px;
+  --h-sm: 28px;
+  --h-md: 34px;
+  --h-lg: 40px;
+
+  /* ===== 字号 / 字重 ===== */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-title: 24px;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-title: 700;
+
+  /* ===== 字体 ===== */
+  --font-ui: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  /* ===== 描边宽度：0 值皮肤就是无边框，靠阴影分层 ===== */
+  --border-w: 1px;
+
+  /* ===== 布局尺度 =====
+     导航栏是固定宽度（不参与 Splitter、不可拖）：宽窄只改 --nav-w；
+     --nav-edge 是「导航栏右边缘到窗口左边的距离」，由 .lm[data-nav] 纯 CSS 推导，
+     底部批量操作条靠它居中；这里只给一个不依赖布局的兜底值。 */
+  --pad-x: 28px;
+  --pad-t: 20px;
+  --pad-b: 28px;
+  --nav-w: 200px;
+  --nav-edge: 0px;
+  --topbar-h: 36px;
+  --player-h: 72px;
+  --page-head-h: 44px;
+  /* 导航项高度：密度杠杆，皮肤可调（控制台更矮、浮岛更高） */
+  --nav-item-h: 36px;
+  /* 分区之间的缝隙：LayoutMain 使用，布局层可覆盖 */
+  --layout-gap: 4px;
+  /* 缝隙露出的底色（也就是“画布”）：浮岛皮肤把它调成和页面底色一致，面板才像浮起来 */
+  --canvas: var(--surface-2);
+  /* 分区卡片圆角：专注布局把它归零，贴边铺满 */
+  --pane-radius: var(--r-lg);
+
+  /* ===== 底色角色：区域 / 页层 / 浮层 =====
+     组件不再自己决定「用哪一档」：区域背景由 [data-region]（layouts.css）按这里上色，
+     页层与浮层分别用 --surface-page / --surface-overlay。全部是别名，
+     皮肤换色、自定义背景写内联 --bg / --surface-2 时自动跟随。 */
+  --region-canvas-bg: var(--canvas);
+  --region-topbar-bg: transparent;
+  --region-toolbar-bg: transparent;
+  --region-nav-bg: var(--surface);
+  --region-main-bg: var(--bg);
+  --region-aside-bg: var(--surface);
+  --region-inspector-bg: var(--surface);
+  --region-panel-bg: var(--surface);
+  --region-player-bg: var(--surface);
+  /* 覆盖主区域的整页层：作品详情层、插件页 */
+  --surface-page: var(--region-main-bg);
+  /* 浮层面板：对话框、下拉、Select、抽屉、Toast、播放浮层 */
+  --surface-overlay: var(--surface);
+
+  /* ===== 玻璃效果：默认 0 值，皮肤需要浮岛 / 毛玻璃时给色与模糊 ===== */
+  --glass-bg: transparent;
+  --backdrop-blur: 0px;
+
+  /* ===== 焦点环：跟随主色，皮肤不碰 ===== */
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+  --cb-size: 18px;
+
+  /* ===== 深色遮罩族：看图器这类“刻意反色”的层不跟皮肤走，只用这两个常量派生 ===== */
+  --scrim: #0e1015;
+  --scrim-ink: #ffffff;
+
+  /* ===== 层级 token：全站 z-index 只从这里取值，不要再写裸数字 =====
+     原则：数字只增不减、同一层复用；新组件先归类再取值。
+     内容层（30）盖页面内容，播放条（40）是常驻控件必须压在内容层之上，
+     否则它的音量/播放列表浮层会被详情层盖住；对话框（70）再盖住播放条。 */
+  --z-raised: 10; /* 页内 sticky：表格表头、滚动条轨道、页签栏 */
+  --z-topbar: 20;
+  --z-progress: 21; /* 顶部请求进度条：压过顶栏，但低于内容层 */
+  --z-content-layer: 30; /* 盖住内容区的页面层：作品详情等 */
+  --z-player: 40; /* 底部播放条本体，及其内部浮层的父级堆叠 */
+  --z-popover: 50; /* 浮层：音量、播放列表、下拉、页面浮动条 */
+  --z-toast: 60; /* 轻提示 */
+  --z-modal: 70; /* 对话框遮罩 */
+  --z-modal-content: 71; /* 对话框内容 */
+  --z-tooltip: 80; /* tooltip 与 reka 浮层（可能出现在对话框内） */
+  --z-blocking: 100; /* 全屏等待，最高层 */
+}

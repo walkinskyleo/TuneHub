@@ -9,8 +9,12 @@ import { useDebounceFn, type StorageLike } from '@vueuse/core';
  */
 export const PREF = {
   theme: 'tunehub.theme',
+  skin: 'tunehub.skin',
+  layout: 'tunehub.layout',
   accentId: 'tunehub.accent.id',
   accentHex: 'tunehub.accent.hex',
+  bgId: 'tunehub.bg.id',
+  bgHex: 'tunehub.bg.hex',
   libraryView: 'tunehub.library.view',
   layoutVisible: 'tunehub.layout.visible',
   layoutSizes: 'tunehub.layout.sizes',
@@ -19,6 +23,7 @@ export const PREF = {
   playerMuted: 'tunehub.player.muted',
   playerQueue: 'tunehub.player.queue',
   playerIndex: 'tunehub.player.index',
+  playerBarHidden: 'tunehub.player.bar.hidden',
   pickerLast: 'tunehub.picker.last',
 } as const;
 

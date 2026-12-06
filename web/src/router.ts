@@ -1,13 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router';
 // 首页保持同步：它是首屏页面，拆出去只会多一次请求
+import HomeView from './modules/home/HomeView.vue';
 import LibraryView from './modules/library/LibraryView.vue';
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    // 详情是「盖在列表上的内容层」：默认视图仍是 LibraryView（同一组件实例被复用，
-    // 列表与滚动位置不重建），详情走 overlay 命名视图，由 App.vue 渲染在内容区之上。
-    { path: '/', components: { default: LibraryView }, meta: { title: '作品' } },
+    // 主页：概览 + 最近内容；作品库单独占 /works，作品详情仍然是盖在列表上的内容层。
+    { path: '/', component: HomeView, meta: { title: '主页' } },
+    { path: '/works', component: LibraryView, meta: { title: '作品' } },
     {
       path: '/audio',
       component: () => import('./modules/audio/AudioLibraryView.vue'),
@@ -33,6 +34,9 @@ export const router = createRouter({
       component: () => import('./modules/folders/FoldersView.vue'),
       meta: { title: '文件夹' },
     },
+    // 作品详情是「盖在列表上的内容层」：默认视图仍是 LibraryView（同一组件实例被复用，
+    // 列表与滚动位置不重建），详情走 overlay 命名视图，由 App.vue 渲染在内容区之上。
+    // 这条不并进 /works：从主页点进详情时，底下铺的也是作品列表，关掉就回到来的地方。
     {
       path: '/work/:id',
       components: {

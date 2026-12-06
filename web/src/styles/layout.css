@@ -16,7 +16,7 @@
 .sarea--x > .sarea-view { overflow-y: hidden; }
 .sarea-rail {
   position: absolute;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.16s ease;
@@ -29,7 +29,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: color-mix(in srgb, var(--text) 26%, transparent);
   transition: background 0.16s ease;
   will-change: transform;
@@ -42,27 +42,26 @@
   .sarea-rail, .sarea-thumb { transition: none; }
 }
 
-/* ===== 侧栏与标题栏 ===== */
-/* 外壳结构现在由 components/layout/LayoutMain.vue（Reka Splitter）承担，
-   这里只留侧栏导航和标题栏自身的样式。 */
-.sidebar { grid-column: 1; grid-row: 1; background: var(--surface); border-right: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.sidebar > .sarea { flex: 1; min-height: 0; }
-.side-inner { display: flex; flex-direction: column; gap: 6px; padding: 14px 10px; min-height: 100%; }
-.logo { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; font-weight: 800; font-size: 16px; letter-spacing: 0.2px; }
-/* 跟桌面图标同款唱片标记：字形约占底板 55%，比原来 19px 的线稿图标更饱满 */
-.logo-mark { width: 32px; height: 32px; border-radius: 9px; flex: none; display: grid; place-items: center; font-size: 21px; background: linear-gradient(135deg, var(--accent), var(--accent-strong)); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent); }
-.side-nav { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+/* ===== 导航栏与标题栏 ===== */
+/* 外壳结构由 components/layout/LayoutMain.vue（Reka Splitter + 固定导航栏）承担，
+   这里只留导航栏自身和标题栏的样式。 */
+.navbar { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.navbar > .sarea { flex: 1; min-height: 0; }
+.nav-inner { display: flex; flex-direction: column; gap: 6px; padding: 14px 10px; min-height: 100%; }
+.nav-list { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
 .nav-group { display: flex; flex-direction: column; gap: 2px; }
 .nav-group + .nav-group { margin-top: 10px; }
 .nav-group-label { padding: 0 12px 4px; color: var(--text-3); font-size: 10px; font-weight: 600; letter-spacing: 0.12em; }
-.nav-item { position: relative; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border-radius: 8px; color: var(--text-2); font-size: 14px; transition: background 0.15s, color 0.15s; }
+.nav-item { position: relative; display: flex; align-items: center; gap: 10px; height: var(--nav-item-h); padding: 0 12px; border-radius: var(--r-md); color: var(--text-2); font-size: 14px; transition: background 0.15s, color 0.15s; }
 .nav-item .nav-ico { width: 20px; display: grid; place-items: center; font-size: 18px; }
 .nav-item:hover { background: var(--surface-2); color: var(--text); }
 .nav-item.router-link-active { background: var(--surface-2); color: var(--text); font-weight: 600; }
-.nav-item.router-link-active::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--accent); }
 .nav-item.router-link-active .nav-ico { color: var(--accent); }
-.side-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
-.side-bottom .side-foot { margin-top: 0; padding: 8px 12px 4px; color: var(--text-3); font-size: 12px; line-height: 1.6; }
+/* 「工具插件」的展开箭头：写在这里而不是组件 scoped 里，
+   否则 scoped 的 display 会盖住下面窄屏 / 图标栏的 display: none */
+.nav-caret { display: grid; place-items: center; margin-left: auto; font-size: 12px; opacity: 0.5; }
+.nav-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+.nav-bottom .nav-foot { margin-top: 0; padding: 8px 12px 4px; color: var(--text-3); font-size: 12px; line-height: 1.6; }
 
 .topbar { flex: none; height: var(--topbar-h); display: flex; align-items: center; gap: 8px; padding: 0 24px 0 8px; background: transparent; border-bottom: 0; z-index: var(--z-topbar); }
 .tb-nav { display: flex; gap: 6px; }
@@ -77,6 +76,11 @@
 .desktop .topbar .tb-command,
 .desktop .topbar .tb-right,
 .desktop .win-controls { -webkit-app-region: no-drag; }
+/* 工具条的空白背景也当标题栏用：拖这里可以移动窗口。
+   控件都在 .tools-group / .tools-field 里，整组声明 no-drag，点按钮不会变拖窗口。 */
+.desktop .lm-toolbar { -webkit-app-region: drag; }
+.desktop .lm-toolbar .tools-group,
+.desktop .lm-toolbar .tools-field { -webkit-app-region: no-drag; }
 .desktop .win-controls { display: flex; align-self: stretch; margin-left: 4px; margin-right: -24px; }
 .win-btn { width: 46px; display: grid; place-items: center; border: 0; background: transparent; color: var(--text-2); font-size: 15px; cursor: pointer; transition: background 0.12s, color 0.12s; }
 .win-btn:hover { background: var(--surface-3); color: var(--text); }
@@ -87,26 +91,24 @@
 .content > .sarea { flex: 1; min-height: 0; }
 /* 内容区自身不留白：留白交给每个页面根（.page），页面里的滚动区域才能吃满宽度、
    滚动条才会贴在窗口右边框上；不需要贴边的页面照样有同样的视觉留白。 */
-.content-inner { flex: 1; min-height: 0; padding: 0; height: 100%; box-sizing: border-box; }
+.content-inner { flex: 1; min-width: 0; min-height: 0; padding: 0; height: 100%; box-sizing: border-box; }
 /* 上面这行 height:100% 是给页面里「撑满剩余空间」的布局用的：
    .sarea-view 有确定高度 → .content-inner 拿到它 → 页面根 .page{height:100%}
    里的 flex:1 子元素才能自适应，不必写 calc(100vh - Npx) 这类魔法数。 */
 
 @media (max-width: 1100px) {
-  :root { --rail-w: 64px; }
-  .side-inner { padding: 12px 8px; }
-  .logo { justify-content: center; padding: 4px 0 14px; }
-  .logo-name, .logo-en, .nav-group-label, .nav-label, .nav-caret, .side-foot { display: none; }
+  /* 窄屏把导航栏收成图标栏：宽度与 [data-layout='rail'] 保持一致，
+     下面这套图标形态也与 styles/theme/layouts.css 的规则是同一份视觉，改动时两处一起改。 */
+  :root { --nav-w: 64px; }
+  .nav-inner { padding: 12px 8px; }
+  .nav-group-label, .nav-label, .nav-caret, .nav-foot { display: none; }
   .nav-item { justify-content: center; padding: 0; }
-  .nav-item.router-link-active::before { left: 2px; }
-  .nav-item--tools.active::before,
-  .nav-item--tools.is-open::before { left: 2px; }
 }
 
-.playerbar { grid-column: 1 / 3; grid-row: 2; height: var(--player-h); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: clamp(12px, 2vw, 26px); padding: 0 clamp(14px, 2.2vw, 28px); background: var(--surface); z-index: var(--z-player); }
+.playerbar { grid-column: 1 / 3; grid-row: 2; height: var(--player-h); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: clamp(12px, 2vw, 26px); padding: 0 clamp(14px, 2.2vw, 28px); z-index: var(--z-player); }
 .hidden-audio { display: none; }
 .pb-left { display: flex; align-items: center; gap: 12px; min-width: 0; overflow: hidden; }
-.pb-cover { width: 44px; height: 44px; border-radius: 9px; flex: none; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; color: var(--text-3); font-size: 18px; box-shadow: var(--shadow-sm); }
+.pb-cover { width: 44px; height: 44px; border-radius: var(--r-md); flex: none; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; color: var(--text-3); font-size: 18px; box-shadow: var(--shadow-sm); }
 .pb-cover img { width: 100%; height: 100%; object-fit: cover; }
 .pb-meta { min-width: 0; }
 .pb-title { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -146,14 +148,14 @@
 
 /* ===== Reka UI 滑块 ===== */
 .slider { position: relative; display: flex; align-items: center; height: 20px; width: 100%; user-select: none; touch-action: none; }
-.slider-track { position: relative; flex-grow: 1; height: 4px; border-radius: 999px; background: var(--track); cursor: pointer; }
-.slider-range { position: absolute; height: 100%; border-radius: 999px; background: var(--accent); }
+.slider-track { position: relative; flex-grow: 1; height: 4px; border-radius: var(--r-full); background: var(--track); cursor: pointer; }
+.slider-range { position: absolute; height: 100%; border-radius: var(--r-full); background: var(--accent); }
 .slider-thumb { position: absolute; top: 50%; margin-top: -6px; display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent); cursor: pointer; }
 .slider-thumb:focus-visible { outline: none; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 24%, transparent); }
 .slider[data-disabled] { opacity: 0.4; }
 
 /* ===== Reka UI 复选框 / 提示 ===== */
-.checkbox { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--border); background: var(--surface); display: grid; place-items: center; flex: none; transition: background 0.15s, border-color 0.15s; }
+.checkbox { width: 18px; height: 18px; border-radius: var(--r-xs); border: 1.5px solid var(--border); background: var(--surface); display: grid; place-items: center; flex: none; transition: background 0.15s, border-color 0.15s; }
 .checkbox[data-state='checked'] { background: var(--accent); border-color: var(--accent); color: #fff; }
-.tooltip { background: var(--tooltip-bg); color: var(--tooltip-text); font-size: 12px; padding: 5px 9px; border-radius: 6px; box-shadow: var(--shadow-md); z-index: var(--z-tooltip); }
+.tooltip { background: var(--tooltip-bg); color: var(--tooltip-text); font-size: 12px; padding: 5px 9px; border-radius: var(--r-sm); box-shadow: var(--shadow-md); z-index: var(--z-tooltip); }
 

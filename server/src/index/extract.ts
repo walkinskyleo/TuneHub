@@ -16,6 +16,8 @@ export const SKIP_DIRS = new Set([
   '.acl-out',
   '$recycle.bin',
   'system volume information',
+  // 整理功能的回收站：里面的东西已经被删掉，不能再当资产索引
+  '.tunethub-trash',
   // 旧版 MusicianManager 的回收站目录名；保留跳过，避免把历史回收站内容当资产
   '.mm-trash',
 ]);

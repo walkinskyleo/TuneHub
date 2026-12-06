@@ -39,6 +39,10 @@ function handleSelect(item: DropdownMenuItem, event: Event) {
 
 <template>
   <DropdownMenuRoot v-slot="{ open }" :modal="modal">
+    <!--
+      触发器只留菜单这一层。不要在外面再套 Tooltip 触发器：两层 as-child
+      合并到同一个按钮后，菜单的点击会失效（踩过）。需要悬停提示就用原生 title。
+    -->
     <DropdownMenuTrigger v-if="$slots.default" as-child :disabled="disabled">
       <slot :open="open" />
     </DropdownMenuTrigger>

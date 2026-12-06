@@ -12,8 +12,8 @@
   gap: var(--sp-1);
   height: var(--h-md);
   padding: 0 var(--sp-3);
-  border: 1px solid var(--border);
-  border-radius: var(--r-full);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--r-control);
   background: var(--surface);
   color: var(--text-2);
   font-size: var(--fs-sm);
@@ -98,8 +98,8 @@
   gap: var(--sp-2);
   height: var(--h-md);
   padding: 0 var(--sp-3);
-  border: 1px solid transparent;
-  border-radius: var(--r-full);
+  border: var(--border-w) solid transparent;
+  border-radius: var(--r-control);
   background: var(--surface-2);
   transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
@@ -134,8 +134,8 @@
 .ui-badge--info { color: var(--info); background: var(--info-weak); border-color: color-mix(in srgb, var(--info) 30%, transparent); }
 
 /* ---------- 容器 ---------- */
-.ui-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--elev-1); }
-.ui-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--sp-4); box-shadow: var(--elev-1); }
+.ui-card { background: var(--surface); border: var(--border-w) solid var(--border); border-radius: var(--r-lg); box-shadow: var(--elev-1); }
+.ui-panel { background: var(--surface); border: var(--border-w) solid var(--border); border-radius: var(--r-lg); padding: var(--sp-4); box-shadow: var(--elev-1); }
 
 /* ---------- 下拉选择（全局类：弹层必须用它） ---------- */
 .ui-select-trigger {
@@ -145,8 +145,8 @@
   max-width: 100%;
   height: var(--h-md);
   padding: 0 var(--sp-3);
-  border: 1px solid var(--border);
-  border-radius: var(--r-full);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--r-control);
   background: var(--surface);
   color: var(--text-2);
   font-size: var(--fs-sm);
@@ -181,8 +181,8 @@
   max-height: min(320px, var(--reka-select-content-available-height, 320px));
   overflow: hidden;
   padding: var(--sp-1);
-  background: var(--surface);
-  background-color: var(--surface);
+  background: var(--surface-overlay);
+  background-color: var(--surface-overlay);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   box-shadow: var(--elev-3);
@@ -198,8 +198,8 @@
   z-index: var(--z-tooltip);
 }
 [data-reka-popper-content-wrapper] > .ui-select-content {
-  background: var(--surface);
-  background-color: var(--surface);
+  background: var(--surface-overlay);
+  background-color: var(--surface-overlay);
 }
 .ui-select-viewport {
   display: flex;
@@ -281,11 +281,20 @@
   width: max-content;
   min-width: 180px;
   max-width: min(320px, calc(100vw - 24px));
-  max-height: min(320px, var(--reka-dropdown-menu-content-available-height, 320px));
+  /* 高度跟着内容走，上限取「视口里真正剩下的空间」：
+     Menubar 与 DropdownMenu 用的是两个不同的变量名，都要认；
+     不要再写死 320px——顶栏菜单隐藏了滚动条，多两项就会被裁掉且看不出来 */
+  max-height: min(
+    70vh,
+    var(
+      --reka-menubar-content-available-height,
+      var(--reka-dropdown-menu-content-available-height, 70vh)
+    )
+  );
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--elev-3);
   transform-origin: var(--reka-dropdown-menu-content-transform-origin, top);
   animation: ui-dropdown-menu-in 0.12s ease-out;
@@ -430,7 +439,7 @@
   flex: none;
   padding: 0;
   border: 1.5px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   background: var(--surface);
   color: #fff;
   cursor: pointer;
@@ -447,7 +456,7 @@
 /* ---------- 底部批量操作条（作品库 / 文件夹页共用） ---------- */
 .batch-bar {
   position: fixed;
-  left: calc(50% + var(--rail-w) / 2);
+  left: calc(50% + var(--nav-edge) / 2);
   bottom: calc(var(--player-h) + var(--sp-4));
   z-index: var(--z-popover);
   display: flex;
@@ -527,7 +536,7 @@
 .ui-popover {
   position: absolute;
   z-index: var(--z-popover);
-  background: var(--surface);
+  background: var(--surface-overlay);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   box-shadow: var(--elev-3);
@@ -541,7 +550,7 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--elev-3);
   animation: ui-popover-in 0.12s ease-out;
 }
@@ -729,7 +738,7 @@
   padding: var(--sp-5) var(--sp-6);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--elev-3);
   text-align: center;
 }
@@ -767,7 +776,7 @@
   width: 100%;
   margin: 12px 0 0;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--surface-3);
   box-shadow: inset 0 0 0 1px var(--border);
   overflow: hidden;
@@ -777,7 +786,7 @@
   height: 100%;
   width: 0;
   min-width: 3px;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--accent);
   transition: width 0.2s ease;
 }
@@ -818,7 +827,7 @@
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--toast-color) 24%, var(--border));
   border-radius: var(--r-lg);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--elev-3);
   color: var(--text);
   font-size: var(--fs-sm);
@@ -902,7 +911,7 @@
   .ui-toast[data-swipe='end'] { animation: none; transition: none; }
 }
 
-/* ---------- 首页标签筛选 Navigation Menu（全局类：content 会 Teleport，不能用 scoped） ---------- */
+/* ---------- 作品页标签筛选 Navigation Menu（全局类：content 会 Teleport，不能用 scoped） ---------- */
 .ui-tag-menu {
   position: relative;
   display: inline-flex;
@@ -973,7 +982,7 @@
   padding: var(--sp-3);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--elev-3);
   scrollbar-width: thin;
   transform: translateX(-50%);

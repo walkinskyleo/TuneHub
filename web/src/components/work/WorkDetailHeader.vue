@@ -213,8 +213,8 @@ button.cover:hover img { transform: scale(1.04); }
   gap: 4px;
   height: 26px;
   border-radius: var(--r-full);
-  background: rgba(10, 12, 16, 0.62);
-  color: #fff;
+  background: color-mix(in srgb, var(--scrim) 62%, transparent);
+  color: var(--scrim-ink);
   font-size: 11px;
   font-weight: var(--fw-medium);
   opacity: 0;
@@ -237,7 +237,7 @@ button.cover:focus-visible .cover-edit { opacity: 1; }
   width: 100%;
   height: 100%;
   background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 62%, var(--surface-3)), var(--accent-strong));
-  color: #fff;
+  color: var(--scrim-ink);
   font-size: clamp(26px, 6cqi, 50px);
   font-weight: var(--fw-bold);
   line-height: 1;

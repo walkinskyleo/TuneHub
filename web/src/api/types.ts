@@ -478,3 +478,162 @@ export interface ExtTypePatch {
   label?: string | null;
   enabled?: boolean;
 }
+
+/* ---- 整理 ---- */
+
+/** auto=可以直接修；check=要人确认；info=只提醒 */
+export type OrganizeIssueLevel = 'auto' | 'check' | 'info';
+
+export interface OrganizeStep {
+  kind: 'trash' | 'rename' | 'move' | 'mkdir' | 'tag';
+  from?: string;
+  to?: string;
+  reason: string;
+}
+
+export interface OrganizeIssue {
+  detector: string;
+  path: string;
+  level: OrganizeIssueLevel;
+  reason: string;
+  steps: OrganizeStep[];
+  /** 同一组问题（重复文件用），界面按 id 归成一条显示 */
+  group?: OrganizeIssueGroup;
+}
+
+export interface OrganizeIssueGroup {
+  id: string;
+  total: number;
+  keeper: string;
+  size: number;
+  /** 组内所有副本的路径，用来让用户挑保留哪一份 */
+  members: string[];
+}
+
+export interface OrganizeDetectorMeta {
+  id: string;
+  name: string;
+  layer: 1 | 2;
+}
+
+export interface OrganizeProfile {
+  subdirs: { name: string; roles: AssetRole[]; required: boolean }[];
+  rootRoles: AssetRole[];
+  maxDepth: number;
+  naming: {
+    maxLength: number;
+    collapseSpaces: boolean;
+    trimEdges: boolean;
+    junkNames: string[];
+  };
+}
+
+export interface OrganizeScanStats {
+  roots: string[];
+  dirs: number;
+  files: number;
+  issues: number;
+  shown: number;
+  truncated: number;
+  durationMs: number;
+  byDetector: Record<string, number>;
+  byLevel: Record<OrganizeIssueLevel, number>;
+  errors: { path: string; message: string }[];
+}
+
+export interface OrganizeScanResult {
+  issues: OrganizeIssue[];
+  stats: OrganizeScanStats;
+  /** 做计划时带上它，服务端据此取回这次体检结果 */
+  scanId: string;
+}
+
+export interface OrganizePlanStep {
+  id: string;
+  kind: 'trash' | 'rename' | 'move' | 'mkdir' | 'tag';
+  from?: string;
+  to?: string;
+  reason: string;
+  detector: string;
+  level: OrganizeIssueLevel;
+  /** 有值表示这一步执行不了 */
+  conflict?: string;
+}
+
+export interface OrganizePlanResult {
+  planId: string;
+  steps: OrganizePlanStep[];
+  conflicts: OrganizePlanStep[];
+  total: number;
+}
+
+export interface OrganizeApplyResult {
+  batchId: string;
+  done: number;
+  failed: number;
+  /** 其中多少个是「移进回收站」的 */
+  trashed: number;
+  errors: { path: string; message: string }[];
+}
+
+export interface OrganizeUndoResult {
+  batchId: string;
+  done: number;
+  failed: number;
+  errors: { path: string; message: string }[];
+}
+
+export interface OrganizeBatch {
+  batchId: string;
+  done: number;
+  failed: number;
+  undone: boolean;
+  createdAt: string;
+}
+
+/* ---- 回收站 ---- */
+
+export interface OrganizeTrashItem {
+  id: number;
+  batchId: string;
+  /** 原来在哪 */
+  fromPath: string;
+  /** 现在在回收站哪 */
+  toPath: string;
+  exists: boolean;
+  /** 目录记 0 */
+  size: number;
+  createdAt: string;
+}
+
+export interface OrganizeTrashBatch {
+  batchId: string;
+  createdAt: string;
+  size: number;
+  items: OrganizeTrashItem[];
+}
+
+export interface OrganizeTrashList {
+  batches: OrganizeTrashBatch[];
+  total: number;
+  size: number;
+}
+
+export interface OrganizeTrashResult {
+  done: number;
+  failed: number;
+  errors: { path: string; message: string }[];
+}
+
+export interface OrganizeEmptyResult {
+  removed: number;
+  /** 没送进系统回收站的（被占用等），仍留在应用内回收站 */
+  failed: number;
+  errors: { path: string; message: string }[];
+  batches: number;
+}
+
+export interface OrganizeProfileData {
+  profile: OrganizeProfile;
+  detectors: OrganizeDetectorMeta[];
+}

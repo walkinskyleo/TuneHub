@@ -48,7 +48,7 @@ import ScrollArea from '../ui/ScrollArea.vue';
 import { libraryNav } from '../../modules/library/nav';
 
 /**
- * 详情层：盖在内容区上，首页列表留在下边不卸载，关掉就回到原位置。
+ * 详情层：盖在内容区上，作品页列表留在下边不卸载，关掉就回到原位置。
  * 打开/关闭、上一个下一个、Esc、Alt+←/→ 这些只在详情层存在时才有意义，
  * 所以逻辑都收在这里，App 只负责把组件放进内容区。
  */
@@ -59,14 +59,14 @@ const isOverlay = computed(() => route.meta.overlay === true);
 const detailSa = ref<InstanceType<typeof ScrollArea> | null>(null);
 const closeBtn = ref<HTMLButtonElement | null>(null);
 
-/** 关闭详情：从首页点进来就回到原列表（浏览器后退），直接打开 /work/:id 则回首页 */
+/** 关闭详情：从列表点进来就回到原列表（浏览器后退），直接打开 /work/:id 则回作品库 */
 function closeDetail() {
   const back = (window.history.state as { back?: string | null } | null)?.back;
   if (back) router.back();
-  else void router.push('/');
+  else void router.push('/works');
 }
 
-/* ---------- 顶栏的「上一个 / 下一个」：按首页当前筛选顺序，用 replace 不堆历史 ---------- */
+/* ---------- 顶栏的「上一个 / 下一个」：按作品页当前筛选顺序，用 replace 不堆历史 ---------- */
 const detailId = computed(() => {
   const raw = route.params.id;
   const id = Number(Array.isArray(raw) ? raw[0] : raw);
@@ -134,7 +134,7 @@ useEventListener(
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--bg);
+  background: var(--surface-page);
   animation: detail-in 0.14s ease-out;
 }
 

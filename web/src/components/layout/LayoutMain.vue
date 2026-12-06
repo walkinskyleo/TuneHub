@@ -1,194 +1,191 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useSlots, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui';
-import type { LayoutRegion, LayoutSizes, LayoutVisible } from '../../types/layout';
+import { HOSTS } from '../../layout/hosts';
+import { REGION_MAP } from '../../layout/regions';
+import { useLayoutStore } from '../../stores/layout';
+import { layout as layoutId } from '../../theme';
+import type { LayoutRegion } from '../../types/layout';
 
 /** 缝隙太窄不好抓，命中区往外扩 */
 const HIT_MARGINS = { coarse: 20, fine: 8 };
 
-/** 分区显隐：键缺省 = 显示；`{ panel: false }` 就是默认收起面板 */
-const visible = defineModel<LayoutVisible>('visible', { default: () => ({}) });
-/** 各栏比例由外部（Pinia）传入并回写；中栏不在这里占尺寸 */
-const sizes = defineModel<LayoutSizes>('sizes', {
-  default: () => ({ left: 14, right: 20, panel: 30 }),
-});
+/**
+ * 应用外壳：骨架 / 拖拽 / 显隐 / 缝隙。
+ *
+ * 各分区的内容来自 layout/hosts.ts，显隐状态来自 layout store（默认值与禅模式范围
+ * 由 layout/regions.ts 决定）。这里只按 key 显式摆放，不写通用循环——拓扑只有一份，
+ * 换内容改 hosts 表即可。
+ */
+const layout = useLayoutStore();
+const isRegionOn = (key: LayoutRegion) => layout.isRegionOn(key);
 
-const slots = useSlots();
-const has = (region: LayoutRegion) => Boolean(slots[region]);
+const ASIDE = REGION_MAP.aside;
+const INSPECTOR = REGION_MAP.inspector;
+const PANEL = REGION_MAP.panel;
 
-/* 面板用 Reka 的折叠而不是 v-if：卸载会连带重挂面板插槽里的页面，筛选和滚动位置全丢。
+/* 面板用 Reka 的折叠而不是 v-if：卸载会连带重挂面板里的页面，筛选和滚动位置全丢。
    初始收起靠 default-size=0（此时它本来就是 collapsed），运行期开合才调 API，
    避免在分组还没量到尺寸时 collapse/resize 抛错。 */
-const hasPanel = computed(() => has('panel'));
-const panelOpen = ref(visible.value.panel !== false);
+const panelOpen = ref(isRegionOn('panel'));
 const panelRef = ref<InstanceType<typeof SplitterPanel> | null>(null);
 
 /* 左右栏是 v-if 挂载的：Reka 在面板注册时把 default-size 记进布局约束，
-   而约束变更监听不包含 defaultSize。用户拖动后 Pinia 里已是新宽度，
+   而约束变更监听不包含 defaultSize。用户拖动后 store 里已是新宽度，
    但已挂载的一侧在 Reka 内部仍是注册时的旧默认值；任一侧显隐导致
-   面板集合重新计算默认布局时，它会被拉回旧值。所以切换后按 Pinia 尺寸再 resize 一次。 */
-const leftRef = ref<InstanceType<typeof SplitterPanel> | null>(null);
-const rightRef = ref<InstanceType<typeof SplitterPanel> | null>(null);
-const syncingSides = ref(false);
+   面板集合重新计算默认布局时，它会被拉回旧值。所以切换后按 store 尺寸再 resize 一次。 */
+const asideRef = ref<InstanceType<typeof SplitterPanel> | null>(null);
+const inspectorRef = ref<InstanceType<typeof SplitterPanel> | null>(null);
+const syncingPanes = ref(false);
 let syncSeq = 0;
 
-watch(
-  [() => visible.value.left !== false, () => visible.value.right !== false],
-  async () => {
-    syncingSides.value = true;
-    const seq = ++syncSeq;
-    await nextTick();
-    if (seq !== syncSeq) return;
-    leftRef.value?.resize(sizes.value.left);
-    rightRef.value?.resize(sizes.value.right);
-    await nextTick();
-    if (seq === syncSeq) syncingSides.value = false;
-  },
-);
+/** 按 store 里的比例重设一次栏宽：显隐变化、切换布局都要走这里 */
+async function resyncPanes() {
+  syncingPanes.value = true;
+  const seq = ++syncSeq;
+  await nextTick();
+  if (seq !== syncSeq) return;
+  asideRef.value?.resize(layout.sizes.aside);
+  inspectorRef.value?.resize(layout.sizes.inspector);
+  await nextTick();
+  if (seq === syncSeq) syncingPanes.value = false;
+}
 
+watch([() => isRegionOn('aside'), () => isRegionOn('inspector')], resyncPanes);
+
+/* 切换布局：比例可能整批换掉（14% → 5%），单靠 resize 显隐那条不会触发，这里补一次 */
+watch(layoutId, resyncPanes);
+
+/* 面板显隐与 store 双向同步：命令层 / 菜单 / 预设都只改 store */
 watch(
-  () => visible.value.panel !== false,
+  () => isRegionOn('panel'),
   (open) => {
     if (open === panelOpen.value) return;
     panelOpen.value = open;
-    if (open) panelRef.value?.resize(sizes.value.panel);
+    if (open) panelRef.value?.resize(layout.sizes.panel);
     else panelRef.value?.collapse();
   },
 );
 
-/** 拖拽尺寸回写 Pinia；折叠产生的 0 值不写，避免覆盖展开时的宽度 */
-function updateSize(key: keyof LayoutSizes, value: number) {
+/** 拖拽尺寸回写 store；折叠产生的 0 值不写，避免覆盖展开时的宽度 */
+function updateSize(key: 'aside' | 'inspector' | 'panel', value: number) {
   if (!Number.isFinite(value) || value <= 0) return;
-  if (Math.abs(value - sizes.value[key]) < 0.01) return;
-  sizes.value = { ...sizes.value, [key]: value };
-}
-/** 从水平分组拿到面板尺寸；按当前显隐映射到左/右栏（底栏在 onVerticalLayout 里处理） */
-function onHorizontalLayout(layout: number[]) {
-  if (syncingSides.value) return;
-  const leftOn = isVisible('left');
-  if (leftOn) updateSize('left', layout[0] ?? 0);
-  if (isVisible('right')) {
-    // 面板顺序固定为 左 → 中 → 右；少了左栏时右栏落在 index 1
-    updateSize('right', layout[leftOn ? 2 : 1] ?? 0);
-  }
-}
-function onVerticalLayout(layout: number[]) {
-  if (panelOpen.value) updateSize('panel', layout[1] ?? 0);
+  if (Math.abs(value - layout.sizes[key]) < 0.01) return;
+  layout.setSizes({ [key]: value });
 }
 
-function setVisible(region: LayoutRegion, value: boolean) {
-  visible.value = { ...visible.value, [region]: value };
+/** 从水平分组拿到面板尺寸；按当前显隐映射到左栏/右侧栏（面板在 onVerticalLayout 里处理） */
+function onHorizontalLayout(sizes: number[]) {
+  if (syncingPanes.value) return;
+  const asideOn = isRegionOn('aside');
+  if (asideOn) updateSize('aside', sizes[0] ?? 0);
+  if (isRegionOn('inspector')) {
+    // 面板顺序固定为 左栏 → 中列 → 右侧栏；少了左栏时右侧栏落在 index 1
+    updateSize('inspector', sizes[asideOn ? 2 : 1] ?? 0);
+  }
 }
-/** 当前实际可见：算上插槽是否存在、面板是否被折叠 */
-function isVisible(region: LayoutRegion) {
-  if (region === 'panel') return hasPanel.value && panelOpen.value;
-  return has(region) && visible.value[region] !== false;
+
+function onVerticalLayout(sizes: number[]) {
+  if (panelOpen.value) updateSize('panel', sizes[1] ?? 0);
 }
-const show = (region: LayoutRegion) => setVisible(region, true);
-const hide = (region: LayoutRegion) => setVisible(region, false);
-const toggle = (region: LayoutRegion) => setVisible(region, !isVisible(region));
 
 function onPanelCollapse() {
   panelOpen.value = false;
-  setVisible('panel', false);
-}
-function onPanelExpand() {
-  panelOpen.value = true;
-  setVisible('panel', true);
+  layout.setRegion('panel', false);
 }
 
-defineExpose({ show, hide, toggle, isVisible });
+function onPanelExpand() {
+  panelOpen.value = true;
+  layout.setRegion('panel', true);
+}
 </script>
 
 <template>
-  <section class="lm">
-    <div v-if="isVisible('top')" class="lm-top"><slot name="top" /></div>
+  <section class="lm" :data-nav="isRegionOn('nav') ? 'on' : 'off'">
+    <div class="lm-topbar" data-region="topbar"><component :is="HOSTS.topbar" /></div>
 
-    <!-- 顶栏与主体之间的整宽工具条：和 top 一样受 visible 控制 -->
-    <div v-if="isVisible('toolbar')" class="lm-toolbar"><slot name="toolbar" /></div>
+    <!-- 顶栏与主体之间的整宽工具条：可显隐 -->
+    <div v-if="isRegionOn('toolbar')" class="lm-toolbar" data-region="toolbar"><component :is="HOSTS.toolbar" /></div>
 
     <div class="lm-body">
-      <!-- 左右两栏随时可以没有；只剩中列时分组里就一个 panel，Reka 自己会退化成整宽 -->
+      <!-- 固定宽度导航栏：不参与 Splitter，宽窄由 --nav-w 决定 -->
+      <div v-if="isRegionOn('nav')" class="lm-nav" data-region="nav"><component :is="HOSTS.nav" /></div>
+
       <SplitterGroup class="lm-split" direction="horizontal" @layout="onHorizontalLayout">
         <SplitterPanel
-          v-if="isVisible('left')"
-          id="lm-left"
-          ref="leftRef"
+          v-if="isRegionOn('aside')"
+          id="lm-aside"
+          ref="asideRef"
           class="lm-pane lm-pane--card"
+          data-region="aside"
           :order="1"
-          :default-size="sizes.left"
-          :min-size="12"
-          :max-size="40"
+          :default-size="layout.sizes.aside"
+          :min-size="ASIDE.size?.min"
+          :max-size="ASIDE.size?.max"
         >
-          <slot name="left" />
+          <component :is="HOSTS.aside" region="aside" />
         </SplitterPanel>
         <SplitterResizeHandle
-          v-if="isVisible('left')"
+          v-if="isRegionOn('aside')"
           class="lm-handle lm-handle--x"
           :hit-area-margins="HIT_MARGINS"
           aria-label="调整左栏宽度"
         />
 
-        <!-- 中列不再是卡片，而是「主内容卡 + 间隙 + 面板卡」的一列 -->
+        <!-- 中列是「主内容卡 + 间隙 + 面板卡」的一列 -->
         <SplitterPanel id="lm-center" class="lm-pane lm-pane--center" :order="2">
-          <SplitterGroup
-            v-if="hasPanel"
-            class="lm-split"
-            direction="vertical"
-            @layout="onVerticalLayout"
-          >
-            <SplitterPanel id="lm-main" class="lm-pane lm-pane--card lm-pane--main" :order="1">
-              <slot />
+          <SplitterGroup class="lm-split" direction="vertical" @layout="onVerticalLayout">
+            <SplitterPanel id="lm-main" class="lm-pane lm-pane--card" data-region="main" :order="1">
+              <component :is="HOSTS.main" />
             </SplitterPanel>
             <SplitterResizeHandle
               v-if="panelOpen"
               class="lm-handle lm-handle--y"
               :hit-area-margins="HIT_MARGINS"
-              aria-label="调整面板高度"
+              aria-label="调整底部面板高度"
             />
             <SplitterPanel
               id="lm-panel"
               ref="panelRef"
               class="lm-pane lm-pane--card"
+              data-region="panel"
               :order="2"
               collapsible
               :collapsed-size="0"
-              :default-size="panelOpen ? sizes.panel : 0"
-              :min-size="12"
-              :max-size="55"
+              :default-size="panelOpen ? layout.sizes.panel : 0"
+              :min-size="PANEL.size?.min"
+              :max-size="PANEL.size?.max"
               @collapse="onPanelCollapse"
               @expand="onPanelExpand"
             >
-              <slot name="panel" />
+              <component :is="HOSTS.panel" region="panel" />
             </SplitterPanel>
           </SplitterGroup>
-          <div v-else class="lm-pane lm-pane--card lm-pane--main lm-pane--solo">
-            <slot />
-          </div>
         </SplitterPanel>
 
         <SplitterResizeHandle
-          v-if="isVisible('right')"
+          v-if="isRegionOn('inspector')"
           class="lm-handle lm-handle--x"
           :hit-area-margins="HIT_MARGINS"
-          aria-label="调整右栏宽度"
+          aria-label="调整右侧栏宽度"
         />
         <SplitterPanel
-          v-if="isVisible('right')"
-          id="lm-right"
-          ref="rightRef"
+          v-if="isRegionOn('inspector')"
+          id="lm-inspector"
+          ref="inspectorRef"
           class="lm-pane lm-pane--card"
+          data-region="inspector"
           :order="3"
-          :default-size="sizes.right"
-          :min-size="14"
-          :max-size="44"
+          :default-size="layout.sizes.inspector"
+          :min-size="INSPECTOR.size?.min"
+          :max-size="INSPECTOR.size?.max"
         >
-          <slot name="right" />
+          <component :is="HOSTS.inspector" region="inspector" />
         </SplitterPanel>
       </SplitterGroup>
     </div>
 
-    <div v-if="isVisible('bottom')" class="lm-bottom"><slot name="bottom" /></div>
+    <div class="lm-player" data-region="player"><component :is="HOSTS.player" /></div>
   </section>
 </template>
 
@@ -196,31 +193,49 @@ defineExpose({ show, hide, toggle, isVisible });
 /* 骨架：结构 / 拖拽 / 显隐之外，只负责给分区留出「卡片」外形（圆角 + 缝隙底色），
    具体配色仍由插槽内容决定 */
 .lm {
-  /* 分区之间的缝隙宽度：四周留白和分割条共用这一个值，改这里就全改；
-     外面也可以直接覆盖（<LayoutMain style="--lm-gap: 10px">） */
-  --lm-gap: 4px;
+  /* 分区之间的缝隙宽度：四周留白和分割条共用这一个值，走全站 token，
+     皮肤 / 布局只改变量就能整体收放（浮岛皮肤把它拉到 10px） */
+  --lm-gap: var(--layout-gap);
+  /* 导航栏右边缘到窗口左边的距离：底部批量操作条靠它居中。
+     导航栏是固定宽度，这里纯 CSS 推导——宽度只有 --nav-w 一个来源。 */
+  --nav-edge: 0px;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  /* 缝隙露出的底色，卡片圆角靠它显出来 */
-  background: var(--surface-2);
+  /* 缝隙露出的底色（画布）：区域 token 由主题定义 */
+  background: var(--region-canvas-bg);
 }
-.lm-top,
+.lm[data-nav='on'] {
+  --nav-edge: calc(var(--lm-gap) + var(--nav-w));
+}
+.lm-topbar,
 .lm-toolbar,
-.lm-bottom {
+.lm-player {
   flex: none;
   min-width: 0;
 }
 .lm-body {
   flex: 1 1 0;
   display: flex;
+  gap: var(--lm-gap);
   min-width: 0;
   min-height: 0;
   padding: var(--lm-gap);
 }
-/* SplitterGroup 自带 display / direction / 100%，这里只补能不能收缩 */
+/* 固定宽度导航栏：不参与 Splitter，宽窄由 --nav-w 决定 */
+.lm-nav {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: var(--nav-w);
+  min-height: 0;
+  border-radius: var(--pane-radius);
+  overflow: hidden;
+}
+/* SplitterGroup 自带 display / direction / 100%，这里补能不能收缩 */
 .lm-split {
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
 }
@@ -230,20 +245,12 @@ defineExpose({ show, hide, toggle, isVisible });
   min-width: 0;
   min-height: 0;
 }
-/* 卡片外形：只留圆角，不要描边 */
+/* 卡片外形：圆角走 --pane-radius（专注布局把它归零，贴边铺满） */
 .lm-pane--card {
-  border-radius: var(--r-lg);
+  border-radius: var(--pane-radius);
   overflow: hidden;
 }
-/* 主内容区自带页面底色，圆角才看得出来；左右两栏由各自内容（侧栏 / 面板）上色 */
-.lm-pane--main {
-  background: var(--bg);
-}
-/* 没有面板时主内容卡直接铺满中列 */
-.lm-pane--solo {
-  flex: 1 1 0;
-  min-height: 0;
-}
+/* 各区域底色由 [data-region]（styles/theme/layouts.css）统一上，组件不再自己画 */
 .lm-pane > .lm-split {
   flex: 1 1 auto;
 }

@@ -520,7 +520,7 @@ function rescan() {
 .row-name.is-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
 }
 .chip {
   display: inline-block;
@@ -571,7 +571,7 @@ function rescan() {
 .row-ext {
   display: inline-block;
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--surface-3);
   color: var(--text-3);
   font-size: 10px;

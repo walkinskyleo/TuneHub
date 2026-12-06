@@ -11,6 +11,7 @@ import { registerHealth } from './features/health/index.js';
 import { registerIndexing } from './features/indexing/index.js';
 import { registerWorks } from './features/works/index.js';
 import { registerMedia } from './features/media/index.js';
+import { registerOrganize } from './features/organize/index.js';
 import { registerSearch } from './features/search/index.js';
 import { registerFolders } from './features/folders/index.js';
 import { registerHierarchy } from './features/folders/index.js';
@@ -89,6 +90,7 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
   registerTasks(app, store, config, prewarm);
   registerHierarchy(app, store);
   registerFolders(app, store);
+  registerOrganize(app, store);
   registerWorks(app, store);
   registerAudio(app, store);
   registerTags(app, store);

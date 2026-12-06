@@ -56,7 +56,7 @@
       </header>
 
       <p class="opt-sub pw-hint">
-        后台把封面预先压成 128 / 384 两档。只在你没在看图时干活（滚动首页时自动让路），详情页大图仍按需生成。
+        后台把封面预先压成 128 / 384 两档。只在你没在看图时干活（滚动作品页时自动让路），详情页大图仍按需生成。
       </p>
 
       <div class="pw-bar">
@@ -354,7 +354,7 @@ onUnmounted(() => {
 .err {
   margin-bottom: 0;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--accent-weak);
   color: var(--accent);
   font-size: 13px;
@@ -362,7 +362,7 @@ onUnmounted(() => {
 .card {
   background: var(--surface);
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--r-lg);
   padding: 14px 16px 16px;
 }
 .card-head {
@@ -386,7 +386,7 @@ onUnmounted(() => {
   gap: 10px;
   padding: 10px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-lg);
   background: var(--surface-2);
   margin-bottom: 12px;
 }
@@ -403,7 +403,7 @@ onUnmounted(() => {
 }
 .pw-bar {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--surface-2);
   overflow: hidden;
   margin-bottom: 8px;
@@ -452,13 +452,13 @@ onUnmounted(() => {
   background: var(--text-3);
 }
 .res.warn .dot {
-  background: #f59e0b;
+  background: var(--warn);
 }
 .res.error .dot {
   background: var(--accent);
 }
 .res.info .dot {
-  background: #3b82f6;
+  background: var(--info);
 }
 .res-main {
   flex: 1 1 auto;
@@ -529,38 +529,26 @@ onUnmounted(() => {
 .chip {
   display: inline-block;
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   font-size: 11px;
   background: var(--surface-2);
   color: var(--text-2);
 }
 .chip.ok {
-  background: #e8f7ee;
-  color: #17803d;
+  background: var(--success-weak);
+  color: var(--success);
 }
 .chip.info {
-  background: #eaf1fe;
-  color: #1d4ed8;
+  background: var(--info-weak);
+  color: var(--info);
 }
 .chip.warn {
-  background: #fef3e2;
-  color: #b45309;
+  background: var(--warn-weak);
+  color: var(--warn);
 }
 .chip.error {
   background: var(--accent-weak);
   color: var(--accent);
-}
-:global([data-theme='dark']) .chip.ok {
-  background: #10301c;
-  color: #4ade80;
-}
-:global([data-theme='dark']) .chip.info {
-  background: #12234a;
-  color: #93b4fd;
-}
-:global([data-theme='dark']) .chip.warn {
-  background: #3a2708;
-  color: #fbbf24;
 }
 .right {
   text-align: right;

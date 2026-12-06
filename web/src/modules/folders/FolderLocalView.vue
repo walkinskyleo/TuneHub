@@ -117,7 +117,7 @@ const emit = defineEmits<{
 .list {
   background: var(--surface);
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-lg);
   overflow: hidden;
 }
 .row {
@@ -126,7 +126,7 @@ const emit = defineEmits<{
   gap: 10px;
   height: 46px;
   padding: 0 14px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
 }
 .row:last-child {
   border-bottom: 0;
@@ -177,9 +177,9 @@ const emit = defineEmits<{
 .warn {
   margin-top: 16px;
   padding: 10px 12px;
-  border-radius: 8px;
-  background: color-mix(in srgb, #d97706 10%, transparent);
-  border: 1px solid color-mix(in srgb, #d97706 34%, transparent);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 34%, transparent);
 }
 .warn-head {
   display: flex;
@@ -190,7 +190,7 @@ const emit = defineEmits<{
 }
 .warn-head svg {
   flex: none;
-  color: #d97706;
+  color: var(--warn);
   font-size: 16px;
 }
 .warn-row {
@@ -204,7 +204,7 @@ const emit = defineEmits<{
 .warn-lv {
   flex: none;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--surface-3);
   color: var(--text-3);
 }

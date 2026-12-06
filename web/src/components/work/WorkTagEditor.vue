@@ -234,7 +234,7 @@ onMounted(() => {
 .tag-chip-x:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
 }
 .tag-editor-empty { color: var(--text-3); font-size: var(--fs-xs); }
 /* 面板底部的新建表单（面板本身由 UiTagMenu 提供） */

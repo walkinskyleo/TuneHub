@@ -93,6 +93,27 @@ const MIGRATIONS: Migration[] = [
       db.exec('CREATE INDEX IF NOT EXISTS idx_assets_mtime ON assets(mtime)');
     },
   },
+  {
+    version: 3,
+    name: '整理操作日志',
+    up(db) {
+      // 每次整理一批写一张；撤销就按批次倒着走这张表
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS operations (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          batch_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          from_path TEXT,
+          to_path TEXT,
+          status TEXT NOT NULL DEFAULT 'success',
+          error TEXT,
+          created_at TEXT NOT NULL,
+          undone_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_operations_batch ON operations(batch_id);
+      `);
+    },
+  },
 ];
 
 export function currentVersion(db: Database): number {

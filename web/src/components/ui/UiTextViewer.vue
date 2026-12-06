@@ -89,7 +89,7 @@ async function focusBody() {
   padding: 18px 20px 14px;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--elev-3);
   overflow: hidden;
 }

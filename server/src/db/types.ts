@@ -260,3 +260,31 @@ export interface AudioStats {
   artists: number;
 }
 
+/* ---- 整理操作日志 ---- */
+
+export type OperationKind = 'mkdir' | 'rename' | 'move' | 'trash' | 'tag';
+/** emptied = 回收站被清空、文件已交给系统回收站，不可再还原 */
+export type OperationStatus = 'success' | 'failed' | 'undone' | 'emptied';
+
+export interface OperationRow {
+  id: number;
+  batchId: string;
+  kind: OperationKind;
+  fromPath: string | null;
+  toPath: string | null;
+  status: OperationStatus;
+  error: string | null;
+  createdAt: string;
+  undoneAt: string | null;
+}
+
+export interface BatchSummary {
+  batchId: string;
+  /** 成功执行的操作数 */
+  done: number;
+  failed: number;
+  /** 整批都撤销过了 */
+  undone: boolean;
+  createdAt: string;
+}
+

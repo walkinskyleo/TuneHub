@@ -1,0 +1,15 @@
+/* ==========================================================================
+   主题入口：顺序即优先级
+     1. tokens.css   尺度与层级（全站唯一来源）
+     2. elements.css 全局元素基础样式
+     3. skins/*.css  皮肤色板；后加载的皮肤靠属性选择器覆盖，顺序不必再调
+     4. layouts.css  布局覆盖：放在皮肤之后，缝隙 / 卡片圆角以布局为准
+   ========================================================================== */
+@import './tokens.css';
+@import './elements.css';
+/* 标准皮肤同时是兜底色板，文件名沿用 default.css */
+@import './skins/default.css';
+@import './skins/console.css';
+@import './skins/soft.css';
+@import './skins/island.css';
+@import './layouts.css';

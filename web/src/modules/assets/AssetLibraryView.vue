@@ -548,7 +548,7 @@ onMounted(() => {
 .asset-badge {
   flex: none;
   padding: 0 5px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--accent-weak);
   color: var(--accent-strong);
   font-size: 10px;

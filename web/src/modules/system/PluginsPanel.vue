@@ -198,7 +198,7 @@ async function toggle(item: PluginInfo, enabled: boolean) {
 
 .plugin-empty code {
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--surface-2);
   font-size: 0.92em;
 }

@@ -1,0 +1,98 @@
+/* ==========================================================================
+   皮肤：标准（系统原本的样子）
+
+   这层同时是兜底色板：写在 :root 上，没有 data-skin 或皮肤未覆盖的 token 都落回这里。
+   显式的 `[data-skin='standard']` 也要有——面板里的皮肤缩略图靠它锁定标准配色，
+   否则缩略图会跟着当前正在用的皮肤走（等于预览了别的皮肤）。
+
+   皮肤只改颜色与少量尺度，主色三件套（--accent / -weak / -strong）由 accent 内联写入，
+   优先级永远高于皮肤，任何皮肤都不要碰。
+   ========================================================================== */
+/* 尺度（与 tokens.css 的默认值相同，这里显式写一遍）：
+   皮肤文件自带完整尺度，面板里的缩略图才不会继承到“当前正在用的皮肤”的圆角与高度。 */
+[data-skin='standard'] {
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-full: 999px;
+  --r-control: var(--r-full);
+  --h-xs: 22px;
+  --h-sm: 28px;
+  --h-md: 34px;
+  --h-lg: 40px;
+  --nav-item-h: 36px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-title: 24px;
+  --fw-title: 700;
+  --border-w: 1px;
+  --layout-gap: 4px;
+  --canvas: var(--surface-2);
+}
+
+:root,
+[data-skin='standard'] {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f2f3f5;
+  --surface-3: #eceef1;
+  --border: #e9eaee;
+  --text: #1c1f26;
+  --text-2: #6b7280;
+  --text-3: #9ca3af;
+  --track: #e6e7eb;
+  --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.04);
+  --shadow-md: 0 6px 20px rgba(17, 24, 39, 0.06);
+  --tooltip-bg: #23262c;
+  --tooltip-text: #fff;
+  --elev-1: var(--shadow-sm);
+  --elev-2: var(--shadow-md);
+  --elev-3: 0 16px 48px rgba(17, 24, 39, 0.16);
+  --danger: #dc2626;
+  --danger-weak: #fee2e2;
+  --warn: #d97706;
+  --warn-weak: #fef3c7;
+  --success: #059669;
+  --success-weak: #d1fae5;
+  --info: #3b82f6;
+  --info-weak: #dbeafe;
+  /* 主色兜底值：accent 模块会在挂载时用内联变量覆盖 */
+  --accent: #ec4141;
+  --accent-weak: #fdecec;
+  --accent-strong: #d63333;
+  color-scheme: light;
+}
+
+[data-theme='dark'],
+[data-skin='standard'][data-theme='dark'] {
+  --bg: #17181c;
+  --surface: #1f2126;
+  --surface-2: #272a30;
+  --surface-3: #31353c;
+  --border: #2e3238;
+  --text: #e7e9ee;
+  --text-2: #a3a9b4;
+  --text-3: #717784;
+  --track: #3a3f47;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --tooltip-bg: #e7e9ee;
+  --tooltip-text: #17181c;
+  --elev-3: 0 20px 56px rgba(0, 0, 0, 0.55);
+  --danger: #f87171;
+  --danger-weak: #3b2020;
+  --warn: #fbbf24;
+  --warn-weak: #3a2c12;
+  --success: #34d399;
+  --success-weak: #12302a;
+  --info: #60a5fa;
+  --info-weak: #17253a;
+  --accent: #f05a5a;
+  --accent-weak: #3a2325;
+  --accent-strong: #ec4141;
+  color-scheme: dark;
+}

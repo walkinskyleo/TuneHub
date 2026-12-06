@@ -1,5 +1,6 @@
 import type { DropdownMenuItem } from '../../types/menu';
 import { formatKeybinding, getCommand, go, runCommand } from '../../control';
+import { COMMAND_ORDER } from '../../layout/regions';
 
 export interface AppMenu {
   key: string;
@@ -72,16 +73,16 @@ export function buildMenus(): AppMenu[] {
       key: 'view',
       label: '查看',
       items: [
-        commandItem('layout.left'),
-        commandItem('layout.right'),
-        commandItem('layout.panel'),
-        commandItem('layout.toolbar'),
-        commandItem('layout.bottom'),
+        // 分区开关由注册表生成：顺序 = COMMAND_ORDER，文案/快捷键都来自命令元数据
+        ...COMMAND_ORDER.map((key) => commandItem(`layout.${key}`)),
+        commandItem('player.bar'),
+        SEP,
+        commandItem('layout.drawer'),
         SEP,
         commandItem('layout.zen'),
         commandItem('layout.fullscreen'),
         SEP,
-        routeItem('切换主题', '/settings/appearance'),
+        commandItem('theme.drawer'),
       ],
     },
     {
@@ -101,6 +102,7 @@ export function buildMenus(): AppMenu[] {
       key: 'goto',
       label: '转到',
       items: [
+        commandItem('nav.home'),
         commandItem('nav.works'),
         commandItem('nav.audio'),
         commandItem('nav.text'),

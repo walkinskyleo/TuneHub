@@ -1,0 +1,79 @@
+/* ==========================================================================
+   皮肤：紧凑控制台（参考图 2）
+   冷灰、方一点、密度高；靠描边分层，阴影几乎不用。
+   ========================================================================== */
+[data-skin='console'] {
+  /* 尺度：圆角更方、控件更矮、字号更小、侧栏更密 */
+  --r-xs: 3px;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --r-xl: 10px;
+  --r-control: 8px;
+  --nav-item-h: 32px;
+  --h-xs: 20px;
+  --h-sm: 26px;
+  --h-md: 30px;
+  --h-lg: 36px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-title: 22px;
+  --fw-title: 600;
+  --border-w: 1px;
+}
+
+[data-skin='console'][data-theme='light'] {
+  --bg: #f1f3f6;
+  --surface: #ffffff;
+  --surface-2: #f4f6f9;
+  --surface-3: #e8ecf1;
+  --border: #dce1e8;
+  --text: #14171c;
+  --text-2: #59616c;
+  --text-3: #8b93a0;
+  --track: #e2e6ec;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 8px 22px rgba(16, 24, 40, 0.08);
+  --elev-1: var(--shadow-sm);
+  --elev-2: var(--shadow-md);
+  --elev-3: 0 18px 44px rgba(16, 24, 40, 0.18);
+  --tooltip-bg: #1a1d23;
+  --tooltip-text: #fff;
+  --danger: #dc2626;
+  --danger-weak: #fee4e2;
+  --warn: #b54708;
+  --warn-weak: #fef0c7;
+  --success: #067647;
+  --success-weak: #d1fadf;
+  --info: #2563eb;
+  --info-weak: #dbe8fe;
+}
+
+[data-skin='console'][data-theme='dark'] {
+  --bg: #101216;
+  --surface: #171a1f;
+  --surface-2: #1e2228;
+  --surface-3: #262b33;
+  --border: #2b313a;
+  --text: #e4e7eb;
+  --text-2: #99a1ac;
+  --text-3: #6b7480;
+  --track: #333a44;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 8px 22px rgba(0, 0, 0, 0.5);
+  --elev-1: var(--shadow-sm);
+  --elev-2: var(--shadow-md);
+  --elev-3: 0 18px 44px rgba(0, 0, 0, 0.6);
+  --tooltip-bg: #e4e7eb;
+  --tooltip-text: #101216;
+  --danger: #f97066;
+  --danger-weak: #3b1a17;
+  --warn: #fdb022;
+  --warn-weak: #3a2a08;
+  --success: #47cd89;
+  --success-weak: #11302a;
+  --info: #6aa5ff;
+  --info-weak: #14243d;
+}

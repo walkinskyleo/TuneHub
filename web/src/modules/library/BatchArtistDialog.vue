@@ -129,9 +129,9 @@ async function apply() {
   width: min(420px, calc(100vw - 32px));
   padding: 20px;
   gap: 0;
-  background: var(--surface);
+  background: var(--surface-overlay);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--r-lg);
   box-shadow: var(--elev-3);
 }
 .ba-head {

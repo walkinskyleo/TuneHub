@@ -206,7 +206,7 @@ watch(
   padding: 14px 16px 12px;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--elev-3);
 }
 .pp-ttl {
@@ -226,7 +226,7 @@ watch(
   height: 24px;
   padding: 0 9px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--surface-2);
   color: var(--text-2);
   font-size: var(--fs-xs);
@@ -238,7 +238,8 @@ watch(
 }
 .pp-chip:hover {
   color: var(--text);
-  border-color: var(--border-2);
+  /* 悬停时描边稍微提亮一档（原先引用的 --border-2 从未定义） */
+  border-color: color-mix(in srgb, var(--text-3) 40%, var(--border));
 }
 .pp-chip.on {
   color: var(--text);
@@ -296,7 +297,8 @@ watch(
   height: 300px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  background: var(--bg-2);
+  /* 列表是弹窗内的下沉区域（原先引用的 --bg-2 从未定义） */
+  background: var(--surface-2);
 }
 .pp-scroll :deep(.pp-list) {
   display: flex;

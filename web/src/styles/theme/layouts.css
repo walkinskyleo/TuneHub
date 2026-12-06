@@ -1,0 +1,49 @@
+/* ==========================================================================
+   布局层：只做属性驱动的覆盖，不改结构、不复制组件。
+
+   - data-layout 由 theme/state 写在 <html> 上；
+   - 分区显隐与栏宽由布局预设（theme/presets.ts + stores/layout.ts）写一次，
+     之后用户拖动仍然优先，这里只管视觉；
+   - 图标栏形态与 layout.css 里 ≤1100px 的窄屏规则是同一套，改动时两处一起改
+     （CSS 没有把媒体查询和属性选择器合成一个选择器的写法）。
+   ========================================================================== */
+
+/* ===== 底色角色：区域由主题上色 =====
+   组件只挂 data-region，颜色全部来自 tokens.css 的区域 token；
+   皮肤/布局想改某个区域的底色，覆盖对应的 --region-*-bg 即可。
+   不要在组件 scoped 样式里给区域写 background——scoped 选择器会盖过这里。 */
+[data-region='topbar'] { background: var(--region-topbar-bg); }
+[data-region='toolbar'] { background: var(--region-toolbar-bg); }
+[data-region='nav'] { background: var(--region-nav-bg); }
+[data-region='main'] { background: var(--region-main-bg); }
+[data-region='aside'] { background: var(--region-aside-bg); }
+[data-region='inspector'] { background: var(--region-inspector-bg); }
+[data-region='panel'] { background: var(--region-panel-bg); }
+[data-region='player'] { background: var(--region-player-bg); }
+
+/* 专注单栏：贴边铺满、页边距收窄 */
+[data-layout='focus'] {
+  --layout-gap: 0px;
+  --pane-radius: 0px;
+  --pad-x: 16px;
+  --pad-t: 14px;
+  --pad-b: 16px;
+}
+
+/* 图标工具台：导航栏收成图标栏（宽度也一起收），标签与分组标题隐藏，图标居中 */
+[data-layout='rail'] {
+  --nav-w: 64px;
+}
+[data-layout='rail'] .navbar .nav-inner {
+  padding: 12px 8px;
+}
+[data-layout='rail'] .navbar .nav-group-label,
+[data-layout='rail'] .navbar .nav-label,
+[data-layout='rail'] .navbar .nav-caret,
+[data-layout='rail'] .navbar .nav-foot {
+  display: none;
+}
+[data-layout='rail'] .navbar .nav-item {
+  justify-content: center;
+  padding: 0;
+}

@@ -161,8 +161,8 @@ function pickText(text: TextHit) {
   padding: 0;
   gap: 0;
   overflow: hidden;
-  border-radius: 16px;
-  background: var(--surface);
+  border-radius: var(--r-xl);
+  background: var(--surface-overlay);
   box-shadow: var(--elev-3);
 }
 .sp-title {
@@ -178,7 +178,7 @@ function pickText(text: TextHit) {
 .sp-input :deep(.ui-search) {
   height: 44px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-lg);
   background: var(--surface-2);
 }
 .sp-input :deep(.ui-search:focus-within) {
@@ -205,7 +205,7 @@ function pickText(text: TextHit) {
   width: 100%;
   padding: 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: transparent;
   color: inherit;
   text-align: left;
@@ -225,7 +225,7 @@ function pickText(text: TextHit) {
   width: 32px;
   height: 32px;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface-2);
   color: var(--text-3);
 }

@@ -87,10 +87,10 @@ const filter = defineModel<string>({ default: '' });
   background: var(--accent);
 }
 .lv-work .dot {
-  background: #10b981;
+  background: var(--success);
 }
 .lv-container .dot {
-  background: #f59e0b;
+  background: var(--warn);
 }
 .lv-sub .dot {
   background: #8b5cf6;

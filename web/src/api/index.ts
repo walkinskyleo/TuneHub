@@ -2,6 +2,7 @@ import { audioApi } from './audio';
 import { assetsApi } from './assets';
 import { foldersApi } from './folders';
 import { mediaApi } from './media';
+import { organizeApi } from './organize';
 import { pluginsApi } from './plugins';
 import { searchApi } from './search';
 import { systemApi } from './system';
@@ -22,4 +23,5 @@ export const api = {
   ...pluginsApi,
   ...searchApi,
   ...mediaApi,
+  ...organizeApi,
 };

@@ -17,10 +17,10 @@
 
       <div class="tb-nav">
         <UiTooltip text="后退">
-          <UiIconButton label="后退" size="sm" ghost @click="back()"><IconCaretLeft /></UiIconButton>
+          <UiIconButton label="后退" size="sm" ghost :title="false" @click="back()"><IconCaretLeft /></UiIconButton>
         </UiTooltip>
         <UiTooltip text="前进">
-          <UiIconButton label="前进" size="sm" ghost @click="forward()"><IconCaretRight /></UiIconButton>
+          <UiIconButton label="前进" size="sm" ghost :title="false" @click="forward()"><IconCaretRight /></UiIconButton>
         </UiTooltip>
       </div>
     </div>
@@ -29,59 +29,59 @@
     <button
       type="button"
       class="tb-command"
-      :title="`${title || 'TuneHub'} · 点击搜索`"
+      :title="`${pageTitle || 'TuneHub'} · 点击搜索`"
       aria-label="搜索"
       @click="openSearch()"
     >
       <IconSearch class="tb-command-ico" />
-      <span class="tb-command-text">{{ title || 'TuneHub' }}</span>
+      <span class="tb-command-text">{{ pageTitle || 'TuneHub' }}</span>
     </button>
 
     <div class="tb-end">
       <div class="tb-right">
+        <UiTooltip :text="`快捷面板（${formatKeybinding('mod+shift+d')}）`">
+          <UiIconButton label="快捷面板" size="sm" ghost :title="false" @click="runCommand('layout.drawer')">
+            <IconTrayUp />
+          </UiIconButton>
+        </UiTooltip>
         <UiTooltip :text="isDark ? '浅色模式' : '深色模式'">
-          <UiIconButton :label="isDark ? '切换到浅色' : '切换到深色'" size="sm" ghost @click="toggleTheme">
+          <UiIconButton :label="isDark ? '切换到浅色' : '切换到深色'" size="sm" ghost :title="false" @click="toggleTheme">
             <IconSun v-if="isDark" />
             <IconMoon v-else />
           </UiIconButton>
         </UiTooltip>
         <UiTooltip text="设置">
-          <UiIconButton label="设置" size="sm" ghost @click="go('/settings')"><IconGear /></UiIconButton>
+          <UiIconButton label="设置" size="sm" ghost :title="false" @click="go('/settings')"><IconGear /></UiIconButton>
         </UiTooltip>
 
-        <!-- 三个分区开关：和「查看」菜单同源，隐藏时图标压暗 -->
+        <!-- 底栏收起但还在出声：右上角留一个跳动的均衡器，点一下把播放器叫回来 -->
+        <UiTooltip v-if="playingHidden" text="播放中 · 点击显示播放器">
+          <button
+            type="button"
+            class="tb-playing"
+            aria-label="播放中，点击显示播放器"
+            @click="runCommand('player.bar')"
+          >
+            <span class="tb-eq" aria-hidden="true"><i /><i /><i /></span>
+          </button>
+        </UiTooltip>
+
+        <!-- 分区开关：和「查看」菜单同源，顺序与文案都来自注册表，隐藏时图标压暗 -->
         <span class="tb-sep" aria-hidden="true" />
-        <UiTooltip :text="isRegionOn('left') ? '隐藏主侧边栏' : '显示主侧边栏'">
+        <UiTooltip
+          v-for="t in toggles"
+          :key="t.key"
+          :text="`${isRegionOn(t.key) ? '隐藏' : '显示'}${t.label}`"
+        >
           <UiIconButton
-            label="主侧边栏"
+            :label="t.label"
             size="sm"
             ghost
-            :class="{ 'tb-toggle--off': !isRegionOn('left') }"
-            @click="runCommand('layout.left')"
+            :title="false"
+            :class="{ 'tb-toggle--off': !isRegionOn(t.key) }"
+            @click="runCommand(`layout.${t.key}`)"
           >
-            <IconPanelLeft />
-          </UiIconButton>
-        </UiTooltip>
-        <UiTooltip :text="isRegionOn('right') ? '隐藏辅助侧边栏' : '显示辅助侧边栏'">
-          <UiIconButton
-            label="辅助侧边栏"
-            size="sm"
-            ghost
-            :class="{ 'tb-toggle--off': !isRegionOn('right') }"
-            @click="runCommand('layout.right')"
-          >
-            <IconPanelRight />
-          </UiIconButton>
-        </UiTooltip>
-        <UiTooltip :text="isRegionOn('panel') ? '隐藏面板' : '显示面板'">
-          <UiIconButton
-            label="面板"
-            size="sm"
-            ghost
-            :class="{ 'tb-toggle--off': !isRegionOn('panel') }"
-            @click="runCommand('layout.panel')"
-          >
-            <IconPanelBottom />
+            <component :is="t.icon" />
           </UiIconButton>
         </UiTooltip>
       </div>
@@ -91,7 +91,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, type Component } from 'vue';
+import { useRoute } from 'vue-router';
 import { MenubarMenu, MenubarPortal, MenubarRoot, MenubarTrigger } from 'reka-ui';
 import IconCaretLeft from '~icons/ph/caret-left';
 import IconCaretRight from '~icons/ph/caret-right';
@@ -102,6 +103,7 @@ import IconGear from '~icons/ph/gear-six';
 import IconPanelLeft from '~icons/ph/columns-plus-left';
 import IconPanelRight from '~icons/ph/columns-plus-right';
 import IconPanelBottom from '~icons/ph/rows-plus-bottom';
+import IconTrayUp from '~icons/ph/tray-arrow-up';
 import BrandMark from '../BrandMark.vue';
 import WindowControls from '../WindowControls.vue';
 import UiMenubarContent from '../ui/UiMenubar/UiMenubarContent.vue';
@@ -110,8 +112,12 @@ import UiTooltip from '../ui/UiTooltip.vue';
 import { buildMenus, type AppMenu } from './menus';
 import { isDesktop } from '../../desktop';
 import { theme, toggleTheme } from '../../theme';
+import { usePlayerStore } from '../../stores/player';
+import { COMMAND_ORDER, REGION_MAP } from '../../layout/regions';
+import type { LayoutRegion } from '../../types/layout';
 import {
   back,
+  formatKeybinding,
   forward,
   go,
   isRegionOn,
@@ -119,9 +125,29 @@ import {
   runCommand,
 } from '../../control';
 
-defineProps<{ title?: string }>();
+/** 页面标题进命令框：顶栏不再需要外部传 title */
+const route = useRoute();
+const pageTitle = computed(() => String(route.meta.title ?? ''));
 
 const isDark = computed(() => theme.value === 'dark');
+
+const player = usePlayerStore();
+/** 底栏收起、但歌还在放：右上角显示跳动的均衡器，点它恢复底栏 */
+const playingHidden = computed(() => player.playing && !player.visible);
+
+/** 顶栏只放这几个分区开关；工具栏在条上，不放这里 */
+const TOGGLE_ICONS: Partial<Record<LayoutRegion, Component>> = {
+  nav: IconPanelLeft,
+  inspector: IconPanelRight,
+  panel: IconPanelBottom,
+};
+const toggles = computed(() =>
+  COMMAND_ORDER.filter((key) => TOGGLE_ICONS[key]).map((key) => ({
+    key,
+    label: REGION_MAP[key].label,
+    icon: TOGGLE_ICONS[key] as Component,
+  })),
+);
 
 /** 菜单项里会读取布局/播放器状态，放 computed 里让勾选和禁用态跟着变 */
 const menus = computed<AppMenu[]>(() => buildMenus());
@@ -161,7 +187,7 @@ const menus = computed<AppMenu[]>(() => buildMenus());
 .tb-menu {
   flex: none;
   padding: 0 6px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   color: var(--text-2);
   font-size: 12px;
   line-height: 22px;
@@ -209,7 +235,7 @@ const menus = computed<AppMenu[]>(() => buildMenus());
   min-width: 0;
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface);
   color: var(--text-2);
   font-size: 12px;
@@ -251,6 +277,81 @@ const menus = computed<AppMenu[]>(() => buildMenus());
   height: 16px;
   margin: 0 4px;
   background: var(--border);
+}
+/* 底栏收起时的「还在播」标记：三根跳动的均衡器条，颜色跟主色走 */
+.tb-playing {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--h-sm);
+  height: var(--h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  animation: tb-playing-in 0.16s ease-out;
+}
+.tb-playing:hover {
+  background: var(--surface-3);
+}
+.tb-playing:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.tb-eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+.tb-eq i {
+  width: 3px;
+  height: 4px;
+  border-radius: 1px;
+  background: currentColor;
+  animation: tb-eq 0.9s ease-in-out infinite;
+}
+.tb-eq i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.tb-eq i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes tb-eq {
+  0%,
+  100% {
+    height: 4px;
+    opacity: 0.65;
+  }
+  50% {
+    height: 14px;
+    opacity: 1;
+  }
+}
+@keyframes tb-playing-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tb-playing {
+    animation: none;
+  }
+  .tb-eq i {
+    animation: none;
+  }
+  .tb-eq i:nth-child(1) {
+    height: 5px;
+  }
+  .tb-eq i:nth-child(2) {
+    height: 10px;
+  }
+  .tb-eq i:nth-child(3) {
+    height: 7px;
+  }
 }
 /* 关掉的分区把图标压暗，一眼能看出哪一栏被收起了 */
 .tb-toggle--off {

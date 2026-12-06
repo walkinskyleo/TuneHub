@@ -17,9 +17,11 @@
       :scanning="scanning"
       :editing="editing"
       :edit-disabled="locked || (!visibleDirs.length && !editing)"
+      :organizing="organizing"
       @up="list?.parent && go(list.parent)"
       @navigate="go"
       @scan="scanOpen = true"
+      @organize="toggleOrganize"
       @edit="toggleEdit"
     />
 
@@ -161,7 +163,9 @@ import {
 } from '../../api';
 import { pushToast } from '../../stores/toast';
 import { useLibraryMetaStore } from '../../stores/libraryMeta';
-import { openInspector, closeInspector } from '../../stores/inspector';
+import { clearRegion, closeRegion, isRegionView, openRegion } from '../../stores/regionViews';
+import { useLayoutStore } from '../../stores/layout';
+import OrganizePanel from '../organize/OrganizePanel.vue';
 import { copyPath, fileMenuItems, folderMenuItems, parentDir, revealFolder } from '../../control';
 import { useBlockingStore } from '../../stores/blocking';
 import { trackScanProgress } from '../../composables/scanProgress';
@@ -169,6 +173,21 @@ import { shortPath } from './folderDisplay';
 
 const blocking = useBlockingStore();
 const meta = useLibraryMetaStore();
+const layout = useLayoutStore();
+
+/** 底部面板现在装的是不是整理（按钮高亮用）；面板被收起也算没开 */
+const organizing = computed(() => isRegionView('panel', OrganizePanel) && layout.isRegionOn('panel'));
+
+/** 页头「整理」：没开就开面板，开着就收起 */
+function toggleOrganize() {
+  if (organizing.value) {
+    closeRegion('panel');
+    return;
+  }
+  // 面板太矮看不下列表，第一次打开给到 38%
+  if (layout.sizes.panel < 34) layout.setSizes({ panel: 38 });
+  openRegion('panel', { title: '整理', component: OrganizePanel });
+}
 
 const info = ref<HierarchyInfo | null>(null);
 const list = ref<FsList | null>(null);
@@ -302,20 +321,20 @@ const virtualMode = computed(() => !!list.value && !atLocal.value);
 /** 选中了哪个文件：只用来给列表行做高亮，详情本身放在右侧辅助侧边栏 */
 const activePath = ref<string | null>(null);
 
-/** 点开作品目录：把作品详情送到右侧辅助侧边栏 */
+/** 点开作品目录：把作品详情送到右侧栏 */
 function openWorkInspector(workId: number) {
   activePath.value = null;
-  openInspector({
+  openRegion('inspector', {
     title: '作品详情',
     component: WorkDetailView,
     props: { workId, embedded: true },
   });
 }
 
-/** 点开文件：文件信息也送到右侧辅助侧边栏 */
+/** 点开文件：文件信息也送到右侧栏 */
 function openFileInspector(entry: FsEntry) {
   activePath.value = entry.path;
-  openInspector({
+  openRegion('inspector', {
     title: '文件信息',
     component: FileDetail,
     props: {
@@ -349,16 +368,16 @@ async function go(path: string, workIdHint: number | null = null) {
   if (!path) {
     current.value = '';
     list.value = null;
-    closeInspector();
+    clearRegion('inspector');
     return;
   }
   await loadList(path);
   const workId = list.value?.workId ?? workIdHint;
   if (workId != null && workId > 0) openWorkInspector(workId);
-  else closeInspector();
+  else clearRegion('inspector');
 }
 
-/** 目录进入；文件只换右侧辅助侧边栏的详情，不导航 */
+/** 目录进入；文件只换右侧栏的详情，不导航 */
 function onRowClick(entry: FsEntry) {
   if (editing.value && entry.isDir && !locked.value) {
     toggleSel(entry.path, !selected.has(entry.path));
@@ -395,7 +414,7 @@ async function removeRoot(path: string) {
       current.value = '';
       list.value = null;
       activePath.value = null;
-      closeInspector();
+      clearRegion('inspector');
     }
     await afterChange();
   } catch (e) {
@@ -654,7 +673,7 @@ useKeepScroll(() => listView.value);
   min-height: 0;
   margin: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-lg);
   background: var(--surface);
 }
 .list-sa :deep(.sarea-view) {
@@ -673,7 +692,7 @@ useKeepScroll(() => listView.value);
 .sug {
   flex: none;
   font-size: var(--fs-xs);
-  color: #d97706;
+  color: var(--warn);
   text-decoration: underline dashed;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -686,7 +705,7 @@ useKeepScroll(() => listView.value);
   white-space: nowrap;
 }
 .cat-st.warn {
-  color: #d97706;
+  color: var(--warn);
 }
 /* 分类页里的提示条 */
 .notice {
@@ -695,16 +714,16 @@ useKeepScroll(() => listView.value);
   gap: 10px;
   margin: 0 0 10px;
   padding: 9px 12px;
-  border-radius: 8px;
-  background: color-mix(in srgb, #d97706 12%, transparent);
-  border: 1px solid color-mix(in srgb, #d97706 38%, transparent);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent);
   font-size: var(--fs-sm);
   color: var(--text-2);
   line-height: 1.6;
 }
 .notice svg {
   flex: none;
-  color: #d97706;
+  color: var(--warn);
   font-size: 16px;
 }
 .notice :deep(.ui-btn) {
@@ -713,16 +732,16 @@ useKeepScroll(() => listView.value);
 }
 /* 作品内部：被「歌曲」标记罩住的目录，内容不再参与标记 */
 .lock-notice {
-  background: color-mix(in srgb, #10b981 10%, transparent);
-  border-color: color-mix(in srgb, #10b981 32%, transparent);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+  border-color: color-mix(in srgb, var(--success) 32%, transparent);
 }
 .lock-notice svg {
-  color: #10b981;
+  color: var(--success);
 }
 /* 作品详情模板下方：内部嵌套作品的入口 */
 .nested-works {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--r-lg);
   overflow: hidden;
 }
 .nw-head {

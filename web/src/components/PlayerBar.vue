@@ -1,19 +1,21 @@
 <template>
-  <div class="playerbar" v-if="player.visible">
-    <audio
-      ref="audioEl"
-      class="hidden-audio"
-      :key="player.current?.id ?? 'idle'"
-      :src="player.current ? api.mediaUrl(player.current.id) : undefined"
-      :autoplay="player.autoplay"
-      @timeupdate="onTime"
-      @loadedmetadata="onLoaded"
-      @play="onPlay"
-      @pause="onPause"
-      @ended="onEnded"
-      @error="onAudioError"
-    ></audio>
+  <!-- 有当前曲时 <audio> 常驻：手动收起底栏只隐藏界面，卸载它会把正在播的歌一起掐掉 -->
+  <audio
+    v-if="player.current"
+    ref="audioEl"
+    class="hidden-audio"
+    :key="player.current?.id ?? 'idle'"
+    :src="player.current ? api.mediaUrl(player.current.id) : undefined"
+    :autoplay="player.autoplay"
+    @timeupdate="onTime"
+    @loadedmetadata="onLoaded"
+    @play="onPlay"
+    @pause="onPause"
+    @ended="onEnded"
+    @error="onAudioError"
+  ></audio>
 
+  <div v-if="player.visible" class="playerbar">
     <div class="pb-left">
       <div class="pb-cover">
         <img

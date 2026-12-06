@@ -7,6 +7,28 @@
     <link rel="apple-touch-icon" href="/icon.svg" />
     <meta name="theme-color" content="#d63333" />
     <title>曲径 TuneHub · 作品管理工作台</title>
+    <!-- 首屏无闪：在样式和 Vue 之前把明暗 / 皮肤 / 布局写到 <html>。
+         键名与 src/storage.ts 的 PREF 一致；这里不校验皮肤 / 布局名，
+         未知 id 不匹配任何规则，自然落回默认色板与三栏布局。 -->
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var mode = 'light';
+        try {
+          var saved = localStorage.getItem('tunehub.theme');
+          var prefersDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          mode = saved === 'light' || saved === 'dark' ? saved : prefersDark ? 'dark' : 'light';
+          var skin = localStorage.getItem('tunehub.skin');
+          if (skin) root.dataset.skin = skin;
+          var layout = localStorage.getItem('tunehub.layout');
+          if (layout) root.dataset.layout = layout;
+        } catch (e) {
+          /* 隐私模式下读不到就用浅色，后续由 Vue 侧接管 */
+        }
+        root.dataset.theme = mode;
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

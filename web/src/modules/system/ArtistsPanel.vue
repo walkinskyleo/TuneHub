@@ -182,7 +182,7 @@ onActivated(() => {
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
 }
 .ap-row:hover {
   background: var(--surface-2);

@@ -211,7 +211,7 @@ function openWindow() {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--bg);
+  background: var(--surface-page);
 }
 
 .plugin-bar {

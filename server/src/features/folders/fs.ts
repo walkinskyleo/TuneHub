@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { getExt } from '../../core/classify.js';
 import { libraryRoots, withinAnyRoot } from '../../platform/paths.js';
-import { openFolder } from '../../platform/shell.js';
+import { openFolder, revealFile } from '../../platform/shell.js';
 import type { FastifyInstance } from 'fastify';
 import { Store } from '../../db/index.js';
 const SKIP_DIRS = new Set([
@@ -14,6 +14,8 @@ const SKIP_DIRS = new Set([
   '.acl-out',
   '$recycle.bin',
   'system volume information',
+  // 整理功能的回收站：目录浏览里不显示
+  '.tunethub-trash',
   // 旧版 MusicianManager 的回收站目录名；保留跳过，避免把历史回收站内容当资产
   '.mm-trash',
 ]);
@@ -89,22 +91,25 @@ export function registerFolders(app: FastifyInstance, store: Store) {
   });
 
   /**
-   * 在系统资源管理器里打开一个目录（作品页「本地位置」用）。
-   * 只允许资料库内的目录；一个库都没标时放开，和 /api/fs/list 的引导逻辑一致。
+   * 在系统资源管理器里定位（作品页「本地位置」用）。
+   * 传目录就直接打开，传文件就打开所在目录并选中它。
+   * 只允许资料库内的路径；一个库都没标时放开，和 /api/fs/list 的引导逻辑一致。
    */
   app.post('/api/fs/reveal', async (req, reply) => {
     const body = (req.body || {}) as { path?: unknown };
     const target = typeof body.path === 'string' ? resolve(body.path) : '';
     if (!target) return reply.code(400).send({ error: 'path 必填' });
-    if (!existsSync(target)) return reply.code(404).send({ error: '目录不存在' });
+    if (!existsSync(target)) return reply.code(404).send({ error: '路径不存在' });
     const roots = libraryRoots(store);
     if (roots.length && !withinAnyRoot(target, roots)) {
       return reply.code(400).send({ error: '路径不在已配置的资料库内' });
     }
     try {
-      await openFolder(target);
+      const st = await stat(target);
+      if (st.isDirectory()) await openFolder(target);
+      else await revealFile(target);
     } catch (e) {
-      return reply.code(422).send({ error: `无法打开这个目录：${e instanceof Error ? e.message : String(e)}` });
+      return reply.code(422).send({ error: `无法打开这个位置：${e instanceof Error ? e.message : String(e)}` });
     }
     return { ok: true, path: target };
   });

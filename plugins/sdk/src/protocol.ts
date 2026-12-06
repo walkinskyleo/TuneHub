@@ -11,7 +11,9 @@ export type ThemeName = 'light' | 'dark';
 
 /**
  * 允许跨 iframe 的设计 token 白名单。
- * 只发语义 token，不发 --z-*、--pad-* 等内部布局变量。
+ * 只发插件的界面用得上的语义 token：颜色、字号字重、控件高度、圆角、描边宽度、阴影。
+ * 不发 --z-* / --pad-* / --layout-gap / --canvas / --pane-radius 这类宿主内部布局变量——
+ * 插件是整页 iframe，有自己的排版，拿了也用不上。
  */
 export const THEME_TOKEN_NAMES = [
   'bg',
@@ -19,6 +21,7 @@ export const THEME_TOKEN_NAMES = [
   'surface-2',
   'surface-3',
   'border',
+  'border-w',
   'text',
   'text-2',
   'text-3',
@@ -48,6 +51,7 @@ export const THEME_TOKEN_NAMES = [
   'r-md',
   'r-lg',
   'r-full',
+  'r-control',
   'h-xs',
   'h-sm',
   'h-md',
@@ -60,6 +64,7 @@ export const THEME_TOKEN_NAMES = [
   'fw-medium',
   'fw-semibold',
   'fw-bold',
+  'font-ui',
   'shadow-sm',
   'shadow-md',
   'elev-1',

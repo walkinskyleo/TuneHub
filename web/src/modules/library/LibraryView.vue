@@ -1,5 +1,5 @@
 <template>
-  <section class="page" :style="layout">
+  <section ref="pageEl" class="page" :style="layout">
     <PageHeader :meta="headerMeta">
       <template #actions>
         <ToggleGroupRoot type="single" :model-value="view" class="view-switch" aria-label="显示方式" @update:model-value="setView">
@@ -165,7 +165,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, onActivated, onMounted, ref, watch, watchEffect } from 'vue';
 import { ToggleGroupItem, ToggleGroupRoot, type AcceptableValue } from 'reka-ui';
 import { useDebounceFn, useEventListener, useResizeObserver, useVirtualList } from '@vueuse/core';
 import { RouterLink, useRoute } from 'vue-router';
@@ -313,9 +313,11 @@ function tagQuery() {
 /* ---------- 虚拟滚动：宿主 = ScrollArea 的滚动视口，尺寸全交给布局 ---------- */
 
 const sa = ref<InstanceType<typeof ScrollArea> | null>(null);
+/** 页面根：内容区宽度最终由它决定，拖拽左右栏时它一定会变 */
+const pageEl = ref<HTMLElement | null>(null);
 const scrollView = computed(() => sa.value?.view ?? null);
 
-/** 只有用户主动换筛选/换视图时才回顶部；从详情返回首页必须保留原位置 */
+/** 只有用户主动换筛选/换视图时才回顶部；从详情返回作品页必须保留原位置 */
 function resetScroll() {
   const el = scrollView.value;
   if (el) el.scrollTop = 0;
@@ -381,11 +383,25 @@ function contentWidth(el: HTMLElement): number {
 }
 
 function syncWidth() {
-  const el = scrollView.value;
+  // 视口元素优先用 ScrollArea 暴露的；拿不到时退回 DOM 查询，
+  // 不把「有没有拿到组件暴露的 ref」和布局自适应绑在一起
+  const el = scrollView.value ?? pageEl.value?.querySelector<HTMLElement>('.sarea-view') ?? null;
   if (!el) return;
   const w = contentWidth(el);
   if (w > 0 && Math.abs(w - width.value) > 0.5) width.value = w;
 }
+
+/**
+ * 宽度变化有两个来源：窗口缩放、拖拽左右栏（窗口不变但内容区变）。
+ * 页面根一定跟着内容区变，视口再兜一层（内边距 / 滚动条出现等细节）；
+ * 两个都观察，syncWidth 自己会去重，不会重复计算。
+ */
+useResizeObserver([pageEl, scrollView], () => syncWidth());
+
+/* KeepAlive：在别的页面拖过栏再切回来时，缓存期间自己的 observer 不会触发，回来补一次 */
+onActivated(() => {
+  requestAnimationFrame(() => syncWidth());
+});
 
 watchEffect(() => {
   const el = scrollView.value;
@@ -394,9 +410,6 @@ watchEffect(() => {
   else rowsContainer.ref.value = el;
   syncWidth();
 });
-
-// 视口宽度跟着窗口变：监听元素本身，而不是只在挂载时量一次
-useResizeObserver(scrollView, () => syncWidth());
 
 useEventListener(
   scrollView,
@@ -566,23 +579,24 @@ function onFilterChange() {
 }
 
 /**
- * 详情层关闭（路由回到 /）时只把改过的作品就地补回列表。
+ * 详情层关闭（路由回到 /works）时只把改过的作品就地补回列表。
  * 不再整表重载：那会多打一轮接口（顶部进度条闪一下），列表也会跟着重渲染。
  * 滚动位置本来就由 useKeepScroll 保着，这里不碰。
  */
+const WORK_LIST_PATH = '/works';
 const lastPath = ref(route.path);
 watch(
   () => route.path,
   (p) => {
     const prev = lastPath.value;
     lastPath.value = p;
-    if (p !== '/') {
+    if (p !== WORK_LIST_PATH) {
       editing.value = false;
       batchOpen.value = false;
       artistBatchOpen.value = false;
       clearSelection();
     }
-    if (p === '/' && prev !== '/') applyWorkPatches();
+    if (p === WORK_LIST_PATH && prev !== WORK_LIST_PATH) applyWorkPatches();
   },
 );
 
@@ -709,11 +723,11 @@ useKeepScroll(() => scrollView.value);
   display: flex;
   line-height: 0;
   font-size: 12px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.92), 0 1px 4px rgba(0, 0, 0, 0.4);
 }
 .select-box :deep(.ui-checkbox) {
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   font-size: 12px;
 }
 /* 封面是正方形：宽度 = 格子宽，高度吃掉「行高 - 信息区」剩下的部分 */
@@ -767,7 +781,7 @@ useKeepScroll(() => scrollView.value);
   margin-top: 2px;
   overflow: hidden;
 }
-/* 首页只把标签当检索线索，不做彩色高亮，避免抢封面的注意力 */
+/* 作品页只把标签当检索线索，不做彩色高亮，避免抢封面的注意力 */
 .card-tag {
   flex: none;
   max-width: 120px;

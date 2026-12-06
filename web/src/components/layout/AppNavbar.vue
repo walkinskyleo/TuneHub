@@ -1,36 +1,32 @@
 <template>
-  <aside class="sidebar">
+  <aside class="navbar">
     <ScrollArea>
-      <div class="side-inner">
-        <router-link to="/" class="logo">
-          <span class="logo-mark"><BrandMark /></span>
-          <span class="logo-name">曲径</span>
-          <span class="logo-en">TuneHub</span>
-        </router-link>
-        <nav class="side-nav">
+      <div class="nav-inner">
+        <nav class="nav-list">
+          <div class="nav-group">
+            <NavItem to="/" label="主页" :icon="IconHouse" />
+          </div>
           <div class="nav-group">
             <div class="nav-group-label">分类</div>
-            <router-link to="/" class="nav-item" title="作品"><span class="nav-ico"><IconMusic /></span><span class="nav-label">作品</span></router-link>
-            <router-link
+            <NavItem to="/works" label="作品" :icon="IconMusic" />
+            <NavItem
               v-for="c in customClasses"
               :key="c.id"
               :to="`/category/${c.id}`"
-              class="nav-item"
-              :title="c.name"
-            >
-              <span class="nav-ico"><IconTag /></span><span class="nav-label">{{ c.name }}</span>
-            </router-link>
-            <router-link to="/loose" class="nav-item" title="零散"><span class="nav-ico"><IconStack /></span><span class="nav-label">零散</span></router-link>
+              :label="c.name"
+              :icon="IconTag"
+            />
+            <NavItem to="/loose" label="零散" :icon="IconStack" />
           </div>
           <div class="nav-group">
             <div class="nav-group-label">视图</div>
-            <router-link to="/assets" class="nav-item" title="全部资产"><span class="nav-ico"><IconStack /></span><span class="nav-label">全部资产</span></router-link>
-            <router-link to="/audio" class="nav-item" title="音频"><span class="nav-ico"><IconWaveform /></span><span class="nav-label">音频</span></router-link>
-            <router-link to="/text" class="nav-item" title="文本"><span class="nav-ico"><IconNotebook /></span><span class="nav-label">文本</span></router-link>
+            <NavItem to="/assets" label="全部资产" :icon="IconStack" />
+            <NavItem to="/audio" label="音频" :icon="IconWaveform" />
+            <NavItem to="/text" label="文本" :icon="IconNotebook" />
           </div>
           <div class="nav-group">
             <div class="nav-group-label">整理</div>
-            <router-link to="/folders" class="nav-item" title="文件夹"><span class="nav-ico"><IconFolder /></span><span class="nav-label">文件夹</span></router-link>
+            <NavItem to="/folders" label="文件夹" :icon="IconFolder" />
           </div>
           <div class="nav-group">
             <div class="nav-group-label">系统</div>
@@ -49,12 +45,12 @@
                 </button>
               </template>
             </UiDropdownMenu>
-            <router-link to="/tasks" class="nav-item" title="任务"><span class="nav-ico"><IconTasks /></span><span class="nav-label">任务</span></router-link>
-            <router-link to="/settings" class="nav-item" title="设置"><span class="nav-ico"><IconGear /></span><span class="nav-label">设置</span></router-link>
+            <NavItem to="/tasks" label="任务" :icon="IconTasks" />
+            <NavItem to="/settings" label="设置" :icon="IconGear" />
           </div>
         </nav>
-        <div class="side-bottom">
-          <div class="side-foot">曲径通幽<br />好歌归家</div>
+        <div class="nav-bottom">
+          <div class="nav-foot">曲径通幽<br />好歌归家</div>
         </div>
       </div>
     </ScrollArea>
@@ -64,6 +60,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import IconHouse from '~icons/ph/house';
 import IconMusic from '~icons/ph/music-notes';
 import IconWaveform from '~icons/ph/waveform';
 import IconFolder from '~icons/ph/folders';
@@ -74,8 +71,8 @@ import IconTag from '~icons/ph/tag';
 import IconGear from '~icons/ph/gear-six';
 import IconCaretRight from '~icons/ph/caret-right';
 import IconPuzzle from '~icons/ph/puzzle-piece';
-import BrandMark from '../BrandMark.vue';
 import ScrollArea from '../ui/ScrollArea.vue';
+import NavItem from './NavItem.vue';
 import UiDropdownMenu from '../ui/UiDropdownMenu/UiDropdownMenu.vue';
 import type { DropdownMenuItem } from '../../types/menu';
 import { usePluginsStore } from '../../stores/plugins';
@@ -114,14 +111,14 @@ const toolItems = computed<DropdownMenuItem[]>(() => {
 onMounted(() => {
   void plugins.load();
   void meta.ensureTags().catch(() => {
-    /* 侧栏分类拿不到时保持为空，不阻塞页面 */
+    /* 导航栏分类拿不到时保持为空，不阻塞页面 */
   });
 });
 </script>
 
 <style scoped>
-/* 侧栏现在是 LayoutMain 左栏里的一个 flex 子项：要自己撑满那一条 */
-.sidebar {
+/* 导航栏是 LayoutMain 里 .lm-nav 的一个 flex 子项：要自己撑满那一条 */
+.navbar {
   flex: 1 1 0;
   min-height: 0;
 }
@@ -150,28 +147,8 @@ onMounted(() => {
   font-weight: 600;
 }
 
-.nav-item--tools.active::before,
-.nav-item--tools.is-open::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-
 .nav-item--tools.active .nav-ico,
 .nav-item--tools.is-open .nav-ico {
   color: var(--accent);
-}
-
-.nav-caret {
-  display: grid;
-  place-items: center;
-  margin-left: auto;
-  font-size: 12px;
-  opacity: 0.5;
 }
 </style>

@@ -426,7 +426,7 @@ useKeepScroll(() => scrollView.value);
   margin: 8px var(--pad-x) 0;
   padding: 10px 12px;
   border: 1px solid var(--accent);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-md);
   color: var(--accent);
   font-size: var(--fs-sm);
 }
@@ -449,7 +449,7 @@ useKeepScroll(() => scrollView.value);
   box-sizing: border-box;
   height: 78px;
   padding: 0 10px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-md);
 }
 .arow:hover {
   background: var(--surface-2);
@@ -505,7 +505,7 @@ useKeepScroll(() => scrollView.value);
 .acover {
   width: 48px;
   height: 48px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   overflow: hidden;
   background: var(--surface-2);
   display: grid;
@@ -564,7 +564,7 @@ useKeepScroll(() => scrollView.value);
 .awave i {
   flex: 1;
   min-width: 1px;
-  border-radius: 1px;
+  border-radius: var(--r-xs);
   background: var(--text-3);
 }
 .arow.is-playing .awave i {
@@ -598,7 +598,7 @@ useKeepScroll(() => scrollView.value);
 .abadge {
   padding: 0 4px;
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   color: var(--text-2);
   line-height: 15px;
 }

@@ -2,9 +2,10 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { useStorage } from '@vueuse/core';
 import { PREF, createDebouncedPrefStorage } from '../storage';
+import { LAYOUTS, setLayout, type LayoutId } from '../theme';
+import { REGIONS } from '../layout/regions';
+import { defaultVisible, migrateSizes, migrateVisible } from '../layout/migrate';
 import type { LayoutRegion, LayoutSizes, LayoutVisible } from '../types/layout';
-
-const DEFAULT_SIZES: LayoutSizes = { left: 14, right: 20, panel: 30 };
 
 function validSize(value: unknown, fallback: number): number {
   const n = typeof value === 'number' ? value : Number(value);
@@ -13,32 +14,24 @@ function validSize(value: unknown, fallback: number): number {
 
 /**
  * 主框架分区状态（Pinia）。
- * 显隐和尺寸都落在 localStorage：顶栏「查看」菜单、工具栏、命令层、LayoutMain 共用这一份。
+ *
+ * 显隐和尺寸都落在 localStorage：顶栏「查看」菜单、顶栏开关、命令层、LayoutMain 共用这一份。
+ * 默认值、禅模式范围、尺寸约束都来自 layout/regions.ts——这里不再手写分区清单。
  */
 export const useLayoutStore = defineStore('layout', () => {
   const stored = createDebouncedPrefStorage(100);
 
-  const visible = useStorage<LayoutVisible>(
-    PREF.layoutVisible,
-    { right: false, panel: false, toolbar: false },
-    stored,
-    { mergeDefaults: true },
-  );
+  const visible = useStorage<LayoutVisible>(PREF.layoutVisible, defaultVisible(), stored, {
+    // 旧版存的是 left/right；读一次就换成 aside/inspector
+    mergeDefaults: (value) => migrateVisible(value),
+  });
 
-  const sizes = useStorage<LayoutSizes>(PREF.layoutSizes, DEFAULT_SIZES, stored, {
-    mergeDefaults: (storedSizes, defaults) => ({
-      left: validSize(storedSizes?.left, defaults.left),
-      right: validSize(storedSizes?.right, defaults.right),
-      panel: validSize(storedSizes?.panel, defaults.panel),
-    }),
+  const sizes = useStorage<LayoutSizes>(PREF.layoutSizes, migrateSizes(null), stored, {
+    mergeDefaults: (value) => migrateSizes(value),
   });
 
   /** 禅模式进入前的显隐；不持久化 */
-  const zenSaved = ref<Pick<LayoutVisible, 'toolbar' | 'left' | 'right' | 'panel'> | null>(null);
-
-  function setVisible(next: LayoutVisible) {
-    visible.value = { ...next };
-  }
+  const zenSaved = ref<LayoutVisible | null>(null);
 
   function isRegionOn(region: LayoutRegion): boolean {
     return visible.value[region] !== false;
@@ -53,43 +46,54 @@ export const useLayoutStore = defineStore('layout', () => {
   }
 
   function setSizes(next: Partial<LayoutSizes>) {
+    const cur = sizes.value;
     sizes.value = {
-      left: validSize(next.left, sizes.value.left),
-      right: validSize(next.right, sizes.value.right),
-      panel: validSize(next.panel, sizes.value.panel),
+      aside: validSize(next.aside, cur.aside),
+      inspector: validSize(next.inspector, cur.inspector),
+      panel: validSize(next.panel, cur.panel),
     };
   }
 
-  /** 禅模式：收起工具栏和所有侧栏，标题栏保留；退出时恢复进来之前的显隐 */
+  /** 禅模式：收起所有带 zen 的分区（顶栏与播放栏保留）；再点一次恢复进来之前的显隐 */
   function toggleZen() {
     if (zenSaved.value) {
       visible.value = { ...visible.value, ...zenSaved.value };
       zenSaved.value = null;
       return;
     }
-    zenSaved.value = {
-      toolbar: visible.value.toolbar,
-      left: visible.value.left,
-      right: visible.value.right,
-      panel: visible.value.panel,
-    };
-    visible.value = {
-      ...visible.value,
-      toolbar: false,
-      left: false,
-      right: false,
-      panel: false,
-    };
+    const saved: LayoutVisible = {};
+    for (const spec of REGIONS) {
+      if (!spec.zen || !spec.toggle) continue;
+      const key = spec.key as LayoutRegion;
+      saved[key] = isRegionOn(key);
+    }
+    zenSaved.value = saved;
+    const next: LayoutVisible = { ...visible.value };
+    for (const key of Object.keys(saved) as LayoutRegion[]) next[key] = false;
+    visible.value = next;
+  }
+
+  /**
+   * 应用一个布局预设：先切形态（data-layout 属性 + 持久化），再把该预设的
+   * 分区显隐与栏宽写一次。只在用户主动切布局时调用——启动时只恢复属性，
+   * 不动用户改过的显隐，否则每次开 App 都会把他们的调整覆盖掉。
+   */
+  function applyPreset(id: LayoutId) {
+    const preset = LAYOUTS.find((l) => l.id === id);
+    if (!preset) return;
+    setLayout(preset.id);
+    visible.value = { ...visible.value, ...preset.regions };
+    sizes.value = { ...sizes.value, ...preset.sizes };
   }
 
   return {
     visible,
     sizes,
-    setVisible,
     isRegionOn,
     setRegion,
     toggleRegion,
     setSizes,
+    applyPreset,
     toggleZen,
   };
 });
