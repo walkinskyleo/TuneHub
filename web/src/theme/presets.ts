@@ -8,7 +8,7 @@
  */
 import type { LayoutSizes, LayoutVisible } from '../types/layout';
 
-export type SkinId = 'standard' | 'console' | 'soft' | 'island';
+export type SkinId = 'standard' | 'console' | 'soft' | 'island' | 'line';
 export interface SkinPreset {
   id: SkinId;
   name: string;
@@ -21,6 +21,7 @@ export const SKINS: SkinPreset[] = [
   { id: 'console', name: '紧凑控制台', desc: '冷灰底色、方角控件、密度更高' },
   { id: 'soft', name: '柔白卡片', desc: '暖白 canvas + 大圆角卡片，阴影更柔' },
   { id: 'island', name: '浮岛', desc: '无描边、大圆角、重阴影，面板像浮在画布上' },
+  { id: 'line', name: '白描', desc: '冷白画布 + 1px 细描边，几乎不用阴影；大圆角、绿色状态色' },
 ];
 
 export const DEFAULT_SKIN: SkinId = 'standard';

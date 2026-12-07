@@ -25,11 +25,6 @@ export const router = createRouter({
       meta: { title: '分类' },
     },
     {
-      path: '/loose',
-      component: () => import('./modules/categories/LooseView.vue'),
-      meta: { title: '零散' },
-    },
-    {
       path: '/folders',
       component: () => import('./modules/folders/FoldersView.vue'),
       meta: { title: '文件夹' },

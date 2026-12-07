@@ -31,7 +31,7 @@
       <UiTagMenu
         v-model="tag"
         :groups="tagGroups"
-        :classifications="tagClassifications"
+        :categories="tagCategories"
         :tags="tags"
         @update:model-value="onFilterChange"
       />
@@ -273,7 +273,7 @@ const meta = useLibraryMetaStore();
 const artists = computed(() => meta.artists ?? []);
 const tags = computed(() => meta.tags?.tags ?? []);
 const tagGroups = computed(() => meta.tags?.groups ?? []);
-const tagClassifications = computed(() => meta.tags?.classifications ?? []);
+const tagCategories = computed(() => meta.tags?.categories ?? []);
 const stats = computed(
   () => meta.stats ?? { works: 0, assets: 0, artists: 0, textAssets: 0, lastScan: null },
 );

@@ -17,7 +17,7 @@ test('M4：作品内资产继承作品标签，同时保留自己的资产标签
   const store = new Store(join(root, '.data', 'tunehub.db'));
   try {
     store.setFolder('work', songDir, null, null, null);
-    store.setFolder('container', assetDir, null, null, null);
+    store.setFolder('category', assetDir, null, null, null);
     await reconcileAll(store, { roots: [root], levels: store.folderMap(), extractorVersion: 2 });
 
     const workId = store.workIdByFolder(songDir);

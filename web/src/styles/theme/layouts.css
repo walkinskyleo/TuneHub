@@ -43,7 +43,11 @@
 [data-layout='rail'] .navbar .nav-foot {
   display: none;
 }
+/* 图标栏里每一项是正方形图标块（边长 = --nav-item-h），不要拉成整行 */
 [data-layout='rail'] .navbar .nav-item {
+  width: var(--nav-item-h);
+  height: var(--nav-item-h);
+  margin-inline: auto;
   justify-content: center;
   padding: 0;
 }

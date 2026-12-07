@@ -88,17 +88,6 @@ const emit = defineEmits<{
   gap: 10px;
 }
 /* ---------- 路径栏 ---------- */
-/* 路径栏在页头里，和「详情 / 扫描 / 编辑」同一行 */
-.pathrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-/* 下边距挪到行上，否则按钮会比路径栏高出一条、垂直对不齐 */
-.pathrow .pathbar {
-  margin-bottom: 0;
-}
 .scan-btn {
   flex: none;
 }

@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 import type { Database } from 'better-sqlite3';
 import { ensureSchema } from './schema.js';
 
@@ -37,7 +38,7 @@ const MIGRATIONS: Migration[] = [
           label TEXT,
           parent_path TEXT,
           ord INTEGER NOT NULL DEFAULT 0,
-          classification_id INTEGER,
+          category_id INTEGER,
           ignored INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS ext_types (
@@ -112,6 +113,16 @@ const MIGRATIONS: Migration[] = [
         );
         CREATE INDEX IF NOT EXISTS idx_operations_batch ON operations(batch_id);
       `);
+    },
+  },
+  {
+    version: 4,
+    name: '补齐目录标记的 parent_path',
+    up(db) {
+      // 旧版标记只写了 path，目录浏览按 parent_path 找子项时会全部显示未标记。
+      const rows = db.prepare('SELECT path FROM folders WHERE parent_path IS NULL').all() as { path: string }[];
+      const update = db.prepare('UPDATE folders SET parent_path=? WHERE path=?');
+      for (const row of rows) update.run(dirname(row.path), row.path);
     },
   },
 ];

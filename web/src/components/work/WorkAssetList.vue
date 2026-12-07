@@ -101,7 +101,7 @@
                 :tags="a.tags ?? []"
                 :inherited="tags"
                 :groups="tagData.groups"
-                :classifications="tagData.classifications"
+                :categories="tagData.categories"
                 :options="tagData.tags"
                 @updated="(updated) => onAssetTagsUpdated(a, updated)"
               />

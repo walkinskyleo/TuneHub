@@ -10,7 +10,7 @@
  *   皮肤  data-skin   = standard | console | soft | island
  *   主色  <html> 内联变量（优先级最高）
  *   布局  data-layout = classic | rail | focus
- *   背景  <html> 内联变量（只覆盖 --bg / --surface-2，按明暗收敛）
+ *   背景  <html> 内联变量（派生一整套中性阶梯，按明暗收敛；换皮肤会清掉）
  */
 export {
   theme,

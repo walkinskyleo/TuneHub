@@ -161,7 +161,7 @@ export abstract class SystemPart extends ContentPart {
         `SELECT COUNT(*) c FROM assets a
           WHERE (a.work_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM works w WHERE w.id = a.work_id))
              OR (a.asset_root IS NOT NULL AND NOT EXISTS (
-                   SELECT 1 FROM folders f WHERE f.path = a.asset_root AND f.level = 'container'))`,
+                   SELECT 1 FROM folders f WHERE f.path = a.asset_root AND f.level = 'category'))`,
       )
       .get() as { c: number };
     return r.c;

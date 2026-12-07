@@ -35,19 +35,39 @@
       </button>
     </template>
   </UiImagePreview>
+
+  <!-- 文本：应用级查看器，只读预览正文，不离开当前页面 -->
+  <UiTextViewer
+    :open="textOpen"
+    :title="textView?.title ?? ''"
+    :subtitle="textView?.subtitle ?? ''"
+    :path="textView?.path ?? ''"
+    :content="textView?.content ?? ''"
+    @update:open="(open) => !open && closeText()"
+  >
+    <template #actions>
+      <button v-if="textView" type="button" class="ui-btn ui-btn--sm" @click="openInTextLibrary">
+        <IconNotebook />在文本库打开
+      </button>
+    </template>
+  </UiTextViewer>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
 import IconArrowSquareOut from '~icons/ph/arrow-square-out';
+import IconNotebook from '~icons/ph/notebook';
 import UiButton from '../ui/UiButton.vue';
 import UiVideoPlayer from '../ui/UiVideoPlayer.vue';
 import UiImagePreview from '../ui/UiImagePreview.vue';
-import { openWithDefaultApp } from '../../control';
+import UiTextViewer from '../ui/UiTextViewer.vue';
+import { openTextLibrary, openWithDefaultApp } from '../../control';
 import {
   closeImages,
+  closeText,
   closeVideo,
   imageView,
+  textView,
   videoView,
 } from '../../stores/mediaOverlay';
 import type { OverlayImage } from '../../types/media';
@@ -67,6 +87,13 @@ const imagesOpen = computed({
   },
 });
 
+const textOpen = computed({
+  get: () => textView.value !== null,
+  set: (open: boolean) => {
+    if (!open) closeText();
+  },
+});
+
 const imageIndex = computed({
   get: () => imageView.value?.index ?? 0,
   set: (index: number) => {
@@ -82,5 +109,12 @@ function openVideoExternally() {
   const id = videoView.value?.assetId;
   closeVideo();
   if (id != null) void openWithDefaultApp(id);
+}
+
+/** 查看器的「在文本库打开」：关掉浮层，进入文本页并定位到这条 */
+function openInTextLibrary() {
+  const id = textView.value?.id;
+  closeText();
+  if (id != null) void openTextLibrary({ id });
 }
 </script>

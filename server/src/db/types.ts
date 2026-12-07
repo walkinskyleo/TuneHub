@@ -3,7 +3,7 @@ import { type TagTone } from '../core/tags.js';
 export interface TagRef {
   id: number;
   name: string;
-  classificationId: number;
+  categoryId: number;
   groupId: number | null;
 }
 
@@ -31,10 +31,10 @@ export interface WorkRow {
 export type WorksSort = 'updated' | 'name' | 'created' | 'assets';
 export type SortDir = 'asc' | 'desc';
 
-export interface TagClassification {
+export interface TagCategory {
   id: number;
   name: string;
-  kind: 'work' | 'file' | 'custom';
+  kind: 'work' | 'file' | 'category';
   tone: TagTone;
   sort: number;
   /** 该分类下的标签数量 */
@@ -43,7 +43,7 @@ export interface TagClassification {
 
 export interface TagGroup {
   id: number;
-  classificationId: number;
+  categoryId: number;
   name: string;
   tone: TagTone;
   sort: number;
@@ -54,7 +54,7 @@ export interface TagGroup {
 export interface Tag {
   id: number;
   name: string;
-  classificationId: number;
+  categoryId: number;
   groupId: number | null;
   sort: number;
   /** 使用该标签的作品数量 */
@@ -64,7 +64,7 @@ export interface Tag {
 }
 
 export interface TagsData {
-  classifications: TagClassification[];
+  categories: TagCategory[];
   groups: TagGroup[];
   tags: Tag[];
 }
@@ -98,8 +98,8 @@ export interface ScanRuleSet {
 }
 
 export interface CategorySummary {
-  classification: TagClassification;
-  containers: { path: string; name: string; count: number }[];
+  category: TagCategory;
+  directories: { path: string; name: string; count: number }[];
   total: number;
 }
 
@@ -131,7 +131,7 @@ export interface AssetRow {
   text_content: string | null;
   /** 仅有资产标签时由读取层补齐 */
   tags?: TagRef[];
-  /** 继承自作品/容器的标签，由读取层补齐 */
+  /** 继承自作品/分类的标签，由读取层补齐 */
   inheritedTags?: TagRef[];
 }
 
@@ -203,10 +203,11 @@ export interface AssetListItem {
 export interface AssetFilter {
   q?: string;
   role?: string;
-  source?: 'all' | 'work' | 'asset' | 'loose';
+  /** category：分类目录里的资产（不属于作品，但归属于某个自定义分类） */
+  source?: 'all' | 'work' | 'asset' | 'category' | 'loose';
   root?: string;
-  /** 只列某个自定义分类的容器资产 */
-  classificationId?: number;
+  /** 只列某个自定义分类的目录资产 */
+  categoryId?: number;
   tagIds?: number[];
   limit?: number;
   offset?: number;

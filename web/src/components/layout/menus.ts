@@ -54,22 +54,6 @@ export function buildMenus(): AppMenu[] {
       ],
     },
     {
-      key: 'edit',
-      label: '编辑',
-      items: [
-        placeholder('撤销'),
-        placeholder('重做'),
-        SEP,
-        placeholder('全选', '作品库编辑模式'),
-        placeholder('清除选择', '作品库编辑模式'),
-        SEP,
-        commandItem('nav.search'),
-        SEP,
-        placeholder('批量编辑标签…', '作品库 → 编辑'),
-        placeholder('批量设置艺人…', '作品库 → 编辑'),
-      ],
-    },
-    {
       key: 'view',
       label: '查看',
       items: [

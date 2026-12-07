@@ -55,11 +55,11 @@ export function applyScanRules(built: ContentSnapshot, rules: ScanRuleSet | unde
   const works = built.works
     .filter((w) => !pathIgnored(w.folderPath, rules.ignoreGlobs))
     .map((w) => ({ ...w, files: filterFilesByRules(w.files, rules) }));
-  const containers = built.containers
+  const categories = built.categories
     .filter((c) => !pathIgnored(c.root, rules.ignoreGlobs))
     .map((c) => ({ ...c, files: filterFilesByRules(c.files, rules) }));
   const loose = filterFilesByRules(built.loose, rules);
-  return { ...built, works, containers, loose };
+  return { ...built, works, categories, loose };
 }
 
 /**
@@ -377,12 +377,12 @@ export function cleanupOrphanTagRefs(store: Store): number {
     const assets = db
       .prepare("DELETE FROM tag_refs WHERE object_type='asset' AND object_key NOT IN (SELECT path FROM assets)")
       .run().changes;
-    const containers = db
+    const categories = db
       .prepare(
-        "DELETE FROM tag_refs WHERE object_type='container' AND object_key NOT IN (SELECT path FROM folders WHERE level='container')",
+        "DELETE FROM tag_refs WHERE object_type='category' AND object_key NOT IN (SELECT path FROM folders WHERE level='category')",
       )
       .run().changes;
-    return Number(works) + Number(assets) + Number(containers);
+    return Number(works) + Number(assets) + Number(categories);
   });
   return tx();
 }
@@ -408,7 +408,7 @@ export async function reconcileAssetRoots(
   // 只清理「已经不再标为资产库」的根；盘符离线/读取失败时标记还在，旧数据保留。
   const marked = new Set(
     (
-      store.db.prepare("SELECT path FROM folders WHERE level='container'").all() as { path: string }[]
+      store.db.prepare("SELECT path FROM folders WHERE level='category'").all() as { path: string }[]
     )
       .map((r) => r.path)
       .filter((path) => !pathIgnored(path, input.rules?.ignoreGlobs)),
@@ -463,15 +463,15 @@ export async function reconcileAll(store: Store, input: ReconcileAllInput): Prom
     if (removeIndexWork(store, workKey)) removed++;
   }
 
-  for (const container of built.containers) {
-    reconcileAssetRoot(store, container.root, container.files);
+  for (const category of built.categories) {
+    reconcileAssetRoot(store, category.root, category.files);
   }
-  const seenContainers = new Set(built.containers.map((c) => c.root));
-  const existingContainers = store.db
+  const seenCategories = new Set(built.categories.map((c) => c.root));
+  const existingCategories = store.db
     .prepare("SELECT DISTINCT asset_root FROM assets WHERE work_id IS NULL AND asset_root IS NOT NULL")
     .all() as { asset_root: string }[];
-  for (const { asset_root } of existingContainers) {
-    if (seenContainers.has(asset_root)) continue;
+  for (const { asset_root } of existingCategories) {
+    if (seenCategories.has(asset_root)) continue;
     if (input.scopeDir && !isWithin(asset_root, input.scopeDir)) continue;
     if (failedRoots.some((root) => isWithin(asset_root, root))) continue;
     removeAssetRoot(store, asset_root);
@@ -509,13 +509,13 @@ export interface ReconcileTreeResult extends BuildIndexResult {
 }
 
 /**
- * 子树对账：只重建 `dir` 下的作品/容器/零散；`all/roots` 才整库。
+ * 子树对账：只重建 `dir` 下的作品/分类/零散；`all/roots` 才整库。
  */
 export async function reconcileTree(store: Store, input: ReconcileTreeInput): Promise<ReconcileTreeResult> {
-  // 子树如果落在某个作品/容器内部，直接重建它的归属边界：
+  // 子树如果落在某个作品/分类内部，直接重建它的归属边界：
   // 否则子目录里的文件会被误当成零散资产。
   const owners = Object.entries(input.levels)
-    .filter(([, level]) => level === 'work' || level === 'container')
+    .filter(([, level]) => level === 'work' || level === 'category')
     .map(([path]) => path)
     .filter((path) => isWithin(input.dir, path))
     .sort((a, b) => b.length - a.length);

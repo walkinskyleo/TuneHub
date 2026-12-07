@@ -38,7 +38,7 @@
                     v-for="t in row.data.inheritedTags.slice(0, 4)"
                     :key="`i-${t.id}`"
                     class="ttag ttag--inherited"
-                    :title="`继承自作品/容器：${t.name}`"
+                    :title="`继承自作品或分类：${t.name}`"
                   >{{ t.name }}</span>
                   <span v-if="row.data.inheritedTags.length > 4" class="ttag ttag--more">
                     +{{ row.data.inheritedTags.length - 4 }}

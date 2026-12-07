@@ -53,7 +53,7 @@
 .nav-group + .nav-group { margin-top: 10px; }
 .nav-group-label { padding: 0 12px 4px; color: var(--text-3); font-size: 10px; font-weight: 600; letter-spacing: 0.12em; }
 .nav-item { position: relative; display: flex; align-items: center; gap: 10px; height: var(--nav-item-h); padding: 0 12px; border-radius: var(--r-md); color: var(--text-2); font-size: 14px; transition: background 0.15s, color 0.15s; }
-.nav-item .nav-ico { width: 20px; display: grid; place-items: center; font-size: 18px; }
+.nav-item .nav-ico { width: 20px; height: 20px; display: grid; place-items: center; font-size: 18px; }
 .nav-item:hover { background: var(--surface-2); color: var(--text); }
 .nav-item.router-link-active { background: var(--surface-2); color: var(--text); font-weight: 600; }
 .nav-item.router-link-active .nav-ico { color: var(--accent); }
@@ -102,7 +102,8 @@
   :root { --nav-w: 64px; }
   .nav-inner { padding: 12px 8px; }
   .nav-group-label, .nav-label, .nav-caret, .nav-foot { display: none; }
-  .nav-item { justify-content: center; padding: 0; }
+  /* 导航项收成正方形图标块，规则同 [data-layout='rail']，两处一起改 */
+  .nav-item { width: var(--nav-item-h); height: var(--nav-item-h); justify-content: center; padding: 0; margin-inline: auto; }
 }
 
 .playerbar { grid-column: 1 / 3; grid-row: 2; height: var(--player-h); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: clamp(12px, 2vw, 26px); padding: 0 clamp(14px, 2.2vw, 28px); z-index: var(--z-player); }

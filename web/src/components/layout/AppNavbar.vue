@@ -10,13 +10,12 @@
             <div class="nav-group-label">分类</div>
             <NavItem to="/works" label="作品" :icon="IconMusic" />
             <NavItem
-              v-for="c in customClasses"
+              v-for="c in categories"
               :key="c.id"
               :to="`/category/${c.id}`"
               :label="c.name"
               :icon="IconTag"
             />
-            <NavItem to="/loose" label="零散" :icon="IconStack" />
           </div>
           <div class="nav-group">
             <div class="nav-group-label">视图</div>
@@ -45,7 +44,6 @@
                 </button>
               </template>
             </UiDropdownMenu>
-            <NavItem to="/tasks" label="任务" :icon="IconTasks" />
             <NavItem to="/settings" label="设置" :icon="IconGear" />
           </div>
         </nav>
@@ -65,7 +63,6 @@ import IconMusic from '~icons/ph/music-notes';
 import IconWaveform from '~icons/ph/waveform';
 import IconFolder from '~icons/ph/folders';
 import IconStack from '~icons/ph/stack';
-import IconTasks from '~icons/ph/list-checks';
 import IconNotebook from '~icons/ph/notebook';
 import IconTag from '~icons/ph/tag';
 import IconGear from '~icons/ph/gear-six';
@@ -83,8 +80,8 @@ const router = useRouter();
 const plugins = usePluginsStore();
 const meta = useLibraryMetaStore();
 
-const customClasses = computed(
-  () => meta.tags?.classifications.filter((c) => c.kind === 'custom') ?? [],
+const categories = computed(
+  () => meta.tags?.categories.filter((c) => c.kind === 'category') ?? [],
 );
 const isPluginRoute = computed(() => route.path.startsWith('/plugin/'));
 const pluginNav = computed(() => plugins.items.filter((item) => item.enabled && item.uiUrl));
@@ -123,9 +120,9 @@ onMounted(() => {
   min-height: 0;
 }
 
-/* 「工具插件」：插件入口都收进这个下拉菜单 */
+/* 「工具插件」：插件入口都收进这个下拉菜单。
+   不写 width：经典布局靠 flex 拉伸占满一行，图标栏 / 窄屏由全局规则收成正方形。 */
 .nav-item--tools {
-  width: 100%;
   border: 0;
   background: transparent;
   font: inherit;

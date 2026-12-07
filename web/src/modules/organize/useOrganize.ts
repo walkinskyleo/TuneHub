@@ -64,7 +64,7 @@ export function pathParts(full: string): { dir: string; name: string } {
   const rootSegs = root.split(/[\\/]/).filter(Boolean);
   const rootName = rootSegs[rootSegs.length - 1] ?? root;
   const rel = segs.slice(rootSegs.length);
-  // 常规深度（分类/作品/资产组）整条显示；再深就收成「库名\…\最近两级」
+  // 常规深度（资料库/作品/分类）整条显示；再深就收成「库名\…\最近两级」
   const dir =
     rel.length <= 3 ? [rootName, ...rel].join('\\') : [rootName, '…', ...rel.slice(-2)].join('\\');
   return { dir, name };

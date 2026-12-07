@@ -70,25 +70,6 @@
       @asset-tags-updated="onAssetTagsUpdated"
       @rescan="rescanWork"
     />
-
-    <UiTextViewer
-      v-model:open="textOpen"
-      :title="textAsset ? fileName(textAsset) : ''"
-      :subtitle="textSubtitle"
-      :path="textAsset?.path ?? ''"
-      :content="textAsset?.text_content ?? ''"
-    >
-      <template #actions>
-        <router-link
-          v-if="textAsset"
-          class="ui-btn ui-btn--sm"
-          :to="`/text?open=${textAsset.id}`"
-          @click="textAsset = null"
-        >
-          <IconNotebook />在文本库打开
-        </router-link>
-      </template>
-    </UiTextViewer>
   </section>
 </template>
 
@@ -100,6 +81,7 @@ import { useLibraryMetaStore } from '../../stores/libraryMeta';
 import {
   addToQueue,
   closeImages,
+  closeText,
   closeVideo,
   isPlaying,
   openImages,
@@ -107,6 +89,7 @@ import {
   openWithDefaultApp,
   playAsset,
   playList,
+  previewText,
   reveal as revealTarget,
   revealFolder as revealFolderInExplorer,
   toggleAsset,
@@ -118,15 +101,13 @@ import WorkDetailHeader from './WorkDetailHeader.vue';
 import WorkEditForm from './WorkEditForm.vue';
 import { extLabel, isImageRole } from './assetDisplay';
 import UiButton from '../ui/UiButton.vue';
-import UiTextViewer from '../ui/UiTextViewer.vue';
-import IconNotebook from '~icons/ph/notebook';
 import IconWarningCircle from '~icons/ph/warning-circle';
-import { fileName, fmtSize, roleLabel } from '../../utils';
+import { fileName, fmtSize } from '../../utils';
 
 const props = defineProps<{ workId: number; embedded?: boolean }>();
 
 const work = ref<(WorkRow & { assets: AssetRow[] }) | null>(null);
-const tagData = ref<TagsData>({ classifications: [], groups: [], tags: [] });
+const tagData = ref<TagsData>({ categories: [], groups: [], tags: [] });
 const meta = useLibraryMetaStore();
 const loading = ref(false);
 const scanning = ref(false);
@@ -167,7 +148,7 @@ async function rescanWork() {
     work.value = res.work;
     markWorkPatched(work.value);
     coverError.value = false;
-    textAsset.value = null;
+    closeText();
     closeVideo();
     closeImages();
     fillForm();
@@ -181,7 +162,7 @@ async function rescanWork() {
   }
 }
 
-/* ---------- 编辑：艺人 / 分类 / 标题 ---------- */
+/* ---------- 编辑：艺人 / 标题 ---------- */
 const editing = ref(false);
 const saving = ref(false);
 const saveError = ref('');
@@ -251,7 +232,7 @@ async function loadWork() {
   error.value = '';
   editing.value = false;
   coverError.value = false;
-  textAsset.value = null;
+  closeText();
   try {
     work.value = await api.work(currentId.value);
     fillForm();
@@ -297,21 +278,9 @@ function previewItems(): OverlayImage[] {
   }));
 }
 
-/* ---------- 文本预览：点击歌词 / 笔记时在弹窗里看正文，不离开详情页 ---------- */
-const textAsset = ref<AssetRow | null>(null);
-const textOpen = computed({
-  get: () => textAsset.value !== null,
-  set: (v: boolean) => {
-    if (!v) textAsset.value = null;
-  },
-});
-const textSubtitle = computed(() => {
-  const a = textAsset.value;
-  if (!a) return '';
-  return [work.value?.title, roleLabel(a.role), fmtSize(a.size)].filter(Boolean).join(' · ');
-});
+/* ---------- 文本查看器：应用级浮层，和其他浮层一样交给 control/open ---------- */
 function openText(a: AssetRow) {
-  textAsset.value = a;
+  void previewText({ id: a.id });
 }
 
 /* ---------- 视频播放：交给 App 级浮层，这里只负责「打开哪一条」 ---------- */
@@ -413,7 +382,7 @@ onMounted(async () => {
 
 // 详情页被 KeepAlive 缓存：离开页面时收起文本 / 视频 / 图片浮层，回来不残留
 onDeactivated(() => {
-  textAsset.value = null;
+  closeText();
   closeVideo();
   closeImages();
 });

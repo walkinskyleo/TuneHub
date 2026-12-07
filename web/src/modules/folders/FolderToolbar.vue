@@ -4,6 +4,8 @@ import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 defineProps<{
   dirCount: number;
   fileCount: number;
+  /** 已进入作品 / 分类边界：里面的目录不再有「未标记」这个可选层级 */
+  locked?: boolean;
 }>();
 
 const filter = defineModel<string>({ default: '' });
@@ -17,10 +19,9 @@ const filter = defineModel<string>({ default: '' });
 
     <div class="levels" role="note" aria-label="层级图例">
       <span class="lvchip lv-root" title="你添进来的文件夹，可以有多个"><i class="dot"></i>资料库</span>
-      <span class="lvchip lv-work" title="一部作品一个文件夹"><i class="dot"></i>作品</span>
-      <span class="lvchip lv-container" title="自定义分类的容器"><i class="dot"></i>容器</span>
-      <span class="lvchip lv-sub" title="作品内的资产分组"><i class="dot"></i>资产组</span>
-      <span class="lvchip lv-unmarked" title="未标记：直属文件归零散资产"><i class="dot"></i>未标记</span>
+      <span class="lvchip lv-work" title="默认分类：一部作品一个文件夹"><i class="dot"></i>作品</span>
+      <span class="lvchip lv-category" title="一个目录就是一个自定义分类"><i class="dot"></i>分类</span>
+      <span v-if="!locked" class="lvchip lv-unmarked" title="未标记目录：直属文件归零散资产，可标为作品或分类"><i class="dot"></i>未标记</span>
     </div>
 
     <div class="filter">
@@ -78,21 +79,18 @@ const filter = defineModel<string>({ default: '' });
 .toolbar .filter {
   margin-left: auto;
   flex: none;
-  width: 180px;
+  width: var(--page-search-w);
 }
 .lv-root {
-  color: var(--accent);
+  color: var(--lv-root);
 }
 .lv-root .dot {
-  background: var(--accent);
+  background: var(--lv-root);
 }
 .lv-work .dot {
-  background: var(--success);
+  background: var(--lv-work);
 }
-.lv-container .dot {
-  background: var(--warn);
-}
-.lv-sub .dot {
-  background: #8b5cf6;
+.lv-category .dot {
+  background: var(--lv-category);
 }
 </style>

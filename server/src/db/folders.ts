@@ -1,12 +1,13 @@
+import { dirname } from 'node:path';
 import { Db } from './connection.js';
 import type { FolderLevel, FolderMark } from '../core/types.js';
-/** 目录标记：资料库根 / 容器 / 作品目录，以及忽略标记。 */
+/** 目录标记：资料库根 / 分类 / 作品目录，以及忽略标记。 */
 export abstract class FoldersPart extends Db {
   // ---- folders（资料库 / 分类 / 作品标记） ----
   listFolders(): FolderMark[] {
     const rows = this.db
       .prepare(
-        'SELECT path, level, label, parent_path AS parentPath, ord, classification_id AS classificationId, ignored FROM folders ORDER BY path',
+        'SELECT path, level, label, parent_path AS parentPath, ord, category_id AS categoryId, ignored FROM folders ORDER BY path',
       )
       .all() as Array<Omit<FolderMark, 'ignored'> & { ignored: number }>;
     return rows.map((r) => ({ ...r, ignored: r.ignored === 1 }));
@@ -27,7 +28,7 @@ export abstract class FoldersPart extends Db {
   foldersUnder(parentPath: string): Map<string, FolderMark> {
     const rows = this.db
       .prepare(
-        `SELECT path, level, label, parent_path AS parentPath, ord, classification_id AS classificationId, ignored
+        `SELECT path, level, label, parent_path AS parentPath, ord, category_id AS categoryId, ignored
            FROM folders WHERE parent_path=?`,
       )
       .all(parentPath) as Array<Omit<FolderMark, 'ignored'> & { ignored: number }>;
@@ -41,16 +42,19 @@ export abstract class FoldersPart extends Db {
     path: string,
     label: string | null,
     parentPath: string | null,
-    classificationId: number | null = null,
+    categoryId: number | null = null,
   ): void {
+    // 目录浏览按 parent_path 取直接子项标记；调用方通常只给 path，
+    // 这里统一补出父目录，避免标了作品/分类却仍显示「未标记」。
+    const parent = parentPath ?? dirname(path);
     this.db
       .prepare(
-        `INSERT INTO folders(path, level, label, parent_path, classification_id, ignored) VALUES(?, ?, ?, ?, ?, 0)
+        `INSERT INTO folders(path, level, label, parent_path, category_id, ignored) VALUES(?, ?, ?, ?, ?, 0)
          ON CONFLICT(path) DO UPDATE SET level = excluded.level, label = COALESCE(excluded.label, folders.label),
                                         parent_path = COALESCE(excluded.parent_path, folders.parent_path),
-                                        classification_id = excluded.classification_id, ignored = 0`,
+                                        category_id = excluded.category_id, ignored = 0`,
       )
-      .run(path, level, label, parentPath, classificationId);
+      .run(path, level, label, parent, categoryId);
   }
 
   /** 忽略/恢复一个目录：忽略不是分类，只控制扫描是否进入。 */
@@ -58,16 +62,16 @@ export abstract class FoldersPart extends Db {
     if (ignored) {
       this.db
         .prepare(
-          "INSERT INTO folders(path, level, ignored) VALUES(?, 'unmarked', 1) ON CONFLICT(path) DO UPDATE SET ignored=1",
+          "INSERT INTO folders(path, level, parent_path, ignored) VALUES(?, 'unmarked', ?, 1) ON CONFLICT(path) DO UPDATE SET ignored=1, parent_path=COALESCE(folders.parent_path, excluded.parent_path)",
         )
-        .run(path);
+        .run(path, dirname(path));
       return;
     }
     this.db.prepare('UPDATE folders SET ignored=0 WHERE path=?').run(path);
     // 只为了忽略而建的占位标记，恢复后删掉，避免列表里多一条「未标记」
     this.db
       .prepare(
-        "DELETE FROM folders WHERE path=? AND level='unmarked' AND ignored=0 AND label IS NULL AND parent_path IS NULL AND classification_id IS NULL",
+        "DELETE FROM folders WHERE path=? AND level='unmarked' AND ignored=0 AND label IS NULL AND category_id IS NULL",
       )
       .run(path);
   }

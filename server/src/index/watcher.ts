@@ -47,10 +47,10 @@ export function innermostWorkAncestor(filePath: string, levels: Record<string, F
   return null;
 }
 
-function innermostContainerAncestor(filePath: string, levels: Record<string, FolderLevel>): string | null {
+function innermostCategoryAncestor(filePath: string, levels: Record<string, FolderLevel>): string | null {
   let p = filePath;
   for (;;) {
-    if (levels[p] === 'container') return p;
+    if (levels[p] === 'category') return p;
     const parent = dirname(p);
     if (parent === p) break;
     p = parent;
@@ -144,13 +144,13 @@ export function createIndexWatcher(options: WatcherOptions): WatcherHandle {
 
   const classify = (fullPath: string): void => {
     const lv = levels();
-    if (lv[fullPath] === 'container') {
+    if (lv[fullPath] === 'category') {
       push({ kind: 'asset-root', root: fullPath });
       return;
     }
-    const container = innermostContainerAncestor(fullPath, lv);
-    if (container) {
-      push({ kind: 'asset-root', root: container });
+    const category = innermostCategoryAncestor(fullPath, lv);
+    if (category) {
+      push({ kind: 'asset-root', root: category });
       return;
     }
     if (lv[fullPath] === 'work') {
@@ -183,7 +183,7 @@ export function createIndexWatcher(options: WatcherOptions): WatcherHandle {
         unwatchUnder(fullPath);
         return;
       }
-      if (lv[fullPath] === 'container') {
+      if (lv[fullPath] === 'category') {
         push({ kind: 'remove-asset-root', root: fullPath });
         unwatchUnder(fullPath);
         return;
@@ -200,7 +200,7 @@ export function createIndexWatcher(options: WatcherOptions): WatcherHandle {
         if (lv[fullPath] === 'work') {
           push({ kind: 'work', folderPath: fullPath });
           await watchTree(fullPath);
-        } else if (lv[fullPath] === 'container') {
+        } else if (lv[fullPath] === 'category') {
           push({ kind: 'asset-root', root: fullPath });
           await watchTree(fullPath);
         } else {

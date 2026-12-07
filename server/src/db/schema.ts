@@ -3,7 +3,7 @@ import type { Database } from 'better-sqlite3';
  * P0 之后的表结构（不做旧库迁移，开发期直接清空重建）。
  *
  * - 内容层：works / assets / folders；作品没有状态列；
- * - 字典层：tag_classifications → tag_groups → tags；
+ * - 字典层：tag_categories → tag_groups → tags；
  * - 引用层：tag_refs(object_type, object_key, tag_id)。
  */
 /** 抽取规则版本。改分类/命名/文本规则时 +1，队列会对所有作品懒重算。 */
@@ -58,10 +58,10 @@ export function ensureSchema(db: Database): void {
     CREATE INDEX IF NOT EXISTS idx_assets_asset_root ON assets(asset_root);
 
     -- 标签字典：分类 → 分组 → 标签；不绑定任何对象类型。
-    CREATE TABLE IF NOT EXISTS tag_classifications (
+    CREATE TABLE IF NOT EXISTS tag_categories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL COLLATE NOCASE,
-      kind TEXT NOT NULL DEFAULT 'custom',
+      kind TEXT NOT NULL DEFAULT 'category',
       tone TEXT NOT NULL DEFAULT 'default',
       sort INTEGER NOT NULL DEFAULT 0,
       template_key TEXT UNIQUE,
@@ -70,17 +70,17 @@ export function ensureSchema(db: Database): void {
     );
     CREATE TABLE IF NOT EXISTS tag_groups (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      classification_id INTEGER NOT NULL,
+      category_id INTEGER NOT NULL,
       name TEXT NOT NULL COLLATE NOCASE,
       tone TEXT NOT NULL DEFAULT 'default',
       sort INTEGER NOT NULL DEFAULT 0,
       template_key TEXT UNIQUE,
       created_at TEXT,
-      UNIQUE(classification_id, name)
+      UNIQUE(category_id, name)
     );
     CREATE TABLE IF NOT EXISTS tags (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      classification_id INTEGER NOT NULL,
+      category_id INTEGER NOT NULL,
       group_id INTEGER,
       name TEXT NOT NULL COLLATE NOCASE,
       template_key TEXT UNIQUE,
@@ -88,9 +88,9 @@ export function ensureSchema(db: Database): void {
       created_at TEXT
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_tags_group_name
-      ON tags(classification_id, IFNULL(group_id, 0), name);
+      ON tags(category_id, IFNULL(group_id, 0), name);
 
-    -- 引用：对象类型 + 稳定标识 + tag_id；不写死容器/文件语义。
+    -- 引用：对象类型 + 稳定标识 + tag_id；不写死分类/文件语义。
     CREATE TABLE IF NOT EXISTS tag_refs (
       object_type TEXT NOT NULL,
       object_key TEXT NOT NULL,

@@ -66,7 +66,7 @@ const emit = defineEmits<{
         </span>
       </div>
       <div class="warn-row" v-for="o in orphans" :key="o.path">
-        <span class="warn-lv" :class="'lv-' + o.level">{{ levelShort(o.level) }}</span>
+        <span class="warn-lv">{{ levelShort(o.level) }}</span>
         <span class="warn-p" :title="o.path">{{ o.path }}</span>
         <span class="row-menu" @click.stop>
           <UiDropdownMenu :items="orphanMenu(o)" side="bottom" align="end">

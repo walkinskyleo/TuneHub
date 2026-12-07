@@ -86,4 +86,4 @@ export function openImages(items: OverlayImage[], index = 0): void {
   imageView.value = { items, index: index < 0 ? 0 : index };
 }
 
-export { closeImages, closeVideo } from '../../stores/mediaOverlay';
+export { closeImages, closeText, closeVideo } from '../../stores/mediaOverlay';

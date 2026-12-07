@@ -17,7 +17,7 @@
           </div>
 
           <h3>文本命中 ({{ result.textHits.length }})</h3>
-          <div class="hit" v-for="t in result.textHits" :key="t.id" @click="openText(t.id)">
+          <div class="hit" v-for="t in result.textHits" :key="t.id" @click="openTextLibrary({ id: t.id })">
             <div class="tname">{{ t.work_title || t.path }}</div>
             <div class="snippet">{{ t.snippet }}</div>
           </div>
@@ -31,12 +31,12 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
 import { api, type TextHit, type WorkRow } from '../../api';
+import { openTextLibrary } from '../../control';
 import PageHeader from '../../components/layout/PageHeader.vue';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
 
-const router = useRouter();
 const route = useRoute();
 const query = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim() : ''));
 const result = ref<{ works: WorkRow[]; textHits: TextHit[] } | null>(null);
@@ -65,10 +65,6 @@ watch(
   () => route.query.q,
   () => run(),
 );
-
-function openText(id: number) {
-  router.push(`/text?open=${id}`);
-}
 </script>
 
 <style scoped>

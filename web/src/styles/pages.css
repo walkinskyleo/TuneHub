@@ -4,8 +4,11 @@
 .ph-main { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1; }
 .ph-meta { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ph-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+/* 列表页搜索框统一宽度，基准是作品页 */
+:root { --page-search-w: 220px; }
 .page-toolbar { flex: none; min-height: 44px; padding: 8px var(--pad-x); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .page-toolbar input { flex: 1; min-width: 160px; }
+.page-toolbar .ui-search { flex: 0 0 var(--page-search-w); width: var(--page-search-w); }
 .page-body { flex: 1; min-width: 0; min-height: 0; }
 .page-title { font-size: 20px; font-weight: var(--fw-title); margin: 0; letter-spacing: -0.2px; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -75,7 +78,7 @@
 /* ===== 文本工作台 ===== */
 .text-page { display: flex; flex-direction: column; height: 100%; padding: 0; }
 .text-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 18px; padding: var(--pad-t) var(--pad-x) var(--pad-b); }
-.text-toolbar .ui-search { flex: 1; max-width: 420px; }
+.text-toolbar .ui-search { flex: 0 0 var(--page-search-w); width: var(--page-search-w); max-width: none; }
 .text-list { background: var(--surface); border: 0; border-radius: var(--r-lg); padding: 10px; display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
 /* 左栏走虚拟滚动：内层 wrapper 负责撑总高度 + 滚动偏移，所以行必须定高（54px 与 ROW_H 对齐） */
 .text-list .items { display: block; }

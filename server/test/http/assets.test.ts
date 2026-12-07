@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { makeTestApp } from '../helpers/app.js';
 
-/** 造一部作品 + 两个资产（一个音频在作品内、一个独立图片） */
+/** 造一部作品 + 两个资产（一个音频在作品内、一个独立图片）+ 一个分类目录里的资产 */
 function seed(app: Awaited<ReturnType<typeof makeTestApp>>) {
   const { store } = app;
   const insWork = store.db.prepare('INSERT INTO works(work_key, title, asset_count, updated_at) VALUES(?, ?, 1, ?)');
@@ -15,9 +15,12 @@ function seed(app: Awaited<ReturnType<typeof makeTestApp>>) {
   );
   const audioPath = join(app.dir, 'a.wav');
   const loosePath = join(app.dir, 'cover.jpg');
+  const projectRoot = join(app.dir, 'lib');
+  const projectPath = join(projectRoot, 'sound.wav');
   insAsset.run(workId, null, audioPath, 'a.wav', '.wav', 'audio', 16, 1700000000000);
   insAsset.run(null, null, loosePath, 'cover.jpg', '.jpg', 'cover', 16, 1700000000000);
-  const audioId = (store.db.prepare("SELECT id FROM assets WHERE ext='.wav'").get() as { id: number }).id;
+  insAsset.run(null, projectRoot, projectPath, 'sound.wav', '.wav', 'audio', 16, 1700000000000);
+  const audioId = (store.db.prepare("SELECT id FROM assets WHERE ext='.wav' AND work_id IS NOT NULL").get() as { id: number }).id;
   return { workId, audioId, audioPath, loosePath };
 }
 
@@ -26,15 +29,21 @@ test('资产列表：role / source / tag 过滤与总数', async () => {
   try {
     const { audioId } = seed(t);
     const all = await t.app.inject({ method: 'GET', url: '/api/assets' });
-    assert.equal((all.json() as { total: number }).total, 2);
+    assert.equal((all.json() as { total: number }).total, 3);
 
     const audioOnly = await t.app.inject({ method: 'GET', url: '/api/assets?role=audio' });
-    assert.equal((audioOnly.json() as { total: number }).total, 1);
+    assert.equal((audioOnly.json() as { total: number }).total, 2);
+
+    const work = await t.app.inject({ method: 'GET', url: '/api/assets?source=work' });
+    assert.equal((work.json() as { total: number }).total, 1);
+
+    const project = await t.app.inject({ method: 'GET', url: '/api/assets?source=category' });
+    assert.equal((project.json() as { total: number }).total, 1);
 
     const loose = await t.app.inject({ method: 'GET', url: '/api/assets?source=loose' });
     assert.equal((loose.json() as { total: number }).total, 1);
 
-    const tag = t.store.createTag(t.store.listTagClassifications()[0].id, '测试');
+    const tag = t.store.createTag(t.store.listTagCategories()[0].id, '测试');
     assert.ok(tag);
     const asset = t.store.getAsset(audioId);
     assert.ok(asset);

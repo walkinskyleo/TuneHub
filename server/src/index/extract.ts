@@ -66,9 +66,9 @@ export interface DiscoveryWork {
 }
 
 export interface NestedConflict {
-  /** 外层作品/容器目录 */
+  /** 外层作品/分类目录 */
   outer: string;
-  /** 内层作品/容器目录（非法嵌套） */
+  /** 内层作品/分类目录（非法嵌套） */
   inner: string;
 }
 
@@ -79,7 +79,7 @@ export interface DiscoveryIssue {
 
 export interface DiscoveryResult {
   works: DiscoveryWork[];
-  containers: string[];
+  categories: string[];
   conflicts: NestedConflict[];
   errors: DiscoveryIssue[];
   dirs: number;
@@ -122,7 +122,7 @@ export interface BuildIndexResult {
 }
 
 /* ------------------------------------------------------------------ *
- * 发现：按标记找出「作品目录」和「容器目录」
+ * 发现：按标记找出「作品目录」和「分类目录」
  * ------------------------------------------------------------------ */
 
 export async function discoverWorkDirs(
@@ -139,7 +139,7 @@ export async function discoverWorkDirs(
     types,
     ignored: opts.ignored,
     works: [] as DiscoveryWork[],
-    containers: [] as string[],
+    categories: [] as string[],
     errors: [] as DiscoveryIssue[],
     dirs: 0,
   };
@@ -154,11 +154,11 @@ export async function discoverWorkDirs(
   }
 
   ctx.works.sort((a, b) => a.dir.localeCompare(b.dir));
-  ctx.containers.sort((a, b) => a.localeCompare(b));
+  ctx.categories.sort((a, b) => a.localeCompare(b));
   const scope = opts.scopeDir;
   return {
     works: ctx.works,
-    containers: ctx.containers,
+    categories: ctx.categories,
     conflicts: findNestedConflicts(levels).filter(
       (c) => !scope || isWithin(c.outer, scope) || isWithin(c.inner, scope),
     ),
@@ -172,7 +172,7 @@ interface WalkCtx {
   types?: Map<string, ExtType>;
   ignored?: Set<string>;
   works: DiscoveryWork[];
-  containers: string[];
+  categories: string[];
   errors: DiscoveryIssue[];
   dirs: number;
 }
@@ -189,9 +189,9 @@ async function walk(ctx: WalkCtx, dir: string, isRoot: boolean): Promise<void> {
   if (!isRoot && ctx.ignored?.has(dir)) return;
   const level = ctx.levels[dir] ?? (isRoot ? 'root' : 'unmarked');
 
-  // 作品/容器都是边界：内容归它，内部不再分类。
-  if (!isRoot && level === 'container') {
-    ctx.containers.push(dir);
+  // 作品/分类都是边界：内容归它，内部不再分类。
+  if (!isRoot && level === 'category') {
+    ctx.categories.push(dir);
     return;
   }
   if (!isRoot && level === 'work') {
@@ -209,11 +209,11 @@ async function walk(ctx: WalkCtx, dir: string, isRoot: boolean): Promise<void> {
 }
 
 /**
- * 找出「作品/容器嵌套作品/容器」的层级。
+ * 找出「作品/分类嵌套作品/分类」的层级。
  * P0 起嵌套分类属于非法结构：外层生效，内层不会进入索引；这里用于提示清理。
  */
 export function findNestedConflicts(levels: Record<string, FolderLevel>): NestedConflict[] {
-  const marked = [...new Set(Object.keys(levels).filter((p) => levels[p] === 'work' || levels[p] === 'container'))].sort();
+  const marked = [...new Set(Object.keys(levels).filter((p) => levels[p] === 'work' || levels[p] === 'category'))].sort();
   const out: NestedConflict[] = [];
   for (const outer of marked) {
     const prefix = outer.endsWith(sep) ? outer : outer + sep;
@@ -298,8 +298,8 @@ async function gatherCandidates(
     if (e.isDirectory()) {
       if (SKIP_DIRS.has(e.name.toLowerCase())) continue;
       if (ignored?.has(full)) continue;
-      // 内层作品/容器目录归它自己，外层作品的资产不包含它
-      if (levels && full !== dir && (levels[full] === 'work' || levels[full] === 'container')) continue;
+      // 内层作品/分类目录归它自己，外层作品的资产不包含它
+      if (levels && full !== dir && (levels[full] === 'work' || levels[full] === 'category')) continue;
       await gatherCandidates(full, types, out, levels, ignored);
       continue;
     }
@@ -384,7 +384,7 @@ export async function enrichWorks(
  * 组合：发现 + 抽取 + 补全（oracle 与 reconcile 共用）
  * ------------------------------------------------------------------ */
 
-/** 在某个子树内发现作品/容器（tree scope 的入口）。 */
+/** 在某个子树内发现作品/分类（tree scope 的入口）。 */
 export async function discoverUnder(
   startDir: string,
   levelsIn: Record<string, FolderLevel>,
@@ -392,13 +392,13 @@ export async function discoverUnder(
   ignored?: Set<string>,
 ): Promise<DiscoveryResult> {
   const levels: Record<string, FolderLevel> = { ...levelsIn };
-  if (ignored?.has(startDir)) return { works: [], containers: [], conflicts: [], errors: [], dirs: 0 };
+  if (ignored?.has(startDir)) return { works: [], categories: [], conflicts: [], errors: [], dirs: 0 };
   const level = levels[startDir];
-  if (level === 'container') {
-    return { works: [], containers: [startDir], conflicts: [], errors: [], dirs: 0 };
+  if (level === 'category') {
+    return { works: [], categories: [startDir], conflicts: [], errors: [], dirs: 0 };
   }
   if (level === 'work') {
-    return { works: [{ dir: startDir }], containers: [], conflicts: [], errors: [], dirs: 0 };
+    return { works: [{ dir: startDir }], categories: [], conflicts: [], errors: [], dirs: 0 };
   }
 
   const ctx = {
@@ -406,17 +406,17 @@ export async function discoverUnder(
     types,
     ignored,
     works: [] as DiscoveryWork[],
-    containers: [] as string[],
+    categories: [] as string[],
     errors: [] as DiscoveryIssue[],
     dirs: 0,
   };
   await walk(ctx, startDir, true);
 
   ctx.works.sort((a, b) => a.dir.localeCompare(b.dir));
-  ctx.containers.sort((a, b) => a.localeCompare(b));
+  ctx.categories.sort((a, b) => a.localeCompare(b));
   return {
     works: ctx.works,
-    containers: ctx.containers,
+    categories: ctx.categories,
     conflicts: findNestedConflicts(levels).filter((c) => isWithin(c.outer, startDir) || isWithin(c.inner, startDir)),
     errors: ctx.errors,
     dirs: ctx.dirs,
@@ -492,17 +492,17 @@ export interface AssetRootBuildResult {
   errors: { path: string; message: string }[];
 }
 
-/** 找出所有「容器」目录；容器内部不再向下找嵌套容器。 */
+/** 找出所有「分类」目录；分类内部不再向下找嵌套分类。 */
 export async function discoverAssetRoots(
   roots: string[],
   levelsIn: Record<string, FolderLevel>,
   ignored?: Set<string>,
 ): Promise<{ roots: string[]; errors: { path: string; message: string }[] }> {
   const discovery = await discoverWorkDirs(roots, levelsIn, undefined, { ignored });
-  return { roots: discovery.containers, errors: discovery.errors };
+  return { roots: discovery.categories, errors: discovery.errors };
 }
 
-/** 读取一个容器目录下的文件；复用作品抽取的文件分类/元数据规则，但不创建作品。 */
+/** 读取一个分类目录下的文件；复用作品抽取的文件分类/元数据规则，但不创建作品。 */
 export async function extractAssetRoot(
   root: string,
   types: Map<string, ExtType> | undefined,
@@ -513,7 +513,7 @@ export async function extractAssetRoot(
   return { root, files: work.files };
 }
 
-/** 构建容器快照；音频元数据和文本正文与作品共用缓存。 */
+/** 构建分类快照；音频元数据和文本正文与作品共用缓存。 */
 export async function buildAssetRoots(input: AssetRootBuildInput): Promise<AssetRootBuildResult> {
   const discovered = await discoverAssetRoots(input.roots, input.levels, input.ignored);
   const roots: AssetRootSnapshot[] = [];
@@ -541,19 +541,19 @@ export async function buildAssetRoots(input: AssetRootBuildInput): Promise<Asset
 }
 
 /* ------------------------------------------------------------------ *
- * 统一内容：作品 + 容器 + 零散文件
+ * 统一内容：作品 + 分类 + 零散文件
  * ------------------------------------------------------------------ */
 
 export interface ContentSnapshot {
   works: WorkSnapshot[];
-  containers: AssetRootSnapshot[];
+  categories: AssetRootSnapshot[];
   loose: FileSnapshot[];
   discovery: DiscoveryResult;
   enrich: EnrichStats;
 }
 
 /**
- * 一次构建全部内容：作品边界、容器边界、其余未标记目录里的零散文件。
+ * 一次构建全部内容：作品边界、分类边界、其余未标记目录里的零散文件。
  * 传 `scopeDir` 时只构建该子树；否则整库。
  */
 export async function buildContent(input: BuildIndexInput): Promise<ContentSnapshot> {
@@ -565,7 +565,7 @@ export async function buildContent(input: BuildIndexInput): Promise<ContentSnaps
   for (const r of input.roots) levels[r] = 'root';
   const errors = [...discovery.errors];
 
-  // 零散文件：只收「未被作品/容器边界覆盖」的目录里的直接文件。
+  // 零散文件：只收「未被作品/分类边界覆盖」的目录里的直接文件。
   const looseCandidates: { root: string; name: string; full: string; ext: string }[] = [];
   const walkLoose = async (dir: string, root: string): Promise<void> => {
     let entries;
@@ -577,7 +577,7 @@ export async function buildContent(input: BuildIndexInput): Promise<ContentSnaps
     }
     if (input.ignored?.has(dir)) return;
     const level = levels[dir] ?? 'unmarked';
-    if (level === 'work' || level === 'container') return;
+    if (level === 'work' || level === 'category') return;
     const childDirs: string[] = [];
     for (const e of entries) {
       const full = join(dir, e.name);
@@ -610,15 +610,15 @@ export async function buildContent(input: BuildIndexInput): Promise<ContentSnaps
   });
   works.sort((a, b) => a.folderPath.localeCompare(b.folderPath));
 
-  const containers: AssetRootSnapshot[] = [];
-  await mapLimit(discovery.containers, WORK_CONCURRENCY, async (root) => {
+  const categories: AssetRootSnapshot[] = [];
+  await mapLimit(discovery.categories, WORK_CONCURRENCY, async (root) => {
     try {
-      containers.push(await extractAssetRoot(root, input.types, levels, input.ignored));
+      categories.push(await extractAssetRoot(root, input.types, levels, input.ignored));
     } catch (e) {
       errors.push({ path: root, message: (e as Error).message });
     }
   });
-  containers.sort((a, b) => a.root.localeCompare(b.root));
+  categories.sort((a, b) => a.root.localeCompare(b.root));
 
   const looseStats = await mapLimit(looseCandidates, STAT_CONCURRENCY, async (c) => {
     try {
@@ -653,12 +653,12 @@ export async function buildContent(input: BuildIndexInput): Promise<ContentSnaps
 
   const wrappers: WorkSnapshot[] = [
     ...works,
-    ...containers.map((r) => ({ folderPath: r.root, workKey: r.root, title: basename(r.root), files: r.files })),
+    ...categories.map((r) => ({ folderPath: r.root, workKey: r.root, title: basename(r.root), files: r.files })),
     { folderPath: '__loose__', workKey: '__loose__', title: '零散', files: loose },
   ];
   const enrich = await enrichWorks(wrappers, input.cache ?? new Map<string, MetaCacheEntry>(), {
     reparseAudio: input.reparseAudio,
   });
 
-  return { works, containers, loose, discovery: { ...discovery, errors }, enrich };
+  return { works, categories, loose, discovery: { ...discovery, errors }, enrich };
 }

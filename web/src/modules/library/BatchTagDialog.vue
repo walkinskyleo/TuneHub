@@ -113,10 +113,10 @@ const groups = computed(() => {
     if (list) list.push(tag);
     else byGroup.set(id, [tag]);
   }
-  const classMap = new Map(data.value.classifications.map((c) => [c.id, c.name]));
+  const classMap = new Map(data.value.categories.map((c) => [c.id, c.name]));
   const list = data.value.groups.map((g) => ({
     id: g.id,
-    name: classMap.has(g.classificationId) ? `${classMap.get(g.classificationId)} › ${g.name}` : g.name,
+    name: classMap.has(g.categoryId) ? `${classMap.get(g.categoryId)} › ${g.name}` : g.name,
     tags: byGroup.get(g.id) ?? [],
   }));
   const ungrouped = byGroup.get(0) ?? [];

@@ -23,7 +23,7 @@ export const foldersApi = {
       body: JSON.stringify({ path }),
     }).then((r) => j<{ ok: true; path: string }>(r));
   },
-  tag(items: { path: string; level: FolderLevel; label?: string | null; classificationId?: number | null }[]) {
+  tag(items: { path: string; level: FolderLevel; label?: string | null; categoryId?: number | null }[]) {
     return fetch('/api/fs/tag', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

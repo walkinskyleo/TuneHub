@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 import { useEventListener, useVirtualList } from '@vueuse/core';
-import { useRouter } from 'vue-router';
 import IconFile from '~icons/ph/file';
 import IconFileText from '~icons/ph/file-text';
 import IconFolderOpen from '~icons/ph/folder-open';
@@ -28,31 +27,27 @@ import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
 import UiTagMenu from '../../components/ui/UiTagMenu.vue';
 import { pushToast } from '../../stores/toast';
-import { isPlaying, playAsset, reveal as revealTarget, toggleAsset } from '../../control';
+import { isPlaying, openTextLibrary, playAsset, reveal as revealTarget, toggleAsset } from '../../control';
 import { fmtDuration, fmtSize, roleLabel } from '../../utils';
 
 const props = defineProps<{
-  /** 只显示某个自定义分类的容器资产 */
-  classificationId?: number;
-  /** 零散资产镜头 */
-  loose?: boolean;
-  /** 由父页面指定的容器根 */
+  /** 只显示某个分类的目录资产 */
+  categoryId?: number;
+  /** 由父页面指定的分类目录 */
   rootPath?: string;
   /** 嵌入父页面时隐藏自己的 PageHeader */
   embedded?: boolean;
 }>();
-
-const router = useRouter();
 
 const PAGE_SIZE = 100;
 const ASSET_ROW_H = 80;
 
 const q = ref('');
 const role = ref('all');
-const source = ref(props.loose ? 'loose' : 'all');
+const source = ref('all');
 const root = ref(props.rootPath ?? '');
 const filterTags = ref<string[]>([]);
-const tagData = ref<TagsData>({ classifications: [], groups: [], tags: [] });
+const tagData = ref<TagsData>({ categories: [], groups: [], tags: [] });
 const meta = useLibraryMetaStore();
 const items = ref<AssetListItem[]>([]);
 const total = ref(0);
@@ -64,7 +59,6 @@ const allSelected = computed(
   () => items.value.length > 0 && items.value.every((a) => selected.value.has(a.path)),
 );
 const headerMeta = computed(() => `${total.value} 项`);
-const roots = ref<{ path: string; count: number }[]>([]);
 const loading = ref(false);
 const loadingMore = ref(false);
 const error = ref('');
@@ -111,15 +105,23 @@ const roleOptions = [
   { value: 'archive', label: '压缩包' },
   { value: 'other', label: '其他' },
 ];
-const sourceOptions = [
-  { value: 'all', label: '全部来源' },
-  { value: 'asset', label: '独立资产' },
-  { value: 'work', label: '作品内资产' },
-];
-const rootOptions = computed(() => [
-  { value: '', label: '全部资产库' },
-  ...roots.value.map((r) => ({ value: r.path, label: `${shortPath(r.path)} · ${r.count}` })),
-]);
+const sourceOptions = computed(() => {
+  const categories = tagData.value.categories
+    .filter((c) => c.kind === 'category')
+    .map((c) => ({ value: `category:${c.id}`, label: c.name }));
+  return [
+    { value: 'all', label: '全部分类' },
+    { value: 'work', label: '作品' },
+    ...categories,
+    { value: 'loose', label: '零散资产' },
+  ];
+});
+
+/** 下拉框的 `category:<id>` 映射到后端的 `source=category` + `categoryId` */
+const categoryFilterId = computed(() => {
+  const m = /^category:(\d+)$/.exec(source.value);
+  return m ? Number(m[1]) : undefined;
+});
 
 function shortPath(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
@@ -128,6 +130,11 @@ function shortPath(path: string): string {
 
 function titleOf(a: AssetListItem): string {
   return a.base_title?.trim() || a.rel_path?.split('/').pop() || shortPath(a.path);
+}
+
+/** 扩展名展示：.wav → WAV */
+function extOf(a: AssetListItem): string {
+  return (a.ext ?? '').replace(/^\./, '').toUpperCase();
 }
 
 function contextOf(a: AssetListItem): string {
@@ -161,9 +168,9 @@ async function load(opts: { append?: boolean } = {}) {
     const res = await api.assets({
       q: q.value.trim(),
       role: role.value === 'all' ? '' : role.value,
-      source: props.loose ? 'loose' : source.value === 'all' ? '' : source.value,
+      source: source.value.startsWith('category:') ? 'category' : source.value === 'all' ? '' : source.value,
       root: root.value,
-      classificationId: props.classificationId,
+      categoryId: props.categoryId ?? categoryFilterId.value,
       tag: filterTags.value.join(','),
       limit: PAGE_SIZE,
       offset: opts.append ? offset.value : 0,
@@ -178,8 +185,6 @@ async function load(opts: { append?: boolean } = {}) {
     }
     offset.value = (opts.append ? offset.value : 0) + res.items.length;
     total.value = res.total;
-    roots.value = res.roots;
-    if (root.value && !res.roots.some((r) => r.path === root.value)) root.value = '';
   } catch (e) {
     if (my === seq) error.value = e instanceof Error ? e.message : String(e);
   } finally {
@@ -200,10 +205,6 @@ function isCurrentPlaying(a: AssetListItem): boolean {
 
 function togglePlay(a: AssetListItem) {
   toggleAsset(a);
-}
-
-function openText(a: AssetListItem) {
-  router.push(`/text?open=${a.id}`);
 }
 
 async function reveal(a: AssetListItem) {
@@ -235,6 +236,16 @@ function toggleSel(path: string) {
   selected.value = next;
 }
 
+/** 批量模式下整行可点选；点在按钮 / 输入 / 菜单触发器上时不抢事件 */
+function onRowClick(e: MouseEvent, a: AssetListItem) {
+  if (!editing.value) return;
+  const el = e.target instanceof Element ? e.target : null;
+  if (el?.closest('button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="checkbox"]')) {
+    return;
+  }
+  toggleSel(a.path);
+}
+
 function toggleAll() {
   selected.value = allSelected.value ? new Set() : new Set(items.value.map((a) => a.path));
 }
@@ -251,7 +262,6 @@ const viewConfig = computed<Record<string, unknown>>(() => ({
   q: q.value,
   role: role.value,
   source: source.value,
-  root: root.value,
   tag: [...filterTags.value],
 }));
 
@@ -259,21 +269,22 @@ function applyView(config: Record<string, unknown>) {
   if (typeof config.q === 'string') q.value = config.q;
   role.value = typeof config.role === 'string' ? config.role : 'all';
   source.value =
-    typeof config.source === 'string' && ['all', 'asset', 'work'].includes(config.source)
+    typeof config.source === 'string' &&
+    (['all', 'work', 'loose'].includes(config.source) || /^category:\d+$/.test(config.source))
       ? config.source
       : 'all';
-  root.value = typeof config.root === 'string' ? config.root : '';
   filterTags.value = Array.isArray(config.tag) ? config.tag.map(String) : [];
 }
 
-watch([q, role, source, root, filterTags], () => void load());
+watch([q, role, source, filterTags], () => void load());
 watch(
   () => props.rootPath,
   (v) => {
     root.value = v ?? '';
+    void load();
   },
 );
-watch(() => props.classificationId, () => void load());
+watch(() => props.categoryId, () => void load());
 onMounted(() => {
   void Promise.all([load(), loadTags()]);
 });
@@ -287,23 +298,16 @@ onMounted(() => {
       <UiSearchInput v-model="q" class="asset-search" placeholder="搜索文件、作品或资产库…" />
       <UiSelect v-model="role" :options="roleOptions" class="asset-filter" aria-label="按类型筛选" />
       <UiSelect
-        v-if="!loose && !classificationId"
+        v-if="!categoryId"
         v-model="source"
         :options="sourceOptions"
         class="asset-filter"
-        aria-label="按来源筛选"
-      />
-      <UiSelect
-        v-if="!loose && !classificationId && roots.length"
-        v-model="root"
-        :options="rootOptions"
-        class="asset-filter asset-root-filter"
-        aria-label="按资产库筛选"
+        aria-label="按所属分类筛选"
       />
       <UiTagMenu
         v-model="filterTags"
         :groups="tagData.groups"
-        :classifications="tagData.classifications"
+        :categories="tagData.categories"
         :tags="tagData.tags"
         label="全部标签"
         aria-label="按资产标签筛选"
@@ -311,7 +315,7 @@ onMounted(() => {
         searchable
       />
       <SavedViews
-        v-if="!embedded && !classificationId && !loose"
+        v-if="!embedded && !categoryId"
         scope="assets"
         :config="viewConfig"
         @apply="applyView"
@@ -350,13 +354,20 @@ onMounted(() => {
 
     <ScrollArea ref="sa" class="asset-scroll page-body">
       <div v-if="items.length" v-bind="wrapperProps" class="asset-list">
-        <div v-for="a in visibleItems" :key="a.id" class="asset-row">
+        <div
+          v-for="a in visibleItems"
+          :key="a.id"
+          class="asset-row"
+          :class="{ 'is-editing': editing, 'is-selected': editing && selected.has(a.path) }"
+          @click="onRowClick($event, a)"
+        >
           <UiCheckbox
             v-if="editing"
             class="asset-check"
             size="sm"
             :model-value="selected.has(a.path)"
             :aria-label="`选择 ${titleOf(a)}`"
+            @click.stop
             @update:model-value="toggleSel(a.path)"
           />
           <span class="asset-ico"><component :is="assetIcon(a)" /></span>
@@ -366,6 +377,7 @@ onMounted(() => {
               <span>{{ contextOf(a) }}</span>
               <span class="asset-dot">·</span>
               <span>{{ roleLabel(a.role || '') }}</span>
+              <span v-if="extOf(a)" class="asset-ext">{{ extOf(a) }}</span>
               <span v-if="a.stem" class="asset-badge">分轨</span>
               <span v-else-if="a.master" class="asset-badge">成品</span>
               <span v-if="a.version_tag" class="asset-badge">{{ a.version_tag }}</span>
@@ -375,7 +387,7 @@ onMounted(() => {
               :tags="a.tags"
               :inherited="a.inheritedTags"
               :groups="tagData.groups"
-              :classifications="tagData.classifications"
+              :categories="tagData.categories"
               :options="tagData.tags"
               :max="2"
               @updated="(tags) => updateAssetTags(a, tags)"
@@ -394,7 +406,7 @@ onMounted(() => {
               <IconPause v-if="isCurrentPlaying(a)" />
               <IconPlay v-else />
             </UiIconButton>
-            <UiIconButton v-if="isTextAsset(a)" label="打开文本" size="sm" ghost @click="openText(a)">
+            <UiIconButton v-if="isTextAsset(a)" label="在文本库打开" size="sm" ghost @click="openTextLibrary({ id: a.id })">
               <IconFileText />
             </UiIconButton>
             <UiIconButton label="在资源管理器中定位" size="sm" ghost @click="reveal(a)">
@@ -406,17 +418,8 @@ onMounted(() => {
 
       <UiEmpty v-else-if="!loading">
         <template #icon><IconStack class="asset-empty-ico" /></template>
-        <b>
-          {{
-            q || role !== 'all' || source !== 'all'
-              ? '没有匹配的资产'
-              : loose
-                ? '零散资产为空'
-                : '还没有资产'
-          }}
-        </b>
-        <span v-if="loose">未归属作品/容器的文件会作为零散资产出现在这里。</span>
-        <span v-else>把目录标为「容器」并扫描后，资产会出现在这里。</span>
+        <b>{{ q || role !== 'all' || source !== 'all' ? '没有匹配的资产' : '还没有资产' }}</b>
+        <span>把目录标为「分类」并扫描后，资产会出现在这里；零散文件也可以在上方按「所属分类」筛选。</span>
       </UiEmpty>
 
       <div v-if="loading" class="asset-loading">正在加载资产…</div>
@@ -440,8 +443,9 @@ onMounted(() => {
   height: 100%;
 }
 .asset-search {
-  flex: 1;
-  min-width: 220px;
+  flex: 0 0 var(--page-search-w);
+  width: var(--page-search-w);
+  min-width: 0;
 }
 .asset-filter {
   width: 132px;
@@ -463,9 +467,6 @@ onMounted(() => {
 }
 .asset-check {
   flex: none;
-}
-.asset-root-filter {
-  width: 190px;
 }
 .asset-tag-filter {
   flex: none;
@@ -503,8 +504,19 @@ onMounted(() => {
   border-radius: var(--r-sm);
   overflow: hidden;
 }
+/* 批量模式多一列勾选框：单独声明模板，别让列数对不上把行挤乱 */
+.asset-row.is-editing {
+  grid-template-columns: 24px 30px minmax(0, 1fr) 76px 64px auto;
+  cursor: pointer;
+}
+.asset-row.is-selected {
+  background: var(--accent-weak);
+}
 .asset-row:hover {
   background: var(--surface-2);
+}
+.asset-row.is-selected:hover {
+  background: var(--accent-weak);
 }
 .asset-ico {
   display: grid;
@@ -554,6 +566,17 @@ onMounted(() => {
   font-size: 10px;
   line-height: 16px;
 }
+/* 扩展名：中性小标签，和「分轨 / 成品」这类状态徽标区分开 */
+.asset-ext {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+}
 .asset-size,
 .asset-dur {
   color: var(--text-3);
@@ -581,12 +604,12 @@ onMounted(() => {
   .asset-row {
     grid-template-columns: 30px minmax(0, 1fr) auto;
   }
+  .asset-row.is-editing {
+    grid-template-columns: 24px 30px minmax(0, 1fr) auto;
+  }
   .asset-size,
   .asset-dur {
     display: none;
-  }
-  .asset-root-filter {
-    width: 100%;
   }
 }
 </style>

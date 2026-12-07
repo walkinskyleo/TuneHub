@@ -1,7 +1,19 @@
 <template>
   <div v-if="isOverlay" class="detail-layer">
     <div class="detail-bar">
-      <span class="detail-bar-title">作品详情</span>
+      <div class="detail-bar-left">
+        <button
+          ref="closeBtn"
+          type="button"
+          class="detail-bar-close"
+          aria-label="关闭详情"
+          title="关闭（Esc）"
+          @click="closeDetail"
+        >
+          关闭
+        </button>
+        <span class="detail-bar-title">作品详情</span>
+      </div>
       <div class="detail-nav" role="group" aria-label="切换作品">
         <button
           type="button"
@@ -22,15 +34,6 @@
           下一个 <IconCaretRight />
         </button>
       </div>
-      <button
-        ref="closeBtn"
-        class="detail-bar-close"
-        aria-label="关闭详情"
-        title="关闭（Esc）"
-        @click="closeDetail"
-      >
-        ✕
-      </button>
     </div>
     <ScrollArea ref="detailSa">
       <div class="content-inner"><router-view name="overlay" /></div>
@@ -145,11 +148,19 @@ useEventListener(
   align-items: center;
   gap: 12px;
   height: 44px;
-  padding: 0 10px 0 18px;
+  padding: 0 10px 0 12px;
+}
+
+/* 左上角：文字「关闭」+ 标题 */
+.detail-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  justify-self: start;
 }
 
 .detail-bar-title {
-  justify-self: start;
   color: var(--text-2);
   font-size: 13px;
   font-weight: 600;
@@ -195,24 +206,30 @@ useEventListener(
   cursor: default;
 }
 
+/* 关闭：左上角的文字按钮，和「上一个 / 下一个」同一套描边胶囊感 */
 .detail-bar-close {
-  justify-self: end;
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-full);
   background: transparent;
-  color: var(--text-3);
-  font-size: 13px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1;
   cursor: pointer;
-  transition: background 0.12s, color 0.12s;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
 }
 
 .detail-bar-close:hover {
-  background: var(--surface-3);
+  border-color: var(--border);
+  background: var(--surface);
   color: var(--text);
+}
+
+.detail-bar-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .detail-layer :deep(.sarea) {

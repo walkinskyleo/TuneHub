@@ -4,7 +4,7 @@ import IconPlus from '~icons/ph/plus';
 import IconTrash from '~icons/ph/trash';
 import IconArrowUp from '~icons/ph/arrow-up';
 import IconArrowDown from '~icons/ph/arrow-down';
-import { api, type Tag, type TagClassification, type TagGroup, type TagTone, type TagsData } from '../../api';
+import { api, type Tag, type TagCategory, type TagGroup, type TagTone, type TagsData } from '../../api';
 import { pushToast } from '../../stores/toast';
 import { useLibraryMetaStore } from '../../stores/libraryMeta';
 import UiBadge from '../../components/ui/UiBadge.vue';
@@ -15,13 +15,13 @@ import UiInput from '../../components/ui/UiInput.vue';
 import UiSearchInput from '../../components/ui/UiSearchInput.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
 
-const data = ref<TagsData>({ classifications: [], groups: [], tags: [] });
+const data = ref<TagsData>({ categories: [], groups: [], tags: [] });
 const meta = useLibraryMetaStore();
 const loading = ref(true);
 const busy = ref(false);
 const err = ref('');
 const q = ref('');
-const selectedClassificationId = ref<number | null>(null);
+const selectedCategoryId = ref<number | null>(null);
 const selectedGroupId = ref<number | null>(null);
 const newClassName = ref('');
 const newClassTone = ref<TagTone>('default');
@@ -40,35 +40,35 @@ const toneOptions: { value: TagTone; label: string }[] = [
   { value: 'danger', label: '危险' },
 ];
 
-const selectedClassification = computed(
-  () => data.value.classifications.find((c) => c.id === selectedClassificationId.value) ?? null,
+const selectedCategory = computed(
+  () => data.value.categories.find((c) => c.id === selectedCategoryId.value) ?? null,
 );
 const selectedGroup = computed(() => data.value.groups.find((g) => g.id === selectedGroupId.value) ?? null);
 
-const filteredClassifications = computed(() => {
+const filteredCategories = computed(() => {
   const key = q.value.trim().toLowerCase();
-  if (!key) return data.value.classifications;
-  return data.value.classifications.filter(
+  if (!key) return data.value.categories;
+  return data.value.categories.filter(
     (c) =>
       c.name.toLowerCase().includes(key) ||
-      data.value.tags.some((t) => t.classificationId === c.id && t.name.toLowerCase().includes(key)),
+      data.value.tags.some((t) => t.categoryId === c.id && t.name.toLowerCase().includes(key)),
   );
 });
 
 const groupsOfClass = computed(() => {
-  if (!selectedClassificationId.value) return [];
-  return data.value.groups.filter((g) => g.classificationId === selectedClassificationId.value);
+  if (!selectedCategoryId.value) return [];
+  return data.value.groups.filter((g) => g.categoryId === selectedCategoryId.value);
 });
 
 const ungroupedOfClass = computed(() => {
-  if (!selectedClassificationId.value) return [];
+  if (!selectedCategoryId.value) return [];
   return data.value.tags.filter(
-    (t) => t.classificationId === selectedClassificationId.value && t.groupId === null,
+    (t) => t.categoryId === selectedCategoryId.value && t.groupId === null,
   );
 });
 
 const tagsInGroup = computed(() => {
-  if (!selectedClassificationId.value) return [];
+  if (!selectedCategoryId.value) return [];
   const key = q.value.trim().toLowerCase();
   const list = selectedGroupId.value
     ? data.value.tags.filter((t) => t.groupId === selectedGroupId.value)
@@ -82,9 +82,9 @@ const groupOptions = computed(() => [
 ]);
 
 const tagOptions = computed(() => {
-  if (!selectedClassificationId.value) return [];
+  if (!selectedCategoryId.value) return [];
   return data.value.tags
-    .filter((t) => t.classificationId === selectedClassificationId.value)
+    .filter((t) => t.categoryId === selectedCategoryId.value)
     .map((t) => {
       const g = data.value.groups.find((x) => x.id === t.groupId);
       return { value: String(t.id), label: g ? `${t.name} · ${g.name}` : `${t.name} · 未分组` };
@@ -95,8 +95,8 @@ const mergeOptions = computed(() => [{ value: '', label: '选择标签' }, ...ta
 
 const totalUses = computed(() => data.value.tags.reduce((s, t) => s + t.count + t.assetCount, 0));
 
-function kindLabel(kind: TagClassification['kind']): string {
-  if (kind === 'work') return '内置';
+function kindLabel(kind: TagCategory['kind']): string {
+  if (kind === 'work') return '默认';
   if (kind === 'file') return '内置';
   return '自定义';
 }
@@ -106,8 +106,8 @@ async function load(showLoading = true) {
   err.value = '';
   try {
     data.value = await meta.refreshTags();
-    if (!data.value.classifications.some((c) => c.id === selectedClassificationId.value)) {
-      selectedClassificationId.value = data.value.classifications[0]?.id ?? null;
+    if (!data.value.categories.some((c) => c.id === selectedCategoryId.value)) {
+      selectedCategoryId.value = data.value.categories[0]?.id ?? null;
     }
     if (selectedGroupId.value != null && !data.value.groups.some((g) => g.id === selectedGroupId.value)) {
       selectedGroupId.value = null;
@@ -136,47 +136,47 @@ async function run(fn: () => Promise<unknown>, ok?: string) {
   }
 }
 
-function selectClassification(c: TagClassification) {
-  selectedClassificationId.value = c.id;
-  selectedGroupId.value = data.value.groups.find((g) => g.classificationId === c.id)?.id ?? null;
+function selectCategory(c: TagCategory) {
+  selectedCategoryId.value = c.id;
+  selectedGroupId.value = data.value.groups.find((g) => g.categoryId === c.id)?.id ?? null;
 }
 
-function addClassification() {
+function addCategory() {
   const name = newClassName.value.trim();
   if (!name) return;
   void run(async () => {
-    const res = await api.createClassification({ name, tone: newClassTone.value });
+    const res = await api.createCategory({ name, tone: newClassTone.value });
     newClassName.value = '';
-    selectedClassificationId.value = res.item.id;
+    selectedCategoryId.value = res.item.id;
   }, '分类已创建');
 }
 
-function renameClassification(c: TagClassification, event: Event) {
+function renameCategory(c: TagCategory, event: Event) {
   const name = (event.target as HTMLInputElement).value.trim();
   if (!name || name === c.name) {
     (event.target as HTMLInputElement).value = c.name;
     return;
   }
-  void run(() => api.updateClassification(c.id, { name }), '分类已改名');
+  void run(() => api.updateCategory(c.id, { name }), '分类已改名');
 }
 
-function recolorClassification(c: TagClassification, tone: string) {
+function recolorCategory(c: TagCategory, tone: string) {
   if (tone === c.tone) return;
-  void run(() => api.updateClassification(c.id, { tone: tone as TagTone }), '分类颜色已更新');
+  void run(() => api.updateCategory(c.id, { tone: tone as TagTone }), '分类颜色已更新');
 }
 
-function removeClassification(c: TagClassification) {
-  if (c.kind !== 'custom') return;
-  if (!window.confirm(`删除分类「${c.name}」？它的分组和标签会一起删除；有容器使用时会拒绝。`)) return;
-  void run(() => api.deleteClassification(c.id), '分类已删除');
+function removeCategory(c: TagCategory) {
+  if (c.kind !== 'category') return;
+  if (!window.confirm(`删除分类「${c.name}」？它的分组和标签会一起删除；还有目录属于它时会拒绝。`)) return;
+  void run(() => api.deleteCategory(c.id), '分类已删除');
 }
 
 function addGroup() {
   const name = newGroupName.value.trim();
-  if (!name || !selectedClassificationId.value) return;
+  if (!name || !selectedCategoryId.value) return;
   void run(async () => {
     const res = await api.createTagGroup({
-      classificationId: selectedClassificationId.value!,
+      categoryId: selectedCategoryId.value!,
       name,
       tone: newGroupTone.value,
     });
@@ -207,16 +207,16 @@ function removeGroup(g: TagGroup) {
   }, '分组已删除');
 }
 
-function moveClassification(dir: -1 | 1) {
-  const c = selectedClassification.value;
+function moveCategory(dir: -1 | 1) {
+  const c = selectedCategory.value;
   if (!c) return;
-  const list = data.value.classifications;
+  const list = data.value.categories;
   const i = list.findIndex((x) => x.id === c.id);
   const other = list[i + dir];
   if (!other) return;
   void run(async () => {
-    await api.updateClassification(c.id, { sort: other.sort });
-    await api.updateClassification(other.id, { sort: c.sort });
+    await api.updateCategory(c.id, { sort: other.sort });
+    await api.updateCategory(other.id, { sort: c.sort });
   }, '排序已更新');
 }
 
@@ -254,10 +254,10 @@ function mergeTags() {
 
 function addTag() {
   const name = newTagName.value.trim();
-  if (!name || !selectedClassificationId.value) return;
+  if (!name || !selectedCategoryId.value) return;
   void run(async () => {
     await api.createTag({
-      classificationId: selectedClassificationId.value!,
+      categoryId: selectedCategoryId.value!,
       name,
       groupId: selectedGroupId.value,
     });
@@ -286,12 +286,12 @@ function removeTag(t: Tag) {
 }
 
 function restoreDefaults() {
-  if (!window.confirm('恢复默认作品/文件分类的分组与标签？只补齐缺失项，不覆盖你改过的名字。')) return;
+  if (!window.confirm('恢复默认分类（作品 / 文件）的分组与标签？只补齐缺失项，不覆盖你改过的名字。')) return;
   void run(async () => {
     const res = await api.restoreDefaultTags();
     data.value = res;
     pushToast(
-      `恢复完成：分类 +${res.classificationsAdded}，分组 +${res.groupsAdded}，标签 +${res.tagsAdded}`,
+      `恢复完成：分类 +${res.categoriesAdded}，分组 +${res.groupsAdded}，标签 +${res.tagsAdded}`,
       'success',
     );
   });
@@ -306,7 +306,7 @@ onActivated(() => {
   void load(false);
 });
 
-watch(selectedClassificationId, () => {
+watch(selectedCategoryId, () => {
   mergeFrom.value = '';
   mergeTo.value = '';
   if (selectedGroupId.value != null && !groupsOfClass.value.some((g) => g.id === selectedGroupId.value)) {
@@ -319,7 +319,7 @@ watch(selectedClassificationId, () => {
   <div class="tags-panel" :aria-busy="loading">
     <div class="tp-bar">
       <div class="stats">
-        <UiBadge pill>{{ data.classifications.length }} 个分类</UiBadge>
+        <UiBadge pill>{{ data.categories.length }} 个分类</UiBadge>
         <UiBadge pill>{{ data.groups.length }} 个分组</UiBadge>
         <UiBadge pill>{{ data.tags.length }} 个标签</UiBadge>
         <UiBadge pill>{{ totalUses }} 次使用</UiBadge>
@@ -334,39 +334,39 @@ watch(selectedClassificationId, () => {
       <section class="tp-col tp-classes">
         <header class="tp-col-head">分类</header>
         <button
-          v-for="c in filteredClassifications"
+          v-for="c in filteredCategories"
           :key="c.id"
           type="button"
           class="tp-item"
-          :class="{ active: c.id === selectedClassificationId }"
-          @click="selectClassification(c)"
+          :class="{ active: c.id === selectedCategoryId }"
+          @click="selectCategory(c)"
         >
           <span class="tone-dot" :class="`tone-${c.tone}`" aria-hidden="true" />
           <span class="tp-name">{{ c.name }}</span>
           <span class="tp-kind">{{ kindLabel(c.kind) }}</span>
           <span class="tp-count">{{ c.count }}</span>
         </button>
-        <div v-if="selectedClassification" class="tp-detail">
+        <div v-if="selectedCategory" class="tp-detail">
           <UiInput
-            :model-value="selectedClassification.name"
+            :model-value="selectedCategory.name"
             size="xs"
-            :disabled="selectedClassification.kind !== 'custom'"
+            :disabled="selectedCategory.kind !== 'category'"
             aria-label="分类名"
-            @change="renameClassification(selectedClassification, $event)"
+            @change="renameCategory(selectedCategory, $event)"
           />
           <UiSelect
-            :model-value="selectedClassification.tone"
+            :model-value="selectedCategory.tone"
             :options="toneOptions"
             size="xs"
             aria-label="分类颜色"
-            @update:model-value="(v) => recolorClassification(selectedClassification!, v)"
+            @update:model-value="(v) => recolorCategory(selectedCategory!, v)"
           />
           <UiIconButton
             label="上移分类"
             size="sm"
             ghost
-            :disabled="busy || data.classifications[0]?.id === selectedClassification.id"
-            @click="moveClassification(-1)"
+            :disabled="busy || data.categories[0]?.id === selectedCategory.id"
+            @click="moveCategory(-1)"
           >
             <IconArrowUp />
           </UiIconButton>
@@ -374,23 +374,23 @@ watch(selectedClassificationId, () => {
             label="下移分类"
             size="sm"
             ghost
-            :disabled="busy || data.classifications[data.classifications.length - 1]?.id === selectedClassification.id"
-            @click="moveClassification(1)"
+            :disabled="busy || data.categories[data.categories.length - 1]?.id === selectedCategory.id"
+            @click="moveCategory(1)"
           >
             <IconArrowDown />
           </UiIconButton>
           <UiIconButton
-            v-if="selectedClassification.kind === 'custom'"
+            v-if="selectedCategory.kind === 'category'"
             label="删除分类"
             size="sm"
             ghost
             :disabled="busy"
-            @click="removeClassification(selectedClassification)"
+            @click="removeCategory(selectedCategory)"
           >
             <IconTrash />
           </UiIconButton>
         </div>
-        <form class="tp-form" @submit.prevent="addClassification">
+        <form class="tp-form" @submit.prevent="addCategory">
           <UiInput v-model="newClassName" size="xs" placeholder="新建分类" />
           <UiSelect v-model="newClassTone" :options="toneOptions" size="xs" aria-label="新分类颜色" />
           <UiButton size="xs" variant="ghost" type="submit" :disabled="busy || !newClassName.trim()">
@@ -400,7 +400,7 @@ watch(selectedClassificationId, () => {
       </section>
 
       <section class="tp-col tp-groups">
-        <header class="tp-col-head">{{ selectedClassification?.name ?? '分类' }} · 分组</header>
+        <header class="tp-col-head">{{ selectedCategory?.name ?? '分类' }} · 分组</header>
         <button
           v-for="g in groupsOfClass"
           :key="g.id"
@@ -526,8 +526,9 @@ watch(selectedClassificationId, () => {
     </div>
 
     <UiHint>
-      标签字典是独立的：分类 → 分组 → 标签。作品/资产只引用标签，页面按自己的默认分类展示。
-      内置「作品」「文件」分类不可删除/改名；自定义分类可增删。分组只用来整理标签，不承载内容。
+      标签字典是独立的：分类 → 分组 → 标签。作品是默认分类，自定义分类与作品同级；
+      文件夹页把目录标为分类后，目录里的资产会继承它的标签。内置「文件」收的是不属于任何分类的零散资产标签。
+      内置分类不可删除/改名；自定义分类可增删。分组只用来整理标签，不承载内容。
       删除分组会把标签移到「未分组」；删除标签会从所有作品和资产上移除。
     </UiHint>
   </div>

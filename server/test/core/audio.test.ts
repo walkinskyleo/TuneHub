@@ -50,7 +50,7 @@ test('音频库：只列音频、搜索过滤、标签交集与统计', async ()
     insertAsset(alphaId, 'Alpha.txt', 'lyric', null, 10, 300);
     insertAsset(betaId, 'Beta.wav', 'audio', 30, 3000, 300);
 
-    const workCls = store.tagsData().classifications.find((c) => c.kind === 'work')!;
+    const workCls = store.tagsData().categories.find((c) => c.kind === 'work')!;
     const tag = store.createTag(workCls.id, '音频标签', null)!;
     store.setWorkTags(alphaId, [tag.id]);
 

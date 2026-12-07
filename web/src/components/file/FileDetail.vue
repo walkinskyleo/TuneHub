@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { FsEntry } from '../../api';
+import { playAudio, playVideo, previewImage, previewText } from '../../control';
 import { fmtSize } from '../../utils';
 import IconCopy from '~icons/ph/copy';
 import IconFile from '~icons/ph/file';
+import IconFilmStrip from '~icons/ph/film-strip';
 import IconFolderOpen from '~icons/ph/folder-open';
+import IconImage from '~icons/ph/image';
+import IconNotebook from '~icons/ph/notebook';
+import IconPlayFill from '~icons/ph/play-fill';
 
 const props = defineProps<{ file: FsEntry; parentPath?: string }>();
 const emit = defineEmits<{ reveal: []; copy: [] }>();
@@ -17,6 +22,19 @@ const extLabel = computed(() => {
 const mtimeText = computed(() => {
   const date = new Date(props.file.mtime);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('zh-CN', { hour12: false });
+});
+
+/**
+ * 文件角色 → 能做什么。角色由服务端按类型字典判定，这里只决定按钮文案；
+ * 真正的播放 / 预览 / 进文本页统一走 control/open。
+ */
+const kind = computed<'audio' | 'video' | 'image' | 'text' | null>(() => {
+  const role = props.file.role;
+  if (role === 'audio') return 'audio';
+  if (role === 'video') return 'video';
+  if (role === 'cover' || role === 'image' || role === 'auth') return 'image';
+  if (role === 'lyric' || role === 'note') return 'text';
+  return null;
 });
 </script>
 
@@ -50,6 +68,43 @@ const mtimeText = computed(() => {
     </dl>
 
     <div class="fd-actions">
+      <button
+        v-if="kind === 'audio'"
+        class="ui-btn ui-btn--primary"
+        title="在应用内播放"
+        @click="playAudio({ path: file.path })"
+      >
+        <IconPlayFill class="fd-btn-ico" />
+        播放
+      </button>
+      <button
+        v-else-if="kind === 'video'"
+        class="ui-btn ui-btn--primary"
+        title="在应用内播放视频"
+        @click="playVideo({ path: file.path })"
+      >
+        <IconFilmStrip class="fd-btn-ico" />
+        播放视频
+      </button>
+      <button
+        v-else-if="kind === 'image'"
+        class="ui-btn"
+        title="在应用内预览图片"
+        @click="previewImage({ path: file.path })"
+      >
+        <IconImage class="fd-btn-ico" />
+        预览图片
+      </button>
+      <button
+        v-else-if="kind === 'text'"
+        class="ui-btn"
+        title="在应用内查看文本内容"
+        @click="previewText({ path: file.path })"
+      >
+        <IconNotebook class="fd-btn-ico" />
+        查看文本
+      </button>
+
       <button class="ui-btn" :disabled="!parentPath" @click="emit('reveal')">
         <IconFolderOpen class="fd-btn-ico" />
         打开本地文件夹

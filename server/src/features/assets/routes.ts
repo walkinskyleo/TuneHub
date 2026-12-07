@@ -18,19 +18,21 @@ export function registerAssets(app: FastifyInstance, store: Store) {
 
   const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-  /** 资产库列表：默认所有资产；source=asset/work/loose 只看独立资产/作品内资产/零散。 */
+  /** 资产列表：默认所有资产；source=work/category/loose 只看作品内 / 自定义分类 / 零散。 */
   app.get('/api/assets', async (req) => {
     const q = req.query as Record<string, unknown>;
     const sourceRaw = qText(q.source);
-    const source: 'all' | 'asset' | 'work' | 'loose' =
-      sourceRaw === 'asset' || sourceRaw === 'work' || sourceRaw === 'loose' ? sourceRaw : 'all';
-    const classificationId = qInt(q.classificationId, 0, 0) || undefined;
+    const source: 'all' | 'asset' | 'work' | 'category' | 'loose' =
+      sourceRaw === 'asset' || sourceRaw === 'work' || sourceRaw === 'category' || sourceRaw === 'loose'
+        ? sourceRaw
+        : 'all';
+    const categoryId = qInt(q.categoryId, 0, 0) || undefined;
     const filter = {
       q: qText(q.q),
       role: qText(q.role),
       source,
       root: qText(q.root),
-      classificationId,
+      categoryId,
       tagIds: qIdArray(q.tag),
       limit: qInt(q.limit, 100, 1, 2000),
       offset: qInt(q.offset, 0, 0),

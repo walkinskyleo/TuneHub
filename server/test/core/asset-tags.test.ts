@@ -13,7 +13,7 @@ test('资产标签：按路径打标、筛选、计数、重扫保留和删除�
   await mkdir(join(root, '.data'), { recursive: true });
   const store = new Store(join(root, '.data', 'tunehub.db'));
   try {
-    store.setFolder('container', assetDir, null, null, null);
+    store.setFolder('category', assetDir, null, null, null);
     await reconcileAll(store, { roots: [root], levels: store.folderMap(), extractorVersion: 2 });
 
     const tags = store.tagsData().tags;

@@ -5,15 +5,15 @@ import { makeTestApp } from '../helpers/app.js';
 test('标签字典：建分类/分组/标签，改名与移动', async () => {
   const t = await makeTestApp();
   try {
-    const cls = await t.app.inject({ method: 'POST', url: '/api/tag-classifications', payload: { name: '情绪' } });
+    const cls = await t.app.inject({ method: 'POST', url: '/api/tag-categories', payload: { name: '情绪' } });
     assert.equal(cls.statusCode, 200);
-    const classificationId = (cls.json() as { item: { id: number } }).item.id;
+    const categoryId = (cls.json() as { item: { id: number } }).item.id;
 
-    const group = await t.app.inject({ method: 'POST', url: '/api/tag-groups', payload: { name: '正面', classificationId } });
+    const group = await t.app.inject({ method: 'POST', url: '/api/tag-groups', payload: { name: '正面', categoryId } });
     assert.equal(group.statusCode, 200);
     const groupId = (group.json() as { item: { id: number } }).item.id;
 
-    const tag = await t.app.inject({ method: 'POST', url: '/api/tags', payload: { name: '温暖', classificationId, groupId } });
+    const tag = await t.app.inject({ method: 'POST', url: '/api/tags', payload: { name: '温暖', categoryId, groupId } });
     assert.equal(tag.statusCode, 200);
     const tagId = (tag.json() as { item: { id: number } }).item.id;
 
@@ -22,8 +22,8 @@ test('标签字典：建分类/分组/标签，改名与移动', async () => {
     assert.equal((patched.json() as { item: { name: string } }).item.name, '温暖治愈');
 
     const data = await t.app.inject({ method: 'GET', url: '/api/tags' });
-    const body = data.json() as { classifications: { id: number }[]; groups: { id: number }[]; tags: { id: number }[] };
-    assert.ok(body.classifications.some((c) => c.id === classificationId));
+    const body = data.json() as { categories: { id: number }[]; groups: { id: number }[]; tags: { id: number }[] };
+    assert.ok(body.categories.some((c) => c.id === categoryId));
     assert.ok(body.groups.some((g) => g.id === groupId));
     assert.ok(body.tags.some((x) => x.id === tagId));
   } finally {
@@ -34,11 +34,11 @@ test('标签字典：建分类/分组/标签，改名与移动', async () => {
 test('标签字典：非法入参走统一 400，不存在走 404', async () => {
   const t = await makeTestApp();
   try {
-    const badName = await t.app.inject({ method: 'POST', url: '/api/tag-classifications', payload: { name: '  ' } });
+    const badName = await t.app.inject({ method: 'POST', url: '/api/tag-categories', payload: { name: '  ' } });
     assert.equal(badName.statusCode, 400);
     assert.match((badName.json() as { error: string }).error, /分类名/);
 
-    const badId = await t.app.inject({ method: 'PATCH', url: '/api/tag-classifications/0', payload: { name: 'x' } });
+    const badId = await t.app.inject({ method: 'PATCH', url: '/api/tag-categories/0', payload: { name: 'x' } });
     assert.equal(badId.statusCode, 400);
 
     const missing = await t.app.inject({ method: 'DELETE', url: '/api/tags/999999' });
@@ -52,8 +52,8 @@ test('标签字典：非法入参走统一 400，不存在走 404', async () => 
 test('标签合并：同分类可合并，跨分类拒绝', async () => {
   const t = await makeTestApp();
   try {
-    const a = t.store.createClassification('情绪', 'custom', 'default');
-    const b = t.store.createClassification('场景', 'custom', 'default');
+    const a = t.store.createCategory('情绪', 'category', 'default');
+    const b = t.store.createCategory('场景', 'category', 'default');
     assert.ok(a && b);
     const t1 = t.store.createTag(a.id, '温暖');
     const t2 = t.store.createTag(a.id, '治愈');

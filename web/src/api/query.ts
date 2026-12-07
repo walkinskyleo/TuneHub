@@ -14,7 +14,7 @@ export interface AssetQuery {
   role?: string;
   source?: string;
   root?: string;
-  classificationId?: number;
+  categoryId?: number;
   tag?: string;
   limit?: number;
   offset?: number;

@@ -27,3 +27,12 @@ export interface VideoView {
   /** 有 assetId 才能「用系统默认程序打开」 */
   assetId?: number;
 }
+
+/** 文本查看器里的一份正文：只读预览，不改变当前页面 */
+export interface TextView {
+  id: number;
+  title: string;
+  subtitle?: string;
+  path?: string | null;
+  content: string | null;
+}

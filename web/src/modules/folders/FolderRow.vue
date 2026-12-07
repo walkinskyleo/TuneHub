@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import IconFolder from '~icons/ph/folder';
 import IconFile from '~icons/ph/file';
 import IconDotsThreeVertical from '~icons/ph/dots-three-vertical';
@@ -8,14 +9,18 @@ import UiIconButton from '../../components/ui/UiIconButton.vue';
 import type { FsEntry } from '../../api';
 import type { DropdownMenuItem } from '../../types/menu';
 import { fmtSize } from '../../utils';
-import { levelShort } from './folderDisplay';
+import { levelShort, uiLevel } from './folderDisplay';
 
-defineProps<{
+const props = defineProps<{
   entry: FsEntry;
   selected: boolean;
   active: boolean;
   editing: boolean;
   locked: boolean;
+  /** 当前所在边界：作品 / 分类；锁定时用于行徽标 */
+  ownerLabel?: string;
+  /** 目录标为分类时显示的实际分类名 */
+  categoryName?: string;
   /** 菜单项由页面按当前缓存/标记状态生成，行组件只负责渲染和转发点击 */
   menuItems: DropdownMenuItem[];
 }>();
@@ -24,6 +29,18 @@ const emit = defineEmits<{
   open: [];
   select: [value: boolean | 'indeterminate'];
 }>();
+
+const level = computed(() => uiLevel(props.entry.level));
+/** 锁定在作品 / 分类里时，「未标记」不再成立，改成「作品内 / 分类内」；分类目录显示真实分类名 */
+const levelText = computed(() => {
+  if (level.value === 'category') return props.categoryName || levelShort('category');
+  if (level.value) return levelShort(level.value);
+  return props.locked ? `${props.ownerLabel || '作品'}内` : '-';
+});
+const levelClass = computed(() => {
+  if (level.value) return `lv-${level.value}`;
+  return props.locked ? 'lv-inside' : 'lv-unmarked';
+});
 </script>
 
 <template>
@@ -49,8 +66,8 @@ const emit = defineEmits<{
     <span v-if="!entry.isDir" class="size">{{ fmtSize(entry.size) }}</span>
 
     <template v-if="entry.isDir">
-      <span class="lvl" :class="'lv-' + (entry.level || 'unmarked')">
-        <i class="dot"></i>{{ levelShort(entry.level) }}
+      <span class="lvl" :class="levelClass" :title="levelText">
+        <i class="dot"></i><span class="lvl-text">{{ levelText }}</span>
       </span>
       <span v-if="entry.ignored" class="ignored-badge">已忽略</span>
     </template>
@@ -123,9 +140,15 @@ const emit = defineEmits<{
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  width: 70px;
+  width: 120px;
   font-size: var(--fs-xs);
   color: var(--text-3);
+}
+.lvl-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lvl .dot {
   width: 6px;
@@ -134,13 +157,29 @@ const emit = defineEmits<{
   background: var(--text-3);
 }
 .lv-root {
-  color: var(--accent);
+  color: var(--lv-root);
 }
 .lv-root .dot {
-  background: var(--accent);
+  background: var(--lv-root);
 }
 .lv-work .dot {
-  background: var(--success);
+  background: var(--lv-work);
+}
+.lv-category .dot {
+  background: var(--lv-category);
+}
+.lv-inside {
+  color: var(--text-3);
+}
+.lv-inside .dot {
+  background: var(--text-3);
+}
+/* 未标记在列表里只留短横线，不写文字 */
+.lv-unmarked {
+  justify-content: center;
+}
+.lv-unmarked .dot {
+  display: none;
 }
 .ignored-badge {
   flex: none;
@@ -149,12 +188,6 @@ const emit = defineEmits<{
   background: var(--surface-2);
   color: var(--text-3);
   font-size: 11px;
-}
-.lv-container .dot {
-  background: var(--warn);
-}
-.lv-sub .dot {
-  background: #8b5cf6;
 }
 .row-menu {
   flex: none;

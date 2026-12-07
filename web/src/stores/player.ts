@@ -125,7 +125,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   const current = computed(() => queue.value[index.value] ?? null);
 
-  const mode = useStorage<PlayMode>(PREF.playerMode, 'order', prefStorage);
+  const mode = useStorage<PlayMode>(PREF.playerMode, 'loop', prefStorage);
   /** 音量拖动频繁，落盘加 100ms 防抖；界面音量本身实时生效 */
   const volumeStorage = createDebouncedPrefStorage(100);
   const volume = useStorage<number>(PREF.playerVolume, 1, volumeStorage);
@@ -267,10 +267,10 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
-  /** 切到下一个模式：顺序 → 随机 → 单曲循环 → 顺序 */
+  /** 切到下一个模式：顺序 → 列表循环 → 随机 → 单曲循环 → 顺序 */
   function cycleMode(): PlayMode {
     const i = PLAY_MODES.indexOf(mode.value);
-    mode.value = PLAY_MODES[(i + 1) % PLAY_MODES.length] ?? 'order';
+    mode.value = PLAY_MODES[(i + 1) % PLAY_MODES.length] ?? 'loop';
     return mode.value;
   }
 

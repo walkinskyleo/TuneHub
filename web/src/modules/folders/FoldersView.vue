@@ -3,22 +3,18 @@
     <ScanToast :result="scanResult" @close="scanResult = null">
       {{ scanResult?.mode === 'full' ? '全量扫描完成' : '增量扫描完成' }}：作品
       <b>{{ scanResult?.works }}</b> · 文件 <b>{{ scanResult?.files }}</b>
-      <template v-if="scanResult?.mode !== 'full'">
-        · 变更 <b>{{ scanResult?.changed ?? 0 }}</b> · 复用 <b>{{ scanResult?.reused ?? 0 }}</b> · 移除
-        <b>{{ scanResult?.removed ?? 0 }}</b>
-      </template>
-      · 建议 <b>{{ scanResult?.suggestions?.length ?? 0 }}</b>
+      <template v-if="scanResult?.errors"> · 失败 <b>{{ scanResult.errors }}</b> </template>
       <span class="dim">（{{ scanResult?.durationMs }}ms）</span>
     </ScanToast>
 
     <FolderHeader
       :crumbs="crumbs"
-      :can-go-up="!!current && !!list?.parent"
+      :can-go-up="!!current"
       :scanning="scanning"
       :editing="editing"
       :edit-disabled="locked || (!visibleDirs.length && !editing)"
       :organizing="organizing"
-      @up="list?.parent && go(list.parent)"
+      @up="go(list?.parent || '')"
       @navigate="go"
       @scan="scanOpen = true"
       @organize="toggleOrganize"
@@ -32,6 +28,7 @@
           v-model="filter"
           :dir-count="visibleDirs.length"
           :file-count="visibleFileCount"
+          :locked="locked"
         />
 
         <div class="notice lock-notice" v-if="locked">
@@ -56,6 +53,8 @@
               :active="activePath === e.path"
               :editing="editing"
               :locked="locked"
+              :owner-label="ownerLabel"
+              :category-name="categoryNameOf(e)"
               :menu-items="entryMenu(e)"
               @open="onRowClick(e)"
               @select="(v) => toggleSel(e.path, v)"
@@ -86,24 +85,6 @@
             <span>有 <b>{{ info.invalid.length }}</b> 个标记指向已不存在的目录，它们不会参与扫描。</span>
             <UiButton size="xs" :disabled="scanning" @click="cleanupInvalid">清理失效标记</UiButton>
           </div>
-
-          <div class="notice lock-notice" v-if="locked && !workHere">
-            <IconLock />
-            <span>
-              这个文件夹属于{{ ownerLabel }}「<b>{{ ownerLock ? shortPath(ownerLock.path) : '' }}</b>」，里面的内容不能再单独标记。
-            </span>
-          </div>
-
-          <div class="notice" v-if="containerHere">
-            <IconStack />
-            <span>容器目录：这里的文件会作为该分类的资产索引，不会生成作品。</span>
-            <router-link
-              v-if="currentMark?.classificationId"
-              :to="`/category/${currentMark.classificationId}`"
-              class="link"
-            >打开分类页</router-link>
-            <router-link v-else to="/assets" class="link">打开全部资产</router-link>
-          </div>
         </div>
       </ScrollArea>
     </div>
@@ -114,6 +95,8 @@
       :dir-count="visibleDirs.length"
       :all-selected="allSelected"
       :scanning="scanning"
+      :can-mark="canMark"
+      :can-unmark="canUnmark"
       @toggle-all="toggleAll"
       @batch="batchSet"
       @clear="clearSel"
@@ -136,14 +119,11 @@ import { useEventListener, useVirtualList } from '@vueuse/core';
 import IconFolder from '~icons/ph/folder';
 import IconWarn from '~icons/ph/warning-circle';
 import IconLock from '~icons/ph/lock-simple';
-import IconStack from '~icons/ph/stack';
 import IconTrash from '~icons/ph/trash';
 import { useKeepScroll } from '../../composables/useKeepScroll';
 import PathPicker from '../../components/PathPicker.vue';
 import ScanDialog from './ScanDialog.vue';
 import ScanToast from '../../components/ScanToast.vue';
-import WorkDetailView from '../../components/work/WorkDetailView.vue';
-import FileDetail from '../../components/file/FileDetail.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiEmpty from '../../components/ui/UiEmpty.vue';
 import ScrollArea from '../../components/ui/ScrollArea.vue';
@@ -163,13 +143,13 @@ import {
 } from '../../api';
 import { pushToast } from '../../stores/toast';
 import { useLibraryMetaStore } from '../../stores/libraryMeta';
-import { clearRegion, closeRegion, isRegionView, openRegion } from '../../stores/regionViews';
+import { clearRegion, closeRegion, isRegionView, openRegion, regionViews } from '../../stores/regionViews';
 import { useLayoutStore } from '../../stores/layout';
 import OrganizePanel from '../organize/OrganizePanel.vue';
-import { copyPath, fileMenuItems, folderMenuItems, parentDir, revealFolder } from '../../control';
+import { errorText, fileMenuItems, folderMenuItems, openFileDetail, openWork } from '../../control';
 import { useBlockingStore } from '../../stores/blocking';
 import { trackScanProgress } from '../../composables/scanProgress';
-import { shortPath } from './folderDisplay';
+import { shortPath, uiLevel } from './folderDisplay';
 
 const blocking = useBlockingStore();
 const meta = useLibraryMetaStore();
@@ -282,9 +262,39 @@ const allSelected = computed(() => {
   return dirs.every((e) => selected.has(e.path));
 });
 
-const customClasses = computed(
-  () => meta.tags?.classifications.filter((c) => c.kind === 'custom') ?? [],
+/** 批量操作只对当前可见的直接子目录生效 */
+const selectedDirs = computed(() => visibleDirs.value.filter((e) => selected.has(e.path)));
+/** 选中的目录里有已标记项时，批量「取消标记」才有意义 */
+const canUnmark = computed(() => selectedDirs.value.some((e) => !!uiLevel(e.level)));
+/** 已标记的目录不改写；内部已有作品 / 分类的目录不能再标成边界 */
+const canMark = computed(
+  () =>
+    selectedDirs.value.length > 0 &&
+    selectedDirs.value.every((e) => !uiLevel(e.level) && !hasMarkedChildren(e.path)),
 );
+
+const categories = computed(
+  () => meta.tags?.categories.filter((c) => c.kind === 'category') ?? [],
+);
+/** 可标注清单由服务端 folderPolicy 下发，前端不再硬编码作品/分类。 */
+const markOptions = computed(() => info.value?.policy?.markOptions ?? []);
+
+/** 分类目录在行徽标里显示真实分类名，而不是泛称「分类」 */
+function categoryNameOf(entry: FsEntry): string {
+  if (entry.level !== 'category' || entry.categoryId == null) return '';
+  return categories.value.find((c) => c.id === entry.categoryId)?.name ?? '';
+}
+
+/** 目录内部已经有作品 / 分类时，外层不能再标成边界 */
+function hasMarkedChildren(path: string): boolean {
+  const target = norm(path);
+  return (info.value?.marks ?? []).some(
+    (m) =>
+      (m.level === 'work' || m.level === 'category') &&
+      isUnder(m.path, path) &&
+      norm(m.path) !== target,
+  );
+}
 
 /** 标在资料库之外的标记 */
 const orphans = computed(() => info.value?.orphans ?? []);
@@ -292,28 +302,18 @@ const orphans = computed(() => info.value?.orphans ?? []);
 const currentMark = computed(() => (info.value?.marks ?? []).find((m) => norm(m.path) === norm(current.value)));
 
 /**
- * 当前目录若在某个「歌曲」标记之内（含本身），里面的内容就不能再标记：
- * 一整个文件夹就是一部作品，作品内部的层级不再参与曲库组织。
- */
-/**
- * 作品和资产库都是边界；内部不能再标记。
+ * 作品和分类都是边界：内部不能再标记。当前目录落在这个范围内时就是 locked。
  */
 const ownerLock = computed(() => {
   if (!current.value) return null;
   return (
     (info.value?.marks ?? []).find(
-      (m) => (m.level === 'work' || m.level === 'container') && isUnder(current.value, m.path),
+      (m) => (m.level === 'work' || m.level === 'category') && isUnder(current.value, m.path),
     ) ?? null
   );
 });
-const ownerLabel = computed(() => (ownerLock.value?.level === 'container' ? '容器' : '作品'));
+const ownerLabel = computed(() => (ownerLock.value?.level === 'category' ? '分类' : '作品'));
 const locked = computed(() => ownerLock.value !== null);
-
-/** 当前目录本身就是一部作品 */
-const workHere = computed(() => (currentMark.value?.level === 'work' ? (list.value?.workId ?? null) : null));
-
-/** 当前目录本身就是一个自定义容器 */
-const containerHere = computed(() => currentMark.value?.level === 'container');
 
 /** 目录列表统一用虚拟滚动 */
 const virtualMode = computed(() => !!list.value && !atLocal.value);
@@ -321,29 +321,24 @@ const virtualMode = computed(() => !!list.value && !atLocal.value);
 /** 选中了哪个文件：只用来给列表行做高亮，详情本身放在右侧辅助侧边栏 */
 const activePath = ref<string | null>(null);
 
+// 右侧栏被它自己的 ✕ 收起时，行上的选中高亮跟着清掉
+watch(
+  () => regionViews.inspector,
+  (v) => {
+    if (!v) activePath.value = null;
+  },
+);
+
 /** 点开作品目录：把作品详情送到右侧栏 */
 function openWorkInspector(workId: number) {
   activePath.value = null;
-  openRegion('inspector', {
-    title: '作品详情',
-    component: WorkDetailView,
-    props: { workId, embedded: true },
-  });
+  openWork(workId, { where: 'inspector' });
 }
 
 /** 点开文件：文件信息也送到右侧栏 */
 function openFileInspector(entry: FsEntry) {
   activePath.value = entry.path;
-  openRegion('inspector', {
-    title: '文件信息',
-    component: FileDetail,
-    props: {
-      file: entry,
-      parentPath: parentDir(entry.path),
-      onReveal: () => revealFolder(parentDir(entry.path)),
-      onCopy: () => copyPath(entry.path),
-    },
-  });
+  openFileDetail(entry);
 }
 
 async function loadInfo() {
@@ -353,10 +348,18 @@ async function loadInfo() {
   });
 }
 
-async function loadList(path: string) {
-  if (!path) return;
-  list.value = await api.fsList(path);
-  current.value = list.value.path || path;
+/** 请求序号：连点两个目录时只认最后一次，慢请求不会把新目录盖回去 */
+let listSeq = 0;
+
+/** 读目录；返回 false 表示这次请求已经过期（被更晚的导航覆盖） */
+async function loadList(path: string): Promise<boolean> {
+  if (!path) return false;
+  const seq = ++listSeq;
+  const res = await api.fsList(path);
+  if (seq !== listSeq) return false;
+  list.value = res;
+  current.value = res.path || path;
+  return true;
 }
 
 /** 空路径 = 回到「本地」视图；workIdHint 用于索引刚生成、list 还没带 workId 的情况 */
@@ -366,12 +369,21 @@ async function go(path: string, workIdHint: number | null = null) {
   filter.value = '';
   activePath.value = null;
   if (!path) {
+    listSeq++; // 还在路上的目录请求作废
     current.value = '';
     list.value = null;
     clearRegion('inspector');
     return;
   }
-  await loadList(path);
+  let ok = false;
+  try {
+    ok = await loadList(path);
+  } catch (e) {
+    // 目录可能已被删除 / 没有权限：留在原地，把原因说清楚
+    pushToast(`打不开「${path}」：${errorText(e)}`, 'error');
+    return;
+  }
+  if (!ok) return;
   const workId = list.value?.workId ?? workIdHint;
   if (workId != null && workId > 0) openWorkInspector(workId);
   else clearRegion('inspector');
@@ -384,7 +396,7 @@ function onRowClick(entry: FsEntry) {
     return;
   }
   if (entry.isDir) {
-    go(entry.path, entry.workId).catch((e) => pushToast(errText(e), 'error'));
+    void go(entry.path, entry.workId);
     return;
   }
   openFileInspector(entry);
@@ -397,18 +409,16 @@ function openPicker(mode: 'root' | 'browse') {
 
 /** 从「本地」添加一个资料库目录：只登记，不导航 */
 async function addRoot(path: string) {
-  try {
+  await run(async () => {
     await api.tag([{ path, level: 'root' }]);
     await afterChange();
-  } catch (e) {
-    window.alert('添加失败：' + (e as Error).message);
-  }
+  });
 }
 
 /** 从曲径移出资料库目录（不动磁盘文件）；当前正在看它时回到本地 */
 async function removeRoot(path: string) {
   if (!window.confirm(`从曲径移出「${path}」？\n只会取消登记，磁盘上的文件不会被删除。`)) return;
-  try {
+  await run(async () => {
     await api.untag(path);
     if (isUnder(current.value, path)) {
       current.value = '';
@@ -417,47 +427,51 @@ async function removeRoot(path: string) {
       clearRegion('inspector');
     }
     await afterChange();
+  });
+}
+
+/** 写库 / 读目录的统一出口：失败就弹提示，不再让异常悄悄进控制台 */
+async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await fn();
   } catch (e) {
-    window.alert('移出失败：' + (e as Error).message);
+    pushToast(errorText(e), 'error');
+    return undefined;
   }
 }
 
-function errText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
-/** 主列表每一行的操作；没有后端能力的项保留为禁用占位 */
+/** 主列表每一行的操作：标记在前，文件动作在后；忽略目录暂时只给已忽略的留恢复 */
 function entryMenu(entry: FsEntry): DropdownMenuItem[] {
-  const items: DropdownMenuItem[] = [
-    ...fileMenuItems({ path: entry.path, isDir: entry.isDir }),
-  ];
+  const items: DropdownMenuItem[] = [];
+  const level = uiLevel(entry.level);
 
   if (entry.isDir) {
-    items.push({ type: 'separator' });
-    if (!locked.value && entry.level === 'unmarked') {
-      items.push(
-        { label: '标为作品', onSelect: () => markPath(entry.path, 'work') },
-        { label: '标为资产组', onSelect: () => markPath(entry.path, 'sub') },
-      );
-      if (customClasses.value.length) {
-        for (const c of customClasses.value) {
-          items.push({ label: `标为容器 · ${c.name}`, onSelect: () => markPath(entry.path, 'container', c.id) });
-        }
+    if (!locked.value && level === null) {
+      if (hasMarkedChildren(entry.path)) {
+        items.push({
+          label: '内部已有作品或分类',
+          description: '不能再把这个目录标成作品或分类',
+          disabled: true,
+        });
       } else {
-        items.push({ label: '标为容器（先到设置创建自定义分类）', disabled: true });
+        const categoryItems: DropdownMenuItem[] = markOptions.value.map((o) => ({
+          label: o.label,
+          description: o.description,
+          onSelect: () => markPath(entry.path, o.level, o.categoryId ?? undefined),
+        }));
+        if (categoryItems.length) items.push({ label: '标为分类', children: categoryItems });
       }
-    } else if (entry.level && entry.level !== 'unmarked') {
+    } else if (level) {
       items.push({ label: '取消标记', onSelect: () => unmark(entry.path) });
     }
-    if (entry.level !== 'work' && entry.level !== 'container' && entry.level !== 'root') {
-      items.push({
-        label: entry.ignored ? '恢复索引' : '忽略此目录',
-        description: entry.ignored ? '重新进入扫描' : '不索引其子树',
-        onSelect: () => setIgnored(entry.path, !entry.ignored),
-      });
+    // 「忽略目录」功能保留但暂不开放：只给历史上已忽略的目录留一条恢复
+    if (entry.ignored) {
+      items.push({ label: '恢复索引', description: '重新进入扫描', onSelect: () => setIgnored(entry.path, false) });
     }
+    if (items.length) items.push({ type: 'separator' });
   }
 
+  items.push(...fileMenuItems({ path: entry.path, isDir: entry.isDir }));
   items.push({ type: 'separator' });
   items.push({
     label: '删除',
@@ -468,16 +482,17 @@ function entryMenu(entry: FsEntry): DropdownMenuItem[] {
   return items;
 }
 
-/** 「本地」资料库根目录的操作 */
+/** 「本地」资料库根目录的操作：本页动作在前，文件动作在后 */
 function rootMenu(path: string): DropdownMenuItem[] {
   return [
-    ...folderMenuItems(path),
-    { type: 'separator' },
     {
       label: '移出资料库',
       description: '只取消登记，不动磁盘文件',
       onSelect: () => removeRoot(path),
     },
+    { type: 'separator' },
+    ...folderMenuItems(path),
+    { type: 'separator' },
     {
       label: '删除',
       icon: IconTrash,
@@ -487,17 +502,17 @@ function rootMenu(path: string): DropdownMenuItem[] {
   ];
 }
 
-/** 资料库之外的标记行 */
+/** 资料库之外的标记行：本页动作在前，文件动作在后 */
 function orphanMenu(o: { path: string }): DropdownMenuItem[] {
   return [
-    ...folderMenuItems(o.path),
-    { type: 'separator' },
     {
       label: '设为资料库',
       description: '加入后扫描会走到它',
       onSelect: () => adoptOrphan(o.path),
     },
     { label: '移出标记', onSelect: () => unmark(o.path) },
+    { type: 'separator' },
+    ...folderMenuItems(o.path),
     { type: 'separator' },
     {
       label: '删除',
@@ -529,6 +544,8 @@ async function runScan(mode: 'incremental' | 'full', reparse: boolean) {
         void Promise.all([meta.refreshTags(), meta.refreshArtists(), meta.refreshStats()]).catch(() => {});
       }
     );
+  } catch (e) {
+    pushToast(`扫描失败：${errorText(e)}`, 'error');
   } finally {
     stop();
     scanning.value = false;
@@ -553,10 +570,12 @@ async function afterChange() {
   });
 }
 
-async function markPath(path: string, level: FolderLevel, classificationId?: number) {
+async function markPath(path: string, level: FolderLevel, categoryId?: number) {
   if (locked.value) return;
-  await api.tag([{ path, level, classificationId }]);
-  await afterChange();
+  await run(async () => {
+    await api.tag([{ path, level, categoryId }]);
+    await afterChange();
+  });
 }
 
 /** 选目录对话框选完后：添资料库（留在本地）或直接打开 */
@@ -565,42 +584,48 @@ async function onPick(path: string) {
     await addRoot(path);
     return;
   }
-  try {
-    await go(path);
-  } catch (e) {
-    window.alert('打不开：' + (e as Error).message);
-  }
+  await go(path);
 }
 
 async function unmark(path: string) {
-  await api.untag(path);
-  await afterChange();
+  await run(async () => {
+    await api.untag(path);
+    await afterChange();
+  });
 }
 
 async function setIgnored(path: string, ignored: boolean) {
-  await api.ignoreFolder(path, ignored);
-  await afterChange();
+  await run(async () => {
+    await api.ignoreFolder(path, ignored);
+    await afterChange();
+  });
 }
 
 async function cleanupInvalid() {
   const paths = (info.value?.invalid ?? []).map((m) => m.path);
   if (!paths.length) return;
-  for (const path of paths) await api.untag(path);
-  await afterChange();
+  await run(async () => {
+    for (const path of paths) await api.untag(path);
+    await afterChange();
+  });
 }
 
 async function batchSet(level: FolderLevel) {
   if (!selected.size || locked.value) return;
   const items = [...selected].map((path) => ({ path, level }));
-  await api.tag(items);
-  clearSel();
-  await afterChange();
+  await run(async () => {
+    await api.tag(items);
+    clearSel();
+    await afterChange();
+  });
 }
 
 /** 把一个「不在资料库里」的标记直接升格为资料库 */
 async function adoptOrphan(path: string) {
-  await api.tag([{ path, level: 'root' }]);
-  await afterChange();
+  await run(async () => {
+    await api.tag([{ path, level: 'root' }]);
+    await afterChange();
+  });
 }
 
 function toggleEdit() {
@@ -689,24 +714,6 @@ useKeepScroll(() => listView.value);
   flex: 1;
   margin: 0;
 }
-.sug {
-  flex: none;
-  font-size: var(--fs-xs);
-  color: var(--warn);
-  text-decoration: underline dashed;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-/* 分类目录的进度：已有几首作品 / 还差几个疑似歌曲 */
-.cat-st {
-  flex: none;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
-  white-space: nowrap;
-}
-.cat-st.warn {
-  color: var(--warn);
-}
 /* 分类页里的提示条 */
 .notice {
   display: flex;
@@ -730,58 +737,12 @@ useKeepScroll(() => listView.value);
   margin-left: auto;
   flex: none;
 }
-/* 作品内部：被「歌曲」标记罩住的目录，内容不再参与标记 */
+/* 作品 / 分类内部：里面的内容不再参与标记 */
 .lock-notice {
   background: color-mix(in srgb, var(--success) 10%, transparent);
   border-color: color-mix(in srgb, var(--success) 32%, transparent);
 }
 .lock-notice svg {
   color: var(--success);
-}
-/* 作品详情模板下方：内部嵌套作品的入口 */
-.nested-works {
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  overflow: hidden;
-}
-.nw-head {
-  padding: 9px 14px;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-}
-.nw-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 42px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--border);
-  cursor: pointer;
-}
-.nw-row:last-child {
-  border-bottom: 0;
-}
-.nw-row:hover {
-  background: var(--surface-2);
-}
-.nw-ico {
-  flex: none;
-  color: color-mix(in srgb, var(--accent) 75%, var(--text-3));
-}
-.nw-name {
-  flex: none;
-  font-size: var(--fs-md);
-}
-.nw-path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 </style>

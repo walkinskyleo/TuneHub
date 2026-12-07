@@ -131,7 +131,7 @@
       <input
         class="color"
         type="color"
-        :value="bgHex"
+        :value="bgShown"
         aria-label="自定义背景色"
         @input="onBgColorInput"
       />
@@ -148,7 +148,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import IconSun from '~icons/ph/sun';
 import IconMoon from '~icons/ph/moon';
 import IconMonitor from '~icons/ph/monitor';
@@ -164,6 +164,7 @@ import {
   bgId,
   layout as layoutId,
   modeSetting,
+  normalizeHex,
   resolveBackground,
   setAccent,
   setBackground,
@@ -198,13 +199,35 @@ function applyHex() {
 }
 
 /* 背景：输入的是参考色，实际应用值按当前明暗收敛；面板展示收敛后的值，避免「选的色和看到的不一样」 */
-const bgInput = ref(bgHex.value);
 const bgErr = ref(false);
+
+/* 跟随皮肤时显示当前皮肤的画布色：读 --bg 的计算值，不另外维护一份皮肤色表 */
+const skinBg = ref('');
+function readSkinBg() {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  if (raw) skinBg.value = normalizeHex(raw) ?? raw;
+}
+if (bgId.value === FOLLOW_SKIN) readSkinBg();
+
+const bgShown = computed(() => (bgId.value === FOLLOW_SKIN ? skinBg.value : bgHex.value));
+const bgInput = ref(bgShown.value);
+
+/* 皮肤 / 明暗 / 跟随状态变化后重读画布色：属性先落地，再读计算值 */
+watch(
+  [skin, theme, bgId],
+  async () => {
+    if (bgId.value !== FOLLOW_SKIN) return;
+    await nextTick();
+    readSkinBg();
+  },
+  { immediate: true },
+);
+
 const appliedBg = computed(() => resolveBackground(bgHex.value, theme.value)?.bg ?? '');
 const appliedLabel = computed(() => (bgId.value === FOLLOW_SKIN ? '跟随皮肤' : appliedBg.value));
 
-watch(bgHex, (h) => {
-  bgInput.value = h;
+watch(bgShown, (v) => {
+  bgInput.value = v;
   bgErr.value = false;
 });
 

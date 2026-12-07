@@ -2,10 +2,10 @@ export type { AudioQuery, AssetQuery, WorkQuery } from './query';
 
 export type TagTone = 'default' | 'accent' | 'info' | 'success' | 'warn' | 'danger';
 
-export interface TagClassification {
+export interface TagCategory {
   id: number;
   name: string;
-  kind: 'work' | 'file' | 'custom';
+  kind: 'work' | 'file' | 'category';
   tone: TagTone;
   sort: number;
   count: number;
@@ -13,7 +13,7 @@ export interface TagClassification {
 
 export interface TagGroup {
   id: number;
-  classificationId: number;
+  categoryId: number;
   name: string;
   tone: TagTone;
   sort: number;
@@ -23,7 +23,7 @@ export interface TagGroup {
 export interface TagRef {
   id: number;
   name: string;
-  classificationId: number;
+  categoryId: number;
   groupId: number | null;
 }
 
@@ -36,14 +36,14 @@ export interface Tag extends TagRef {
 }
 
 export interface TagsData {
-  classifications: TagClassification[];
+  categories: TagCategory[];
   groups: TagGroup[];
   tags: Tag[];
 }
 
 export interface RestoreTagsResult extends TagsData {
   ok: true;
-  classificationsAdded: number;
+  categoriesAdded: number;
   groupsAdded: number;
   tagsAdded: number;
 }
@@ -72,8 +72,8 @@ export interface ScanRule {
 }
 
 export interface CategorySummary {
-  classification: TagClassification;
-  containers: { path: string; name: string; count: number }[];
+  category: TagCategory;
+  directories: { path: string; name: string; count: number }[];
   total: number;
 }
 
@@ -303,7 +303,7 @@ export interface ScanProgress {
   running: boolean;
 }
 
-export type FolderLevel = 'root' | 'work' | 'container' | 'sub' | 'unmarked';
+export type FolderLevel = 'root' | 'work' | 'category' | 'unmarked';
 
 export interface FolderMark {
   path: string;
@@ -311,7 +311,7 @@ export interface FolderMark {
   label: string | null;
   parentPath: string | null;
   ord: number;
-  classificationId: number | null;
+  categoryId: number | null;
   ignored: boolean;
 }
 
@@ -322,7 +322,11 @@ export interface FsEntry {
   size: number;
   mtime: number;
   ext: string;
+  /** 文件角色（音频 / 视频 / 图片 / 文本…），目录为 null；由服务端按类型字典判定 */
+  role: AssetRole | null;
   level: FolderLevel | null;
+  /** 目录标为分类时所属的自定义分类 id */
+  categoryId: number | null;
   workId: number | null;
   ignored: boolean;
 }
@@ -349,7 +353,7 @@ export interface HierarchySuggestion {
   path: string;
   name: string;
   depth: number;
-  kind: 'work' | 'container';
+  kind: 'work' | 'category';
   reason: string;
 }
 
@@ -366,6 +370,18 @@ export interface HierarchyOrphan {
   level: FolderLevel;
 }
 
+export interface HierarchyPolicyMarkOption {
+  level: 'work' | 'category';
+  categoryId: number | null;
+  label: string;
+  description: string;
+}
+
+export interface HierarchyPolicy {
+  levels: FolderLevel[];
+  markOptions: HierarchyPolicyMarkOption[];
+}
+
 export interface HierarchyInfo {
   roots: { path: string; level: FolderLevel }[];
   marks: FolderMark[];
@@ -376,6 +392,8 @@ export interface HierarchyInfo {
   orphans?: HierarchyOrphan[];
   /** 每个分类目录的进度（已有作品 / 还差多少疑似歌曲） */
   categories?: HierarchyCategory[];
+  /** 服务端下发的层级与可标注清单 */
+  policy?: HierarchyPolicy;
 }
 
 export interface StartupConfig {

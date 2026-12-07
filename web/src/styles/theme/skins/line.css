@@ -1,0 +1,158 @@
+/* ==========================================================================
+   皮肤：白描（参考：冷白仪表盘截图）
+
+   冷白画布上浮着白色面板，靠 1px 细描边分层，几乎不用阴影；
+   大圆角、方一点的控制件、绿色状态色，整体是「细线 + 大留白」的仪表盘感。
+   缝隙取画布色（--canvas: var(--bg)），面板像浮在灰底上，而不是靠缝隙压深。
+   ========================================================================== */
+[data-skin='line'] {
+  --r-xs: 5px;
+  --r-sm: 7px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+  --r-control: 9px;
+  --nav-item-h: 38px;
+  --h-xs: 24px;
+  --h-sm: 30px;
+  --h-md: 34px;
+  --h-lg: 40px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-title: 24px;
+  --fw-title: 600;
+  --border-w: 1px;
+  --layout-gap: 6px;
+  --canvas: var(--bg);
+  /* 导航栏直接落在画布上：不要白色面板，也就没有面板边 */
+  --region-nav-bg: transparent;
+}
+
+[data-skin='line'][data-theme='light'] {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #f2f3f5;
+  --surface-3: #eaecf0;
+  --border: #e6e8ec;
+  --text: #17181b;
+  --text-2: #5f636b;
+  --text-3: #9aa0a8;
+  --track: #e4e7eb;
+  --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.04);
+  --shadow-md: 0 6px 18px rgba(17, 24, 39, 0.05);
+  --elev-1: var(--shadow-sm);
+  --elev-2: var(--shadow-md);
+  --elev-3: 0 18px 44px rgba(17, 24, 39, 0.1);
+  --tooltip-bg: #1d1f23;
+  --tooltip-text: #fff;
+  --danger: #c2453f;
+  --danger-weak: #fbeceb;
+  --warn: #a35f0b;
+  --warn-weak: #fdf3e2;
+  --success: #18a058;
+  --success-weak: #e6f6ee;
+  --info: #2563eb;
+  --info-weak: #e8effc;
+  /* 三块主面板用柔和白：比卡片（纯白）略灰一点，像截图里那张大面板 */
+  --region-aside-bg: #fbfbfc;
+  --region-main-bg: #fbfbfc;
+  --region-inspector-bg: #fbfbfc;
+}
+
+[data-skin='line'][data-theme='dark'] {
+  --bg: #0f1012;
+  --surface: #17181b;
+  --surface-2: #1e2024;
+  --surface-3: #26282d;
+  --border: #2b2d32;
+  --text: #eceef1;
+  --text-2: #a2a7af;
+  --text-3: #71767f;
+  --track: #33363c;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 8px 22px rgba(0, 0, 0, 0.5);
+  --elev-1: var(--shadow-sm);
+  --elev-2: var(--shadow-md);
+  --elev-3: 0 20px 52px rgba(0, 0, 0, 0.6);
+  --tooltip-bg: #eceef1;
+  --tooltip-text: #0f1012;
+  --danger: #ef6f66;
+  --danger-weak: #3a1c1a;
+  --warn: #e0a33c;
+  --warn-weak: #362a12;
+  --success: #3fbf7f;
+  --success-weak: #0f2c20;
+  --info: #6ea0f8;
+  --info-weak: #15233c;
+  /* 深色下的「柔和白」对应：比画布亮一档、比卡片暗一档 */
+  --region-aside-bg: #141518;
+  --region-main-bg: #141518;
+  --region-inspector-bg: #141518;
+}
+
+/* ===== 导航（只在本皮肤内生效） =====
+   导航栏是透明底，选中项做成深色方块 + 白色图标 + 亮环。
+   正方形图标容器 / 正方形导航项是全局规则（layout.css + layouts.css），这里只管白描自己的方块与环。 */
+
+/* 选中：深色方块比导航项小一圈，外面依次是画布色间隙、亮环、外发光 */
+[data-skin='line'] .navbar .nav-item.router-link-active,
+[data-skin='line'] .navbar .nav-item--tools.active,
+[data-skin='line'] .navbar .nav-item--tools.is-open {
+  background: transparent;
+  color: #fff;
+}
+
+/* ===== 选中块调参：改下面这一组就够 =====
+   --nav-chip-inset      方块相对导航项的内缩，越大方块越小
+   --nav-chip-gap        方块与亮环之间的空隙
+   --nav-chip-ring       亮环宽度
+   --nav-chip-ring-color 亮环颜色
+   --nav-chip-glow       外发光（整条 box-shadow，深浅色各一份；不想要就写 0 0 18px transparent）
+   --nav-chip-bg         方块底色
+   深色模式只在下面的 [data-theme='dark'] 块里覆盖颜色，四个尺寸参数两套共用。 */
+[data-skin='line'] {
+  --nav-chip-inset: 4px;      /* 方块内缩：越大方块越小 */
+  --nav-chip-gap: 1px;        /* 方块与亮环之间的空隙 */
+  --nav-chip-ring: 1px;       /* 亮环宽度 */
+
+  --nav-chip-ring-color: rgba(134, 134, 134, 0.534);
+  --nav-chip-glow: 0 8px 18px rgba(45, 45, 47, 0.22);
+  --nav-chip-bg: #2d2d2f;
+}
+
+[data-skin='line'][data-theme='dark'] {
+  --nav-chip-ring-color: rgba(236, 238, 241, 0.11);
+  --nav-chip-glow: 0 0 20px rgba(236, 238, 241, 0.14);
+  --nav-chip-bg: #2b2d32;
+}
+
+[data-skin='line'] .navbar .nav-item.router-link-active::before,
+[data-skin='line'] .navbar .nav-item--tools.active::before,
+[data-skin='line'] .navbar .nav-item--tools.is-open::before {
+  content: '';
+  position: absolute;
+  inset: var(--nav-chip-inset);
+  z-index: 0;
+  border-radius: calc(var(--r-md) - 2px);
+  background: var(--nav-chip-bg);
+  box-shadow:
+    0 0 0 var(--nav-chip-gap) var(--bg),
+    0 0 0 calc(var(--nav-chip-gap) + var(--nav-chip-ring)) var(--nav-chip-ring-color),
+    var(--nav-chip-glow);
+}
+
+/* 图标与文字压在方块上面 */
+[data-skin='line'] .navbar .nav-item.router-link-active > *,
+[data-skin='line'] .navbar .nav-item--tools.active > *,
+[data-skin='line'] .navbar .nav-item--tools.is-open > * {
+  position: relative;
+  z-index: 1;
+}
+
+[data-skin='line'] .navbar .nav-item.router-link-active .nav-ico,
+[data-skin='line'] .navbar .nav-item--tools.active .nav-ico,
+[data-skin='line'] .navbar .nav-item--tools.is-open .nav-ico {
+  color: #fff;
+}

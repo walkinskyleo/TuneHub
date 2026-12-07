@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import IconX from '~icons/ph/x';
-import { api, type Tag, type TagClassification, type TagGroup, type TagRef } from '../../api';
+import { api, type Tag, type TagCategory, type TagGroup, type TagRef } from '../../api';
 import UiTagMenu from '../ui/UiTagMenu.vue';
 
 const props = defineProps<{
   path: string;
   tags: TagRef[];
-  /** 从容器继承的标签，只读展示 */
+  /** 从分类继承的标签，只读展示 */
   inherited?: TagRef[];
   groups: TagGroup[];
-  classifications?: TagClassification[];
+  categories?: TagCategory[];
   options: Tag[];
   /** 只显示前 N 个标签；不传则全部显示。 */
   max?: number;
@@ -56,7 +56,7 @@ function remove(id: number) {
       v-for="t in inherited ?? []"
       :key="`i-${t.id}`"
       class="asset-tag is-inherited"
-      :title="`继承自作品：${t.name}`"
+      :title="`继承自作品或分类：${t.name}`"
     >{{ t.name }}</span>
     <span v-for="t in visibleTags" :key="t.id" class="asset-tag" :title="t.name">
       {{ t.name }}
@@ -74,7 +74,7 @@ function remove(id: number) {
     <UiTagMenu
       v-model="picked"
       :groups="groups"
-      :classifications="classifications"
+      :categories="categories"
       :tags="options"
       label="标签"
       aria-label="添加资产标签"

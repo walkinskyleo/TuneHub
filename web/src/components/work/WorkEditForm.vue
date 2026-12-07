@@ -2,7 +2,7 @@
   <form class="edit-panel" @submit.prevent="submit">
     <div class="edit-head">
       <h2 class="edit-title">编辑信息</h2>
-      <p class="edit-hint">留空＝未填；分类留空会恢复文件夹分类；改过的字段重新扫描不会被覆盖。</p>
+      <p class="edit-hint">留空＝未填；改过的字段重新扫描不会被覆盖。</p>
     </div>
     <div class="edit-grid">
       <label class="field">

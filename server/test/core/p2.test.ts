@@ -20,9 +20,9 @@ test('P2：保存视图、扫描规则与分类页聚合', async () => {
 
   const store = new Store(join(root, '.data', 'tunehub.db'));
   try {
-    const custom = store.createClassification('素材', 'custom')!;
+    const custom = store.createCategory('素材', 'category')!;
     store.setFolder('work', work, null, null, null);
-    store.setFolder('container', lib, null, null, custom.id);
+    store.setFolder('category', lib, null, null, custom.id);
 
     assert.ok(store.createSavedView('assets', '钢琴素材', JSON.stringify({ q: '钢琴' }), true));
     const second = store.createSavedView('assets', '另一个', JSON.stringify({ q: '另一个' }))!;
@@ -62,8 +62,8 @@ test('P2：保存视图、扫描规则与分类页聚合', async () => {
 
     const summary = store.categorySummary(custom.id)!;
     assert.equal(summary.total, 1);
-    assert.deepEqual(summary.containers.map((c) => c.path), [lib]);
-    assert.equal(summary.containers[0].count, 1);
+    assert.deepEqual(summary.directories.map((c) => c.path), [lib]);
+    assert.equal(summary.directories[0].count, 1);
     assert.equal(store.categorySummary(999999), null);
   } finally {
     store.db.close();
@@ -76,23 +76,23 @@ test('P2：标签级排序与资产批量标签', async () => {
   await mkdir(join(root, '.data'), { recursive: true });
   const store = new Store(join(root, '.data', 'tunehub.db'));
   try {
-    const cls = store.createClassification('排序测试', 'custom')!;
+    const cls = store.createCategory('排序测试', 'category')!;
     const group = store.createTagGroup(cls.id, '一组', 'default')!;
     const a = store.createTag(cls.id, '甲', group.id)!;
     const b = store.createTag(cls.id, '乙', group.id)!;
     const c = store.createTag(cls.id, '丙', group.id)!;
     assert.deepEqual(
-      store.listTags().filter((t) => t.classificationId === cls.id).map((t) => t.name),
+      store.listTags().filter((t) => t.categoryId === cls.id).map((t) => t.name),
       ['甲', '乙', '丙'],
     );
     assert.equal(store.moveTag(c.id, -1), true);
     assert.deepEqual(
-      store.listTags().filter((t) => t.classificationId === cls.id).map((t) => t.name),
+      store.listTags().filter((t) => t.categoryId === cls.id).map((t) => t.name),
       ['甲', '丙', '乙'],
     );
     assert.equal(store.moveTag(a.id, -1), false, '第一个不能再上移');
 
-    const fileCls = store.tagsData().classifications.find((x) => x.kind === 'file')!;
+    const fileCls = store.tagsData().categories.find((x) => x.kind === 'file')!;
     const t1 = store.createTag(fileCls.id, '资产甲', null)!;
     const t2 = store.createTag(fileCls.id, '资产乙', null)!;
     const now = new Date().toISOString();

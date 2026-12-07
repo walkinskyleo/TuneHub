@@ -29,17 +29,17 @@ export function registerTags(app: FastifyInstance, store: Store) {
   app.get('/api/tags', async () => store.tagsData());
 
   // ---- 分类 ----
-  app.post('/api/tag-classifications', async (req) => {
+  app.post('/api/tag-categories', async (req) => {
     const body = readBody(req);
     const name = nameOf(body.name, '分类名');
-    const item = store.createClassification(name, 'custom', toneOf(body.tone) ?? 'default');
+    const item = store.createCategory(name, 'category', toneOf(body.tone) ?? 'default');
     if (!item) throw conflict('分类名已存在');
     return { ok: true, item };
   });
 
-  app.patch('/api/tag-classifications/:id', async (req) => {
+  app.patch('/api/tag-categories/:id', async (req) => {
     const id = pathId(req.params);
-    if (!store.classificationExists(id)) throw notFound('分类不存在');
+    if (!store.categoryExists(id)) throw notFound('分类不存在');
     const body = readBody(req);
     const patch: { name?: string; tone?: TagTone; sort?: number } = {};
     if ('name' in body) patch.name = nameOf(body.name, '分类名');
@@ -50,21 +50,21 @@ export function registerTags(app: FastifyInstance, store: Store) {
     }
     if ('sort' in body) patch.sort = sortOf(body.sort);
     if (!Object.keys(patch).length) throw badRequest('没有可改的字段');
-    const item = store.updateClassification(id, patch);
+    const item = store.updateCategory(id, patch);
     if (!item) throw conflict('内置分类不可改名，或名称已存在');
     return { ok: true, item };
   });
 
-  app.delete('/api/tag-classifications/:id', async (req) => {
+  app.delete('/api/tag-categories/:id', async (req) => {
     const id = pathId(req.params);
     try {
-      const res = store.deleteClassification(id);
+      const res = store.deleteCategory(id);
       if (!res) throw notFound('分类不存在');
       return { ok: true, ...res };
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (msg === 'classification is builtin') throw conflict('内置分类不能删除');
-      if (msg === 'classification in use') throw conflict('还有容器使用这个分类，先处理容器');
+      if (msg === 'category is builtin') throw conflict('内置分类不能删除');
+      if (msg === 'category in use') throw conflict('还有目录属于这个分类，先移出这些目录');
       throw e;
     }
   });
@@ -73,9 +73,9 @@ export function registerTags(app: FastifyInstance, store: Store) {
   app.post('/api/tag-groups', async (req) => {
     const body = readBody(req);
     const name = nameOf(body.name, '分组名');
-    const classificationId = bodyId(body.classificationId, 'classificationId');
-    if (!store.classificationExists(classificationId)) throw notFound('分类不存在');
-    const item = store.createTagGroup(classificationId, name, toneOf(body.tone) ?? 'default');
+    const categoryId = bodyId(body.categoryId, 'categoryId');
+    if (!store.categoryExists(categoryId)) throw notFound('分类不存在');
+    const item = store.createTagGroup(categoryId, name, toneOf(body.tone) ?? 'default');
     if (!item) throw conflict('该分类下已有同名分组');
     return { ok: true, item };
   });
@@ -108,10 +108,10 @@ export function registerTags(app: FastifyInstance, store: Store) {
   app.post('/api/tags', async (req) => {
     const body = readBody(req);
     const name = nameOf(body.name, '标签名');
-    const classificationId = bodyId(body.classificationId, 'classificationId');
-    if (!store.classificationExists(classificationId)) throw notFound('分类不存在');
+    const categoryId = bodyId(body.categoryId, 'categoryId');
+    if (!store.categoryExists(categoryId)) throw notFound('分类不存在');
     const groupId = body.groupId == null ? null : bodyId(body.groupId, 'groupId');
-    const item = store.createTag(classificationId, name, groupId);
+    const item = store.createTag(categoryId, name, groupId);
     if (!item) throw conflict('该分组下已有同名标签');
     return { ok: true, item };
   });
@@ -151,18 +151,18 @@ export function registerTags(app: FastifyInstance, store: Store) {
     return { ok: true };
   });
 
-  app.get('/api/containers/tags', async (req) => {
+  app.get('/api/category-tags', async (req) => {
     const path = qText((req.query as Record<string, unknown>).path);
     if (!path) throw badRequest('path 必填');
-    return { path, tags: store.containerTags(path) };
+    return { path, tags: store.categoryTags(path) };
   });
 
-  app.put('/api/containers/tags', async (req) => {
+  app.put('/api/category-tags', async (req) => {
     const body = readBody(req);
     const path = typeof body.path === 'string' ? body.path.trim() : '';
     if (!path) throw badRequest('path 必填');
-    const tags = store.setContainerTags(path, bodyIds(body.tagIds, 'tagIds'));
-    if (!tags) throw notFound('容器不存在（只能给容器标记的目录打标签）');
+    const tags = store.setCategoryTags(path, bodyIds(body.tagIds, 'tagIds'));
+    if (!tags) throw notFound('目录不存在（只能给标为分类的目录打标签）');
     return { ok: true, tags };
   });
 

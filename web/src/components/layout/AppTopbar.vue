@@ -50,9 +50,6 @@
             <IconMoon v-else />
           </UiIconButton>
         </UiTooltip>
-        <UiTooltip text="设置">
-          <UiIconButton label="设置" size="sm" ghost :title="false" @click="go('/settings')"><IconGear /></UiIconButton>
-        </UiTooltip>
 
         <!-- 底栏收起但还在出声：右上角留一个跳动的均衡器，点一下把播放器叫回来 -->
         <UiTooltip v-if="playingHidden" text="播放中 · 点击显示播放器">
@@ -99,7 +96,6 @@ import IconCaretRight from '~icons/ph/caret-right';
 import IconSearch from '~icons/ph/magnifying-glass';
 import IconSun from '~icons/ph/sun';
 import IconMoon from '~icons/ph/moon';
-import IconGear from '~icons/ph/gear-six';
 import IconPanelLeft from '~icons/ph/columns-plus-left';
 import IconPanelRight from '~icons/ph/columns-plus-right';
 import IconPanelBottom from '~icons/ph/rows-plus-bottom';
@@ -119,7 +115,6 @@ import {
   back,
   formatKeybinding,
   forward,
-  go,
   isRegionOn,
   openSearch,
   runCommand,

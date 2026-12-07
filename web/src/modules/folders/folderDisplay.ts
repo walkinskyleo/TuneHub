@@ -4,13 +4,17 @@ import type { FolderLevel } from '../../api';
 const LEVEL_LABEL: Record<string, string> = {
   root: '资料库',
   work: '作品',
-  container: '容器',
-  sub: '资产组',
+  category: '分类',
   unmarked: '未标记',
 };
 
 export function levelShort(level?: FolderLevel | null): string {
   return LEVEL_LABEL[level ?? 'unmarked'] ?? '未标记';
+}
+
+/** 空层级按未标记处理；行徽标与行菜单统一走这里。 */
+export function uiLevel(level?: FolderLevel | null): FolderLevel | null {
+  return !level || level === 'unmarked' ? null : level;
 }
 
 /** 只保留路径最后一段，用于面包屑和资料库根目录名 */

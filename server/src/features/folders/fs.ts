@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { getExt } from '../../core/classify.js';
+import { classifyRole, getExt } from '../../core/classify.js';
 import { libraryRoots, withinAnyRoot } from '../../platform/paths.js';
 import { openFolder, revealFile } from '../../platform/shell.js';
 import type { FastifyInstance } from 'fastify';
@@ -47,6 +47,8 @@ export function registerFolders(app: FastifyInstance, store: Store) {
 
     // 子项标记与作品 id 一次查完：之前是每项一条 SQL，大目录会明显变慢
     const childMarks = store.foldersUnder(target);
+    // 文件角色的字典也一次取完：客户端据此决定用播放器 / 浮层 / 文本页打开
+    const types = store.extTypeMap();
     const dirPaths = entries.filter((e) => e.isDirectory()).map((e) => join(target, e.name));
     const workIds = store.workIdsByFolders(dirPaths);
 
@@ -62,14 +64,18 @@ export function registerFolders(app: FastifyInstance, store: Store) {
         continue;
       }
       const isDir = e.isDirectory();
+      const ext = isDir ? '' : getExt(e.name);
       items.push({
         name: e.name,
         path: full,
         isDir,
         size: st.size,
         mtime: st.mtimeMs,
-        ext: isDir ? '' : getExt(e.name),
+        ext,
+        // 文件角色：客户端靠它决定「播放 / 浮层 / 文本页 / 无预览」
+        role: isDir ? null : classifyRole(ext, e.name, types),
         level: isDir ? (childMarks.get(full)?.level ?? 'unmarked') : null,
+        categoryId: isDir ? (childMarks.get(full)?.categoryId ?? null) : null,
         workId: isDir ? (workIds.get(full) ?? null) : null,
         ignored: isDir ? (childMarks.get(full)?.ignored ?? false) : false,
       });

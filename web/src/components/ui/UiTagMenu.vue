@@ -9,13 +9,13 @@ import {
 } from 'reka-ui';
 import IconCaretDown from '~icons/ph/caret-down';
 import IconCheck from '~icons/ph/check';
-import type { Tag, TagClassification, TagGroup } from '../../api';
+import type { Tag, TagCategory, TagGroup } from '../../api';
 import UiSearchInput from './UiSearchInput.vue';
 
 const props = withDefaults(
   defineProps<{
     groups: TagGroup[];
-    classifications?: TagClassification[];
+    categories?: TagCategory[];
     tags: Tag[];
     /** 已选标签 id；空数组表示未选。 */
     modelValue: string[];
@@ -61,20 +61,20 @@ const groups = computed(() => {
   const q = query.value.trim().toLowerCase();
   const match = (name: string) => !q || name.toLowerCase().includes(q);
   const out: { key: string; name: string; tags: Tag[] }[] = [];
-  const classes = props.classifications ?? [];
+  const classes = props.categories ?? [];
   if (classes.length) {
     for (const c of classes) {
-      for (const g of props.groups.filter((x) => x.classificationId === c.id)) {
+      for (const g of props.groups.filter((x) => x.categoryId === c.id)) {
         const list = props.tags.filter((t) => t.groupId === g.id && match(t.name));
         if (list.length) out.push({ key: `g-${g.id}`, name: `${c.name} › ${g.name}`, tags: list });
       }
       const ungrouped = props.tags.filter(
-        (t) => t.classificationId === c.id && t.groupId === null && match(t.name),
+        (t) => t.categoryId === c.id && t.groupId === null && match(t.name),
       );
       if (ungrouped.length) out.push({ key: `c-${c.id}`, name: `${c.name} › 未分组`, tags: ungrouped });
     }
     const known = new Set(classes.map((c) => c.id));
-    for (const g of props.groups.filter((x) => !known.has(x.classificationId))) {
+    for (const g of props.groups.filter((x) => !known.has(x.categoryId))) {
       const list = props.tags.filter((t) => t.groupId === g.id && match(t.name));
       if (list.length) out.push({ key: `g-${g.id}`, name: g.name, tags: list });
     }

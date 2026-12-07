@@ -18,7 +18,7 @@
       <h3 class="adv-title">为什么比直接翻文件夹好用</h3>
       <p class="adv-lead">
         作品、资产和歌词正文全部进了本地数据库索引，搜一个词直接出结果，不必再在资源管理器里一层层点开
-        「资料库 › 分类 › 歌曲」。同一件找歌的事，在文件夹里通常要点开三四层、再靠眼睛比对文件名，这里一次输入就出结果
+        「资料库 › 分类 › 作品」。同一件找歌的事，在文件夹里通常要点开三四层、再靠眼睛比对文件名，这里一次输入就出结果
         —— 文件越多，差距越大，常见情形是一个数量级的差别。
       </p>
       <p class="adv-metric">
@@ -79,7 +79,7 @@
 
     <dl class="about-list">
       <div><dt>技术栈</dt><dd>Vue 3 + Vite + Reka UI · Fastify + better-sqlite3 · music-metadata</dd></div>
-      <div><dt>索引方式</dt><dd>只读扫描本地目录，按「资料库 › 分类 › 歌曲」的层级标记归集作品</dd></div>
+      <div><dt>索引方式</dt><dd>只读扫描本地目录，按「资料库 › 分类 › 作品」的层级标记归集作品</dd></div>
       <div><dt>数据位置</dt><dd><code>.data/tunehub.db</code>（SQLite），配置文件 <code>config.json</code></dd></div>
       <div><dt>许可</dt><dd>MIT · 可自由使用、修改、分发（含商业用途），保留版权与许可声明</dd></div>
       <div><dt>说明</dt><dd>本工具为个人本地音频库管理用途，不提供任何在线服务。</dd></div>

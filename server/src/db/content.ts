@@ -131,7 +131,7 @@ export abstract class ContentPart extends TagsPart {
       where.push(
         `(EXISTS (SELECT 1 FROM tag_refs tr WHERE tr.object_type='work' AND tr.object_key=w.work_key AND tr.tag_id = ?)
           OR EXISTS (SELECT 1 FROM tag_refs ar WHERE ar.object_type='asset' AND ar.object_key=a.path AND ar.tag_id = ?)
-          OR EXISTS (SELECT 1 FROM tag_refs cr WHERE cr.object_type='container' AND cr.object_key=a.asset_root AND cr.tag_id = ?))`,
+          OR EXISTS (SELECT 1 FROM tag_refs cr WHERE cr.object_type='category' AND cr.object_key=a.asset_root AND cr.tag_id = ?))`,
       );
       args.push(tagId, tagId, tagId);
     }
@@ -200,7 +200,7 @@ export abstract class ContentPart extends TagsPart {
     if (workIds.length) {
       const tagRows = this.db
         .prepare(
-          `SELECT w.id AS work_id, t.id, t.name, t.classification_id, t.group_id
+          `SELECT w.id AS work_id, t.id, t.name, t.category_id, t.group_id
              FROM tag_refs tr
              JOIN works w ON w.work_key = tr.object_key
              JOIN tags t ON t.id = tr.tag_id
@@ -211,12 +211,12 @@ export abstract class ContentPart extends TagsPart {
         work_id: number;
         id: number;
         name: string;
-        classification_id: number;
+        category_id: number;
         group_id: number | null;
       }[];
       for (const t of tagRows) {
         const list = workMap.get(t.work_id) ?? [];
-        list.push({ id: t.id, name: t.name, classificationId: t.classification_id, groupId: t.group_id });
+        list.push({ id: t.id, name: t.name, categoryId: t.category_id, groupId: t.group_id });
         workMap.set(t.work_id, list);
       }
     }
@@ -225,7 +225,7 @@ export abstract class ContentPart extends TagsPart {
     const assetMap = new Map<string, TagRef[]>();
     const assetRows = this.db
       .prepare(
-        `SELECT tr.object_key AS asset_path, t.id, t.name, t.classification_id, t.group_id
+        `SELECT tr.object_key AS asset_path, t.id, t.name, t.category_id, t.group_id
            FROM tag_refs tr JOIN tags t ON t.id = tr.tag_id
           WHERE tr.object_type='asset' AND tr.object_key IN (${paths.map(() => '?').join(',')})
           ORDER BY tr.object_key, tr.ord, tr.rowid`,
@@ -234,42 +234,42 @@ export abstract class ContentPart extends TagsPart {
       asset_path: string;
       id: number;
       name: string;
-      classification_id: number;
+      category_id: number;
       group_id: number | null;
     }[];
     for (const t of assetRows) {
       const list = assetMap.get(t.asset_path) ?? [];
-      list.push({ id: t.id, name: t.name, classificationId: t.classification_id, groupId: t.group_id });
+      list.push({ id: t.id, name: t.name, categoryId: t.category_id, groupId: t.group_id });
       assetMap.set(t.asset_path, list);
     }
 
     const roots = [...new Set(rows.map((r) => r.asset_root).filter((p): p is string => !!p))];
-    const containerMap = new Map<string, TagRef[]>();
+    const categoryMap = new Map<string, TagRef[]>();
     if (roots.length) {
-      const containerRows = this.db
+      const categoryRows = this.db
         .prepare(
-          `SELECT tr.object_key AS root, t.id, t.name, t.classification_id, t.group_id
+          `SELECT tr.object_key AS root, t.id, t.name, t.category_id, t.group_id
              FROM tag_refs tr JOIN tags t ON t.id = tr.tag_id
-            WHERE tr.object_type='container' AND tr.object_key IN (${roots.map(() => '?').join(',')})
+            WHERE tr.object_type='category' AND tr.object_key IN (${roots.map(() => '?').join(',')})
             ORDER BY tr.object_key, tr.ord, tr.rowid`,
         )
         .all(...roots) as {
         root: string;
         id: number;
         name: string;
-        classification_id: number;
+        category_id: number;
         group_id: number | null;
       }[];
-      for (const t of containerRows) {
-        const list = containerMap.get(t.root) ?? [];
-        list.push({ id: t.id, name: t.name, classificationId: t.classification_id, groupId: t.group_id });
-        containerMap.set(t.root, list);
+      for (const t of categoryRows) {
+        const list = categoryMap.get(t.root) ?? [];
+        list.push({ id: t.id, name: t.name, categoryId: t.category_id, groupId: t.group_id });
+        categoryMap.set(t.root, list);
       }
     }
 
     return rows.map((r) => ({
       ...r,
-      tags: r.work_id != null ? (workMap.get(r.work_id) ?? []) : r.asset_root ? (containerMap.get(r.asset_root) ?? []) : [],
+      tags: r.work_id != null ? (workMap.get(r.work_id) ?? []) : r.asset_root ? (categoryMap.get(r.asset_root) ?? []) : [],
       assetTags: assetMap.get(r.path) ?? [],
     }));
   }
@@ -577,23 +577,24 @@ export abstract class ContentPart extends TagsPart {
     }
     if (filter.source === 'asset') where.push('a.work_id IS NULL');
     else if (filter.source === 'work') where.push('a.work_id IS NOT NULL');
+    else if (filter.source === 'category') where.push('a.work_id IS NULL AND a.asset_root IS NOT NULL');
     else if (filter.source === 'loose') where.push('a.work_id IS NULL AND a.asset_root IS NULL');
     if (filter.root) {
       where.push('a.asset_root = ?');
       args.push(filter.root);
     }
-    if (filter.classificationId != null) {
+    if (filter.categoryId != null) {
       where.push(
-        `a.asset_root IN (SELECT path FROM folders WHERE level='container' AND classification_id = ?)`,
+        `a.asset_root IN (SELECT path FROM folders WHERE level='category' AND category_id = ?)`,
       );
-      args.push(filter.classificationId);
+      args.push(filter.categoryId);
     }
     for (const tagId of filter.tagIds ?? []) {
       where.push(
         `(EXISTS (SELECT 1 FROM tag_refs tr WHERE tr.object_type='asset' AND tr.object_key=a.path AND tr.tag_id = ?)
           OR EXISTS (SELECT 1 FROM tag_refs wr JOIN works w2 ON w2.work_key=wr.object_key
                       WHERE wr.object_type='work' AND w2.id=a.work_id AND wr.tag_id = ?)
-          OR EXISTS (SELECT 1 FROM tag_refs cr WHERE cr.object_type='container' AND cr.object_key=a.asset_root AND cr.tag_id = ?))`,
+          OR EXISTS (SELECT 1 FROM tag_refs cr WHERE cr.object_type='category' AND cr.object_key=a.asset_root AND cr.tag_id = ?))`,
       );
       args.push(tagId, tagId, tagId);
     }

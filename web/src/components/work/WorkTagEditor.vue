@@ -15,7 +15,7 @@ const emit = defineEmits<{ updated: [tags: TagRef[]] }>();
 const loading = ref(false);
 const saving = ref(false);
 const error = ref('');
-const data = ref<TagsData>({ classifications: [], groups: [], tags: [] });
+const data = ref<TagsData>({ categories: [], groups: [], tags: [] });
 const meta = useLibraryMetaStore();
 /** 已选标签按打标顺序保存，不用 Set，避免顺序丢失。 */
 const selected = ref<number[]>([]);
@@ -23,14 +23,14 @@ const newName = ref('');
 const newGroup = ref('0');
 
 /** 作品页默认落在内置「作品」分类；没有就退回第一个分类。 */
-const workClassificationId = computed(
-  () => data.value.classifications.find((c) => c.kind === 'work')?.id ?? data.value.classifications[0]?.id ?? null,
+const workCategoryId = computed(
+  () => data.value.categories.find((c) => c.kind === 'work')?.id ?? data.value.categories[0]?.id ?? null,
 );
 
 const groupOptions = computed(() => [
   { value: '0', label: '未分组' },
   ...data.value.groups
-    .filter((g) => g.classificationId === workClassificationId.value)
+    .filter((g) => g.categoryId === workCategoryId.value)
     .map((g) => ({ value: String(g.id), label: g.name })),
 ]);
 
@@ -107,14 +107,14 @@ async function createTag() {
   saving.value = true;
   error.value = '';
   try {
-    const classificationId = workClassificationId.value;
-    if (!classificationId) throw new Error('还没有可用的标签分类');
+    const categoryId = workCategoryId.value;
+    if (!categoryId) throw new Error('还没有可用的分类');
     const groupId = newGroup.value === '0' ? null : Number(newGroup.value);
-    await api.createTag({ classificationId, name, groupId });
+    await api.createTag({ categoryId, name, groupId });
     newName.value = '';
     await loadTags();
     const created = data.value.tags.find(
-      (t) => t.name === name && t.classificationId === classificationId && t.groupId === groupId,
+      (t) => t.name === name && t.categoryId === categoryId && t.groupId === groupId,
     );
     if (created) selected.value = [...selected.value, created.id];
     const res = await api.setWorkTags(props.workId, selected.value);
@@ -155,7 +155,7 @@ onMounted(() => {
       <UiTagMenu
         v-model="pickedTags"
         :groups="data.groups"
-        :classifications="data.classifications"
+        :categories="data.categories"
         :tags="data.tags"
         label="添加"
         open-label="收起"

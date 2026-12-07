@@ -20,8 +20,8 @@ export type AssetRole =
 export type WorkStatus = string;
 
 
-/** 文件夹层级标记：root=资料库，work=作品，container=自定义容器，sub=资产组，unmarked=未标记 */
-export type FolderLevel = 'root' | 'work' | 'container' | 'sub' | 'unmarked';
+/** 文件夹层级标记：root=资料库，work=作品，category=自定义分类，unmarked=未标记 */
+export type FolderLevel = 'root' | 'work' | 'category' | 'unmarked';
 
 export interface FolderMark {
   path: string;
@@ -29,8 +29,8 @@ export interface FolderMark {
   label: string | null;
   parentPath: string | null;
   ord: number;
-  /** 自定义容器所属的标签分类；作品/资料库/资产组为 null */
-  classificationId: number | null;
+  /** 自定义分类目录所属的标签分类；作品/资料库为 null */
+  categoryId: number | null;
   /** 忽略索引：其子树不进入扫描；不是分类 */
   ignored: boolean;
 }

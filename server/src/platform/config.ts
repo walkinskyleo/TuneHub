@@ -60,7 +60,7 @@ const DB_SUFFIXES = ['-wal', '-shm', ''];
 
 const CONFIG_PATH = resolve(DATA_ROOT, 'config.json');
 
-/** 只认已知键：旧版本遗留的 roots / classification 在写回时自然消失。 */
+/** 只认已知键：旧版本遗留的 roots / category 在写回时自然消失。 */
 function normalize(parsed: Partial<AppConfig> | null): AppConfig {
   const port = Number(parsed?.port);
   const raw = typeof parsed?.dbPath === 'string' ? parsed.dbPath.trim().replace(/\\/g, '/') : '';
@@ -87,7 +87,7 @@ export function loadConfig(): AppConfig {
   try {
     const raw = readFileSync(CONFIG_PATH, 'utf-8');
     const cfg = normalize(JSON.parse(raw) as Partial<AppConfig>);
-    // 内容与规整结果不一致就写回：过期键（roots/classification）在这一步被丢掉。
+    // 内容与规整结果不一致就写回：过期键（roots/category）在这一步被丢掉。
     // 写回失败只提示，不影响本次使用已有配置（例如绿色版目录只读/被杀软锁定）。
     if (JSON.stringify(cfg, null, 2) !== raw) {
       try {

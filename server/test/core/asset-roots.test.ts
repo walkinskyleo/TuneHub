@@ -13,7 +13,7 @@ test('资产库：独立资产入库、作品不变、取消标记后清理', as
   await mkdir(join(root, '.data'), { recursive: true });
   const store = new Store(join(root, '.data', 'tunehub.db'));
   try {
-    store.setFolder('container', assetDir, null, null, null);
+    store.setFolder('category', assetDir, null, null, null);
     const levels = store.folderMap();
     await reconcileAll(store, { roots: [root], levels, extractorVersion: 2 });
 
@@ -39,7 +39,7 @@ test('资产库：独立资产入库、作品不变、取消标记后清理', as
 
     store.deleteFolder(assetDir);
     await reconcileAll(store, { roots: [root], levels: store.folderMap(), extractorVersion: 2 });
-    assert.equal(store.listAssets({ root: assetDir }).length, 0, '取消容器标记后容器资产清理');
+    assert.equal(store.listAssets({ root: assetDir }).length, 0, '取消分类标记后分类资产清理');
     assert.equal(
       (store.db.prepare("SELECT COUNT(*) c FROM tag_refs WHERE object_type='asset'").get() as { c: number }).c,
       0,

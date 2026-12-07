@@ -8,7 +8,7 @@
       <UiTagMenu
         v-model="tag"
         :groups="tagGroups"
-        :classifications="tagClassifications"
+        :categories="tagCategories"
         :tags="tags"
         aria-label="按标签筛选"
         title="标签包括作品标签和资产标签"
@@ -139,7 +139,7 @@ import IconMusicNotes from '~icons/ph/music-notes';
 import IconPlay from '~icons/ph/play';
 import IconPause from '~icons/ph/pause';
 import IconListPlus from '~icons/ph/list-plus';
-import { api, type ArtistCount, type AudioListItem, type AudioStats, type Tag, type TagClassification, type TagGroup } from '../../api';
+import { api, type ArtistCount, type AudioListItem, type AudioStats, type Tag, type TagCategory, type TagGroup } from '../../api';
 import { audioName, fmtDuration } from '../../utils';
 import { usePlayerStore } from '../../stores/player';
 import { useLibraryMetaStore } from '../../stores/libraryMeta';
@@ -200,7 +200,7 @@ function applyView(config: Record<string, unknown>) {
 const artists = ref<ArtistCount[]>([]);
 const tags = ref<Tag[]>([]);
 const tagGroups = ref<TagGroup[]>([]);
-const tagClassifications = ref<TagClassification[]>([]);
+const tagCategories = ref<TagCategory[]>([]);
 const meta = useLibraryMetaStore();
 const items = ref<AudioListItem[]>([]);
 const total = ref(0);
@@ -369,7 +369,7 @@ async function refreshFilters() {
     artists.value = a;
     tags.value = t.tags;
     tagGroups.value = t.groups;
-    tagClassifications.value = t.classifications;
+    tagCategories.value = t.categories;
     if (artist.value !== 'all' && artist.value !== '__none__' && !a.some((x) => x.name === artist.value && x.audioCount > 0)) {
       artist.value = 'all';
     }

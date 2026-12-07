@@ -99,6 +99,12 @@
   --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
   --cb-size: 18px;
 
+  /* ===== 文件夹层级色：列表行徽标与工具栏图例共用这一套点色 =====
+     都是别名，跟着主色 / 状态色走。 */
+  --lv-root: var(--accent);
+  --lv-work: var(--success);
+  --lv-category: var(--warn);
+
   /* ===== 深色遮罩族：看图器这类“刻意反色”的层不跟皮肤走，只用这两个常量派生 ===== */
   --scrim: #0e1015;
   --scrim-ink: #ffffff;

@@ -9,14 +9,14 @@ test('标签字典：内置作品/文件分类，默认分组与标签被播种'
   const store = new Store(join(root, 'tunehub.db'));
   try {
     const data = store.tagsData();
-    const work = data.classifications.find((c) => c.kind === 'work');
-    const file = data.classifications.find((c) => c.kind === 'file');
+    const work = data.categories.find((c) => c.kind === 'work');
+    const file = data.categories.find((c) => c.kind === 'file');
     assert.ok(work && file);
     assert.equal(work!.name, '作品');
     assert.equal(file!.name, '文件');
-    assert.ok(data.groups.filter((g) => g.classificationId === work!.id).length >= 7);
+    assert.ok(data.groups.filter((g) => g.categoryId === work!.id).length >= 7);
     assert.ok(data.tags.length >= 70);
-    assert.ok(data.groups.some((g) => g.classificationId === file!.id && g.name === '音色'));
+    assert.ok(data.groups.some((g) => g.categoryId === file!.id && g.name === '音色'));
 
     // 幂等：再开一次不会重复播种
     store.db.close();
@@ -40,9 +40,9 @@ test('标签字典：分类/分组/标签 CRUD、引用与筛选', async () => {
   const root = await makeTempRoot();
   const store = new Store(join(root, 'tunehub.db'));
   try {
-    const cls = store.createClassification('测试素材', 'custom', 'info');
+    const cls = store.createCategory('测试素材', 'category', 'info');
     assert.ok(cls);
-    assert.equal(store.createClassification('测试素材', 'custom'), null, '分类名应唯一');
+    assert.equal(store.createCategory('测试素材', 'category'), null, '分类名应唯一');
 
     const group = store.createTagGroup(cls!.id, '来源', 'warn');
     assert.ok(group);
@@ -52,7 +52,7 @@ test('标签字典：分类/分组/标签 CRUD、引用与筛选', async () => {
     const tag2 = store.createTag(cls!.id, '自制', group!.id);
     assert.ok(tag && tag2);
     assert.equal(store.createTag(cls!.id, '外购', group!.id), null, '同分组下标签名应唯一');
-    assert.equal(tag!.classificationId, cls!.id);
+    assert.equal(tag!.categoryId, cls!.id);
     assert.equal(tag!.groupId, group!.id);
 
     const now = new Date().toISOString();
@@ -79,17 +79,17 @@ test('标签字典：分类/分组/标签 CRUD、引用与筛选', async () => {
     assert.equal(moved?.movedTags, 3);
     const ungrouped = store.tagsData().tags.find((t) => t.id === tag!.id);
     assert.equal(ungrouped?.groupId, null);
-    assert.equal(ungrouped?.classificationId, cls!.id);
+    assert.equal(ungrouped?.categoryId, cls!.id);
 
     // 删除标签：引用一起清理
     assert.equal(store.deleteTag(tag!.id), true);
     assert.equal(store.getWork(workId)?.tags.some((t) => t.id === tag!.id), false);
 
     // 删除自定义分类：分组/标签一起清理；内置分类不可删
-    const del = store.deleteClassification(cls!.id);
+    const del = store.deleteCategory(cls!.id);
     assert.ok(del);
-    const work = store.tagsData().classifications.find((c) => c.kind === 'work')!;
-    assert.throws(() => store.deleteClassification(work.id), /builtin/);
+    const work = store.tagsData().categories.find((c) => c.kind === 'work')!;
+    assert.throws(() => store.deleteCategory(work.id), /builtin/);
   } finally {
     store.db.close();
     await rmTemp(root);
@@ -100,8 +100,8 @@ test('标签合并：同分类引用迁移、源标签删除、跨分类拒绝',
   const root = await makeTempRoot();
   const store = new Store(join(root, 'tunehub.db'));
   try {
-    const workCls = store.tagsData().classifications.find((c) => c.kind === 'work')!;
-    const fileCls = store.tagsData().classifications.find((c) => c.kind === 'file')!;
+    const workCls = store.tagsData().categories.find((c) => c.kind === 'work')!;
+    const fileCls = store.tagsData().categories.find((c) => c.kind === 'file')!;
     const a = store.createTag(workCls.id, '合并目标', null)!;
     const b = store.createTag(workCls.id, '合并源', null)!;
     const other = store.createTag(fileCls.id, '别的分类', null)!;
@@ -131,8 +131,8 @@ test('标签字典：恢复默认只补缺，不覆盖改名', async () => {
   const root = await makeTempRoot();
   const store = new Store(join(root, 'tunehub.db'));
   try {
-    const work = store.tagsData().classifications.find((c) => c.kind === 'work')!;
-    const group = store.tagsData().groups.find((g) => g.classificationId === work.id)!;
+    const work = store.tagsData().categories.find((c) => c.kind === 'work')!;
+    const group = store.tagsData().groups.find((g) => g.categoryId === work.id)!;
     store.updateTagGroup(group.id, { name: '我改过的分组' });
     const tag = store.tagsData().tags.find((t) => t.groupId === group.id)!;
     const before = store.tagsData().tags.length;

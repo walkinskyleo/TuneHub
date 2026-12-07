@@ -94,8 +94,15 @@ export function setMode(setting: ThemeModeSetting): void {
   modeSetting.value = setting;
 }
 
+/**
+ * 换皮肤 = 回到该皮肤自己的背景。
+ * 背景阶梯是叠在「某一套皮肤」的明暗关系上算的，换皮肤不重算会和阴影、文字、提示色打架；
+ * 所以这里直接把背景覆盖清掉（点当前皮肤不算切换，不会误清）。
+ */
 export function setSkin(id: SkinId): void {
+  if (id === skin.value) return;
   skin.value = id;
+  setBackground(FOLLOW_SKIN);
 }
 
 /** 选背景：FOLLOW_SKIN 跟随皮肤，或 BACKGROUNDS 里的预设 id */

@@ -99,23 +99,14 @@ interface ToolbarSegment {
   groups: ToolbarItem[][];
 }
 
-const SORT_OPTIONS = [
-  { value: 'updated', label: '最近更新' },
-  { value: 'name', label: '名称' },
-  { value: 'created', label: '创建时间' },
-  { value: 'assets', label: '资产数量' },
-];
+
 const FILTER_OPTIONS = [
   { value: 'all', label: '全部' },
   { value: 'noartist', label: '未署艺人' },
   { value: 'tagged', label: '有标签' },
   { value: 'nocover', label: '缺封面' },
 ];
-const GROUP_OPTIONS = [
-  { value: 'none', label: '不分组' },
-  { value: 'artist', label: '艺人' },
-  { value: 'class', label: '分类' },
-];
+
 
 /** 占位下拉的当前值；接入真实筛选时改成 store / 页面状态 */
 const selectValues = reactive<Record<string, string>>({
@@ -139,9 +130,7 @@ const SEGMENTS: ToolbarSegment[] = [
     key: 'left',
     groups: [
       [
-        { type: 'select', label: '排序', key: 'sort', options: SORT_OPTIONS },
         { type: 'select', label: '筛选', key: 'filter', options: FILTER_OPTIONS },
-        { type: 'select', label: '分组', key: 'group', options: GROUP_OPTIONS },
       ],
     ],
   },

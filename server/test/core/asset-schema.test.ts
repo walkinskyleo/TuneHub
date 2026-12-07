@@ -20,13 +20,13 @@ test('P0 schema：资产可空归属、标签字典与统一引用表', async ()
     const cols = tableCols(store.db, 'assets');
     assert.equal(cols.find((c) => c.name === 'work_id')?.notnull, 0, 'work_id 允许 NULL');
     assert.ok(cols.some((c) => c.name === 'asset_root'), '有 asset_root');
-    assert.ok(hasTable(store.db, 'tag_classifications'));
+    assert.ok(hasTable(store.db, 'tag_categories'));
     assert.ok(hasTable(store.db, 'tag_groups'));
     assert.ok(hasTable(store.db, 'tags'));
     assert.ok(hasTable(store.db, 'tag_refs'));
     assert.ok(!hasTable(store.db, 'asset_tags'), '旧 asset_tags 已移除');
     assert.ok(!hasTable(store.db, 'work_tags'), '旧 work_tags 已移除');
-    assert.ok(!hasTable(store.db, 'tag_categories'), '旧 tag_categories 已移除');
+    assert.ok(!hasTable(store.db, 'tag_classifications'), '旧 tag_classifications 已移除');
 
     const workCols = tableCols(store.db, 'works');
     assert.ok(!workCols.some((c) => c.name === 'derived_status'), '作品不再有 derived_status');

@@ -51,12 +51,4 @@ export function registerScanRules(app: FastifyInstance, store: Store) {
     if (!store.deleteScanRule(id)) return reply.code(404).send({ error: '规则不存在' });
     return { ok: true };
   });
-
-  app.get('/api/categories/:id', async (req, reply) => {
-    const id = Number((req.params as { id: string }).id);
-    if (!Number.isInteger(id) || id <= 0) return reply.code(400).send({ error: 'bad id' });
-    const summary = store.categorySummary(id);
-    if (!summary) return reply.code(404).send({ error: '分类不存在' });
-    return summary;
-  });
 }

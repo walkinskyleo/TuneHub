@@ -11,7 +11,7 @@ function seed(app: Awaited<ReturnType<typeof makeTestApp>>) {
   ins.run('w-a', 'A 原题', 'A 改名', '甲', 1, '2026-01-03T00:00:00.000Z');
   ins.run('w-b', 'B 作品', null, '乙', 2, '2026-01-02T00:00:00.000Z');
   ins.run('w-c', 'C 作品', null, '甲', 3, '2026-01-01T00:00:00.000Z');
-  const tag = store.createTag(store.listTagClassifications()[0].id, '测试标签');
+  const tag = store.createTag(store.listTagCategories()[0].id, '测试标签');
   assert.ok(tag);
   const workB = store.db.prepare("SELECT id FROM works WHERE work_key='w-b'").get() as { id: number };
   store.setWorkTags(workB.id, [tag.id]);

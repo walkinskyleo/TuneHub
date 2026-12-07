@@ -255,7 +255,7 @@ button.cover:focus-visible .cover-edit { opacity: 1; }
   align-items: center;
   gap: 6px;
 }
-/* 分类是自由文本，太长时换行而不是把信息区撑破 */
+/* 徽标里的文字是自由文本，太长时换行而不是把信息区撑破 */
 .kicker .ui-badge {
   max-width: 100%;
   white-space: normal;

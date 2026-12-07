@@ -3,7 +3,7 @@ import type {
   CategorySummary,
   RestoreTagsResult,
   Tag,
-  TagClassification,
+  TagCategory,
   TagGroup,
   TagRef,
   TagTone,
@@ -17,27 +17,27 @@ export const tagsApi = {
     return fetch('/api/tags').then((r) => j<TagsData>(r));
   },
   /** 分类 CRUD */
-  createClassification(body: { name: string; tone?: TagTone }) {
-    return fetch('/api/tag-classifications', {
+  createCategory(body: { name: string; tone?: TagTone }) {
+    return fetch('/api/tag-categories', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }).then((r) => j<{ ok: true; item: TagClassification }>(r));
+    }).then((r) => j<{ ok: true; item: TagCategory }>(r));
   },
-  updateClassification(id: number, body: { name?: string; tone?: TagTone; sort?: number }) {
-    return fetch(`/api/tag-classifications/${id}`, {
+  updateCategory(id: number, body: { name?: string; tone?: TagTone; sort?: number }) {
+    return fetch(`/api/tag-categories/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }).then((r) => j<{ ok: true; item: TagClassification }>(r));
+    }).then((r) => j<{ ok: true; item: TagCategory }>(r));
   },
-  deleteClassification(id: number) {
-    return fetch(`/api/tag-classifications/${id}`, { method: 'DELETE' }).then((r) =>
+  deleteCategory(id: number) {
+    return fetch(`/api/tag-categories/${id}`, { method: 'DELETE' }).then((r) =>
       j<{ ok: true; groups: number; tags: number }>(r),
     );
   },
   /** 分组 CRUD */
-  createTagGroup(body: { classificationId: number; name: string; tone?: TagTone }) {
+  createTagGroup(body: { categoryId: number; name: string; tone?: TagTone }) {
     return fetch('/api/tag-groups', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -56,7 +56,7 @@ export const tagsApi = {
       j<{ ok: true; movedTags: number }>(r),
     );
   },
-  createTag(body: { classificationId: number; name: string; groupId?: number | null }) {
+  createTag(body: { categoryId: number; name: string; groupId?: number | null }) {
     return fetch('/api/tags', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -97,14 +97,14 @@ export const tagsApi = {
   category(id: number) {
     return fetch(`/api/categories/${id}`).then((r) => j<CategorySummary>(r));
   },
-  /** 容器（文件夹）标签：读取与整体替换。 */
-  containerTags(path: string) {
-    return fetch(`/api/containers/tags?path=${encodeURIComponent(path)}`).then((r) =>
+  /** 分类目录标签：读取与整体替换。 */
+  categoryTags(path: string) {
+    return fetch(`/api/category-tags?path=${encodeURIComponent(path)}`).then((r) =>
       j<{ path: string; tags: TagRef[] }>(r),
     );
   },
-  setContainerTags(path: string, tagIds: number[]) {
-    return fetch('/api/containers/tags', {
+  setCategoryTags(path: string, tagIds: number[]) {
+    return fetch('/api/category-tags', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path, tagIds }),
